@@ -1195,6 +1195,16 @@ final class Fcitx5Helper: NSObject {
         39: 39, // Shift+quote " -> Shift+quote " => “|”
     ]
 
+    // Double-Tap Option (双击 ⌥) detector state (symmetric with Alfred Double-Tap ⌘, zero false positives)
+    private var optGlobalFlagsMon: Any?
+    private var optGlobalKeyMon: Any?
+    private var optLocalFlagsMon: Any?
+    private var optLocalKeyMon: Any?
+    private var optIsDown: Bool = false
+    private var optDownTime: TimeInterval = 0
+    private var optDirtied: Bool = false
+    private var lastCleanOptTapTime: TimeInterval = 0
+
     init(enableAutoPair: Bool, enableHud: Bool, enableRemoteToggleHotkey: Bool) {
         self.enableAutoPair = enableAutoPair
         self.enableHud = enableHud
@@ -1220,6 +1230,7 @@ final class Fcitx5Helper: NSObject {
             )
         }
         installCarbonHotKeys()
+        setupDoubleOptionDetector()
         installDarwinCommitObserver()
         activityToken = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep,
@@ -1234,7 +1245,7 @@ final class Fcitx5Helper: NSObject {
         startCloudClipboardSync()
 
         NSLog(
-            "[Fcitx5Helper] v3.0 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, quickAsk=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
+            "[Fcitx5Helper] v3.1 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, quickAsk=doubleOpt, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
             deviceId,
             rules.count,
             enableHud ? "on" : "off",
@@ -1333,7 +1344,60 @@ final class Fcitx5Helper: NSObject {
         reg(6, 13, ctrlOpt, "Ctrl+Opt+W") // AI Multi-tone Rewrite menu
         reg(7, 11, ctrlOpt, "Ctrl+Opt+B") // Wrap selection in paired brackets/quotes
         reg(8, 4, ctrlOpt, "Ctrl+Opt+H")  // Cross-device cloud clipboard history menu
-        reg(9, 0, ctrlOpt, "Ctrl+Opt+A")  // Spotlight Quick Ask (Knowledge MCP + Web Search + Cmd + Note)
+    }
+
+    private func setupDoubleOptionDetector() {
+        optGlobalFlagsMon = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] ev in
+            self?.handleOptionFlagsChanged(ev)
+        }
+        optGlobalKeyMon = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] _ in
+            self?.handleNonModifierKeyDown()
+        }
+        optLocalFlagsMon = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] ev in
+            self?.handleOptionFlagsChanged(ev)
+            return ev
+        }
+        optLocalKeyMon = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] ev in
+            self?.handleNonModifierKeyDown()
+            return ev
+        }
+        NSLog("[Fcitx5Helper] Double-Tap Option detector active")
+    }
+
+    private func handleNonModifierKeyDown() {
+        if optIsDown { optDirtied = true }
+        lastCleanOptTapTime = 0
+    }
+
+    private func handleOptionFlagsChanged(_ ev: NSEvent) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let mods = ev.modifierFlags.intersection([.option, .command, .control, .shift])
+        let optNow = mods.contains(.option)
+        let otherMod = !mods.subtracting(.option).isEmpty
+
+        if otherMod {
+            optDirtied = true
+            lastCleanOptTapTime = 0
+        }
+
+        if !optIsDown && optNow {
+            optIsDown = true
+            optDownTime = now
+            optDirtied = otherMod
+        } else if optIsDown && !optNow {
+            optIsDown = false
+            let held = now - optDownTime
+            if !optDirtied && held <= 0.30 {
+                if lastCleanOptTapTime > 0 && (now - lastCleanOptTapTime) <= 0.36 {
+                    lastCleanOptTapTime = 0
+                    showQuickAskPanel()
+                } else {
+                    lastCleanOptTapTime = now
+                }
+            } else {
+                lastCleanOptTapTime = 0
+            }
+        }
     }
 
     // 当本机前台正在用 RustDesk 等远控另一台设备时，动态注销本机 Ctrl+Opt+Space，确保热键 100% 透传给远端（兼容 map 与 Translate 模式）；切出远控立刻恢复注册以接收另一台设备的远控切换
@@ -1380,8 +1444,6 @@ final class Fcitx5Helper: NSObject {
             showWrapSelectionMenu()
         case 8:
             showCloudClipboardMenu()
-        case 9:
-            showQuickAskPanel()
         default:
             break
         }
@@ -1644,7 +1706,7 @@ final class Fcitx5Helper: NSObject {
             self.pendingSavedClipboard = saved
             let menu = NSMenu(title: "AI 语气改写与命令生成")
             let styles: [(String, String)] = [
-                ("🧠 随手查大脑 / 联网搜 / 记待办 (⌃⌥A)", "quick_ask"),
+                ("🧠 随手查大脑 / 联网搜 / 记待办 (双击 ⌥)", "quick_ask"),
                 ("🤖 生成 Shell / SQL / 正则命令", "cmd"),
                 ("💬 高情商委婉沟通", "polite"),
                 ("📊 专业简洁工作汇报", "report"),
