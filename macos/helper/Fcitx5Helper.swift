@@ -527,17 +527,27 @@ final class AiResultPanel: NSObject {
     }
 }
 
-// 随手查 / 随手记 Spotlight 液态玻璃浮窗（⌃⌥A 唤起，支持正常 Fcitx5 中文按空格选词，直连知识中枢 + 联网搜索 + 命令生成 + 记待办）
+// 随手查 / 随手记 Spotlight 液态玻璃浮窗（双击 ⌥ 唤起，支持正常 Fcitx5 中文按空格选词，直连知识中枢 + 联网搜索 + 命令生成 + 记待办）
 final class AskKeyPanel: NSPanel {
+    var onEscape: (() -> Void)?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+    override func cancelOperation(_ sender: Any?) {
+        onEscape?()
+    }
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 {
+            onEscape?()
+            return
+        }
+        super.keyDown(with: event)
+    }
 }
 
 final class QuickAskPanel: NSObject, NSTextFieldDelegate {
     private var panel: AskKeyPanel?
     private var rootView: NSView?
     private var bgView: NSView?
-    private var borderLayer: CALayer?
     private var modeButtons: [(String, NSButton)] = []
     private var domainButton: NSButton?
     private var inputField: NSTextField?
@@ -603,7 +613,10 @@ final class QuickAskPanel: NSObject, NSTextFieldDelegate {
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = true
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .moveToActiveSpace]
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        p.onEscape = { [weak self] in
+            self?.dismiss(restorePrevApp: true)
+        }
 
         let bounds = NSRect(x: 0, y: 0, width: panelW, height: compactH)
         let root = NSView(frame: bounds)
@@ -621,15 +634,10 @@ final class QuickAskPanel: NSObject, NSTextFieldDelegate {
         self.bgView = effect
 
         let isDark = p.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let border = CALayer()
-        border.frame = bounds
-        border.cornerRadius = 16
-        border.borderWidth = 1.0
-        border.borderColor = isDark
+        root.layer?.borderWidth = 1.0
+        root.layer?.borderColor = isDark
             ? NSColor.white.withAlphaComponent(0.22).cgColor
             : NSColor(srgbRed: 0.06, green: 0.09, blue: 0.16, alpha: 0.14).cgColor
-        root.layer?.addSublayer(border)
-        self.borderLayer = border
 
         let modes: [(String, String)] = [
             ("auto", "⚡ 智能"),
@@ -805,7 +813,6 @@ final class QuickAskPanel: NSObject, NSTextFieldDelegate {
         }
         let newY = cur.maxY - targetH
         p.setFrame(NSRect(x: cur.origin.x, y: newY, width: panelW, height: targetH), display: true, animate: true)
-        borderLayer?.frame = NSRect(x: 0, y: 0, width: panelW, height: targetH)
         rc.isHidden = !expanded
     }
 
@@ -813,12 +820,14 @@ final class QuickAskPanel: NSObject, NSTextFieldDelegate {
         if let id = sender.identifier?.rawValue {
             selectedMode = id
             refreshModeAndDomainUI()
+            if let tf = inputField { panel?.makeFirstResponder(tf) }
         }
     }
 
     @objc private func onDomainToggle(_ sender: NSButton) {
         selectedDomain = (selectedDomain == "personal") ? "work" : "personal"
         refreshModeAndDomainUI()
+        if let tf = inputField { panel?.makeFirstResponder(tf) }
     }
 
     @objc private func onSubmitClicked(_ sender: Any?) { submitQuery() }
@@ -933,6 +942,12 @@ final class QuickAskPanel: NSObject, NSTextFieldDelegate {
         if let m = outsideMonitor { NSEvent.removeMonitor(m); outsideMonitor = nil }
         if let p = panel { p.orderOut(nil); panel = nil }
         if restorePrevApp, let prev = previousApp { prev.activate(options: []) }
+    }
+
+    func runSelfTest() {
+        buildAndShow(initialQuery: "selftest")
+        setExpanded(true)
+        dismiss(restorePrevApp: false)
     }
 }
 
@@ -1245,7 +1260,7 @@ final class Fcitx5Helper: NSObject {
         startCloudClipboardSync()
 
         NSLog(
-            "[Fcitx5Helper] v3.1 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, quickAsk=doubleOpt, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
+            "[Fcitx5Helper] v3.1.1 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, quickAsk=doubleOpt, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
             deviceId,
             rules.count,
             enableHud ? "on" : "off",
@@ -2570,6 +2585,12 @@ let noHud = CommandLine.arguments.contains("--no-hud")
 let remoteToggleHotkey = CommandLine.arguments.contains("--remote-toggle-hotkey")
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+if CommandLine.arguments.contains("--selftest-quickask") {
+    let q = QuickAskPanel()
+    q.runSelfTest()
+    print("QUICKASK_SELFTEST=PASS")
+    exit(0)
+}
 let helper = Fcitx5Helper(
     enableAutoPair: !noAutoPair,
     enableHud: !noHud,
