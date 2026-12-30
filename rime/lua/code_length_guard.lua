@@ -46,7 +46,7 @@ function M.func(key, env)
     if #input >= MAX_LEN and not is_exempt(input) then
         local seg = ctx.composition:back()
         if seg then
-            seg.prompt = " 〔编码已达上限，请上屏或 Esc 清除〕"
+            seg.prompt = " 〔编码已达上限，请上屏或退格清除〕"
         end
         return 1
     end

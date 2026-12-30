@@ -3,6 +3,20 @@ local shared = require("cmd_palette.shared")
 
 local translator = {}
 
+local function is_android_env()
+    local udir = (rime_api and rime_api.get_user_data_dir and rime_api.get_user_data_dir()) or ""
+    local dist = (rime_api and rime_api.get_distribution_code_name and rime_api.get_distribution_code_name()) or ""
+    return udir:find("/Android/data/", 1, true) ~= nil
+        or udir:find("/data/user/", 1, true) ~= nil
+        or udir:find("/sdcard/", 1, true) ~= nil
+        or udir:find("/storage/", 1, true) ~= nil
+        or dist:lower():find("android", 1, true) ~= nil
+end
+
+function translator.init(env)
+    env.is_android = is_android_env()
+end
+
 function translator.func(input, seg, env)
     -- 1. / 或 /? 或 /h：💡 紧凑快捷命令面板
     if input == "/" or input == "/?" or input == "/h" or input == "/help" then
@@ -48,14 +62,20 @@ function translator.func(input, seg, env)
 
     -- 3. oai / ofy 刚输完前缀：清晰示例提示（空文本防误点上屏占位字）
     if input == "oai" then
-        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", "🤖接着打双拼如查8080端口 · 点底栏/⌃⌥C上屏")
+        local hint = env.is_android
+            and "🤖建议下滑W键打开随手查生成命令"
+            or "🤖接着打双拼如查8080端口 · ⌥Space→C上屏"
+        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", hint)
         c1.quality = 200000
         yield(c1)
         return
     end
 
     if input == "ofy" then
-        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", "🌐接着打双拼写中文如明天开会 · 点底栏/⌃⌥C上屏")
+        local hint = env.is_android
+            and "🌐建议下滑R键直接AI翻译"
+            or "🌐接着打双拼写中文如明天开会 · ⌥Space→C上屏"
+        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", hint)
         c1.quality = 200000
         yield(c1)
         return

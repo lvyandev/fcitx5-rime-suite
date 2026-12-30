@@ -3,6 +3,16 @@ local M = {}
 
 local TIPS_CACHE = nil
 
+local function is_android_env()
+    local udir = (rime_api and rime_api.get_user_data_dir and rime_api.get_user_data_dir()) or ""
+    local dist = (rime_api and rime_api.get_distribution_code_name and rime_api.get_distribution_code_name()) or ""
+    return udir:find("/Android/data/", 1, true) ~= nil
+        or udir:find("/data/user/", 1, true) ~= nil
+        or udir:find("/sdcard/", 1, true) ~= nil
+        or udir:find("/storage/", 1, true) ~= nil
+        or dist:lower():find("android", 1, true) ~= nil
+end
+
 local function load_tips()
     if TIPS_CACHE then return TIPS_CACHE end
     local tbl = {}
@@ -47,6 +57,14 @@ local function update_prompt(env, ctx)
         return
     end
 
+    -- 手机端无物理 Tab 键，不显示「💡 ... · Tab上屏」提示，保持预编辑栏清爽
+    if env.is_android then
+        if existing:find("💡", 1, true) then
+            seg.prompt = ""
+        end
+        return
+    end
+
     local tips = env.tips
     local tip = tips[ctx.input] or tips[ctx.input:lower()]
     if not tip and ctx:has_menu() then
@@ -65,7 +83,8 @@ local function update_prompt(env, ctx)
 end
 
 function M.init(env)
-    env.tips = load_tips()
+    env.is_android = is_android_env()
+    env.tips = env.is_android and {} or load_tips()
     env._active_tip = nil
     local ctx = env.engine.context
     env._update_conn = ctx.update_notifier:connect(function(c)
