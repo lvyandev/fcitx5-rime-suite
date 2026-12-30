@@ -11,7 +11,7 @@ index 52e8071..49a3c83 100644
      public <init>(...);
  }
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
-index fcc089b..d6becfc 100644
+index fcc089b..52784ef 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
 @@ -13,6 +13,9 @@
@@ -32,6 +32,23 @@ index fcc089b..d6becfc 100644
          android:roundIcon="@mipmap/app_icon_round"
          android:supportsRtl="true"
          android:theme="@style/Theme.FcitxAppTheme"
+@@ -157,6 +161,16 @@
+             </intent-filter>
+         </provider>
+ 
++        <provider
++            android:name="androidx.core.content.FileProvider"
++            android:authorities="${applicationId}.cloudclip.fileprovider"
++            android:exported="false"
++            android:grantUriPermissions="true">
++            <meta-data
++                android:name="android.support.FILE_PROVIDER_PATHS"
++                android:resource="@xml/cloud_file_paths" />
++        </provider>
++
+         <!-- remove unneeded components from com.canhub.cropper -->
+         <!--suppress DeprecatedClassUsageInspection -->
+         <activity
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/core/CapabilityFlag.kt b/app/src/main/java/org/fcitx/fcitx5/android/core/CapabilityFlag.kt
 index 098f34c..037b387 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/core/CapabilityFlag.kt
@@ -78,10 +95,18 @@ index a07d60c..7d542b4 100644
              val hashCode = subtype.hashCode()
              subtypes[i] = subtype
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt
-index 92bc852..7447b77 100644
+index 92bc852..b5df6ca 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt
-@@ -95,6 +95,13 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
+@@ -22,6 +22,7 @@ import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardDatabase
+ import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+ import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
++import org.fcitx.fcitx5.android.data.sync.CloudClipboardManager
+ import org.fcitx.fcitx5.android.utils.WeakHashSet
+ import org.fcitx.fcitx5.android.utils.appContext
+ import org.fcitx.fcitx5.android.utils.clipboardManager
+@@ -95,6 +96,13 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
          enabledPref.registerOnChangeListener(enabledListener)
          limitListener.onChange(limitPref.key, limitPref.getValue())
          limitPref.registerOnChangeListener(limitListener)
@@ -95,7 +120,7 @@ index 92bc852..7447b77 100644
          launch { updateItemCount() }
      }
  
-@@ -104,6 +111,26 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
+@@ -104,6 +112,26 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
  
      fun allEntries() = clbDao.allEntries()
  
@@ -122,6 +147,17 @@ index 92bc852..7447b77 100644
      suspend fun pin(id: Int) = clbDao.updatePinStatus(id, true)
  
      suspend fun unpin(id: Int) = clbDao.updatePinStatus(id, false)
+@@ -171,6 +199,10 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
+             mutex.withLock {
+                 val entry = ClipboardEntry.fromClipData(clip, transformer) ?: return@withLock
+                 if (entry.text.isBlank()) return@withLock
++                // Real-time push non-sensitive local phone copies to clip-hub even when keyboard is closed!
++                if (!entry.sensitive && !CloudClipboardManager.isEchoOfRecentCloudWrite(entry.text)) {
++                    CloudClipboardManager.pushLocalTextAsync(appContext, entry.text)
++                }
+                 try {
+                     clbDao.find(entry.text, entry.sensitive)?.let {
+                         updateLastEntry(it.copy(timestamp = entry.timestamp))
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/db/ClipboardDao.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/db/ClipboardDao.kt
 index cf55dad..5f505a3 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/db/ClipboardDao.kt
@@ -724,7 +760,7 @@ index a533be6..ac9cd63 100644
  
      protected fun getNavBarBottomInset(windowInsets: WindowInsets): Int {
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-index 277f0c4..aac3414 100644
+index 277f0c4..d5cf74e 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 @@ -11,6 +11,7 @@ import android.content.pm.ActivityInfo
@@ -1158,10 +1194,10 @@ index 277f0c4..aac3414 100644
 +                    activateIme("rime")
 +                }
 +            }
-         }
++        }
 +        lifecycleScope.launch(Dispatchers.IO) {
 +            NasRimeSyncManager.syncIfDue(this@FcitxInputMethodService, fcitx)
-+        }
+         }
 +        startLiveCloudClipboardPolling()
          if (inputDeviceMgr.evaluateOnStartInputView(info, this)) {
              // because onStartInputView will always be called after onStartInput,
@@ -1198,7 +1234,7 @@ index 277f0c4..aac3414 100644
              postFcitxJob {
                  if (!isEmpty()) {
                      Timber.d("handleCursorUpdate: reset")
-@@ -1049,7 +1329,30 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1049,7 +1329,34 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          return inputView?.handleInlineSuggestions(response) == true
      }
  
@@ -1206,13 +1242,17 @@ index 277f0c4..aac3414 100644
 +        cloudClipPollJob?.cancel()
 +        cloudClipPollJob = lifecycleScope.launch(Dispatchers.IO) {
 +            while (isActive) {
-+                val cloudEv = CloudClipboardManager.syncOnKeyboardOpen(this@FcitxInputMethodService)
-+                if (cloudEv != null) {
++                val fetched = CloudClipboardManager.syncOnKeyboardOpen(this@FcitxInputMethodService)
++                if (fetched != null) {
 +                    withContext(Dispatchers.Main) {
-+                        inputView?.onCloudClipboardSynced(cloudEv)
++                        // Only write system clipboard & ack seq while keyboard window is genuinely foreground!
++                        if (isInputViewShown) {
++                            val applied = CloudClipboardManager.applySyncedClipOnMain(this@FcitxInputMethodService, fetched)
++                            inputView?.onCloudClipboardSynced(applied)
++                        }
 +                    }
 +                }
-+                delay(2500L)
++                delay(1500L)
 +            }
 +        }
 +    }
@@ -1450,7 +1490,7 @@ index 261d815..c34d297 100644
      fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
          return kawaiiBar.handleInlineSuggestions(response)
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
-index fe90eda..3e3fd43 100644
+index fe90eda..5cb9fb3 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 @@ -4,8 +4,16 @@
@@ -1521,10 +1561,12 @@ index fe90eda..3e3fd43 100644
  
      private var isClipboardFresh: Boolean = false
      private var isInlineSuggestionPresent: Boolean = false
-@@ -122,14 +148,37 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -122,14 +148,39 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private val onClipboardUpdateListener =
          ClipboardManager.OnClipboardUpdateListener {
              if (!clipboardSuggestion.getValue()) return@OnClipboardUpdateListener
++            // Do not let our own cloud-sync clipboard write clobber the active ☁️ [Device] capsule!
++            if (CloudClipboardManager.isEchoOfRecentCloudWrite(it.text)) return@OnClipboardUpdateListener
 +            pendingUndoClearText = null
 +            pendingOtpCode = null
 +            pendingCloudText = null
@@ -1563,7 +1605,7 @@ index fe90eda..3e3fd43 100644
                      }
                      isClipboardFresh = true
                      launchClipboardTimeoutJob()
-@@ -168,8 +217,44 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -168,8 +219,44 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
          if (timeout < 0L) return
          clipboardTimeoutJob = service.lifecycleScope.launch {
              delay(timeout)
@@ -1608,7 +1650,7 @@ index fe90eda..3e3fd43 100644
          }
      }
  
-@@ -209,7 +294,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -209,7 +296,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      // - If vertical is dominant and down, hide keyboard.
      private val swipeHideKeyboardCallback = CustomGestureView.OnGestureListener { v, e ->
          require(v is ToolButton)
@@ -1617,7 +1659,7 @@ index fe90eda..3e3fd43 100644
          if (numberRowAvailable) {
              val dir = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1 else -1
              // `e.x` and `e.y` are relative to the view's top-left corner
-@@ -257,8 +342,265 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -257,8 +344,266 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
  
      private val switchToVoiceInputCallback = View.OnClickListener {
@@ -1738,9 +1780,10 @@ index fe90eda..3e3fd43 100644
 +        val menu = popup.menu
 +        menu.add(0, 201, 0, "🔄 立即同步最新 Mac 文本/图片").setOnMenuItemClickListener {
 +            service.lifecycleScope.launch {
-+                val ev = CloudClipboardManager.syncOnKeyboardOpen(service, force = true)
-+                if (ev != null) {
-+                    onCloudClipboardSynced(ev)
++                val fetched = CloudClipboardManager.syncOnKeyboardOpen(service, force = true)
++                if (fetched != null) {
++                    val applied = CloudClipboardManager.applySyncedClipOnMain(service, fetched)
++                    onCloudClipboardSynced(applied)
 +                } else {
 +                    Toast.makeText(service, "已是最新，或未检测到 Mac 新内容", Toast.LENGTH_SHORT).show()
 +                }
@@ -1885,7 +1928,7 @@ index fe90eda..3e3fd43 100644
      }
  
      private val idleUi: IdleUi by lazy {
-@@ -291,26 +633,69 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -291,26 +636,69 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  onGestureListener = swipeHideKeyboardCallback
              }
              buttonsUi.apply {
@@ -1965,7 +2008,7 @@ index fe90eda..3e3fd43 100644
                      }
                      clipboardTimeoutJob?.cancel()
                      clipboardTimeoutJob = null
-@@ -318,6 +703,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -318,6 +706,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                      evalIdleUiState()
                  }
                  setOnLongClickListener {
@@ -1980,7 +2023,7 @@ index fe90eda..3e3fd43 100644
                      ClipboardManager.lastEntry?.let {
                          AppUtil.launchClipboardEdit(context, it.id, true)
                      }
-@@ -432,6 +825,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -432,6 +828,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
@@ -1993,7 +2036,7 @@ index fe90eda..3e3fd43 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
              idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
          }
-@@ -442,15 +841,19 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -442,15 +844,19 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
              idleUi.inlineSuggestionsBar.clear()
          }
          voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
@@ -2019,7 +2062,7 @@ index fe90eda..3e3fd43 100644
      override fun onPreeditEmptyStateUpdate(empty: Boolean) {
          barStateMachine.push(PreeditUpdated, PreeditEmpty to empty)
      }
-@@ -537,7 +940,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -537,7 +943,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      companion object {

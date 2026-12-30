@@ -29,7 +29,7 @@ flowchart LR
 | **视觉与手感** | macOS 26 原生 Liquid Glass 胶囊 HUD（低版本自动降级通透毛玻璃）+ 4 套自研 WebPanel 皮肤 + 候选真彩色圆点 | Inter 纤细字体、玻璃质感键帽、4 套 iOS/微信风皮肤、退格左滑删词/上滑清行、单手模式、小鹤热区容错 | 全方向智能中英自动空格 + 数字/URL 半角标点保护 |
 | **跨端远控互控** | RustDesk/ToDesk 自动切 ABC + 动态注销本机 `⌃⌥Space` 透传；受控端走底层 **TSM Port-7** 精准切中文 + `SecureEventInput` 泄露实时告警 | 远控 App 自动关闭 Preedit，本地拼完原子注入完整中文 Unicode，不截断成双拼字母 | 完整四向互控指南见 [docs/REMOTE_CONTROL.md](docs/REMOTE_CONTROL.md) |
 | **AI 效率增强** | `ofy` 实时译英、`oai` 实时生成 Shell/SQL、`⌃⌥E/R/W` 划词翻译/润色/多语气改写（可编辑区原地替换，只读区弹悬浮玻璃卡） | 顶部工具栏 `✨` 一键润色/翻译/委婉/汇报；内置 `sherpa-onnx` SenseVoice 离线语音 + AI 标点热词纠错 | 统一对接任意 **OpenAI 兼容 API**，零硬编码密钥 |
-| **跨端同步 & 云剪贴板** | WebDAV 双向同步（SHA-256 差量防无谓重部署）；Keep-Alive 连接池 + 可选 LAN 直连，文本/截图秒级同步 | 原生 WebDAV 双向同步（无需第三方同步 App）；键盘打开每 2.5s 实时拉取 Mac 文本/截图，一键传手机最新截图 | 40-SHA 去重防回环 + `inline_text` 1-RTT 极速通道 + 自动跳过密码管理器 |
+| **跨端同步 & 云剪贴板** | WebDAV 双向同步（SHA-256 差量防无谓重部署）；SSE 实时推送 + Darwin 唤醒（`< 50ms`），支持文本/截图、重复复制与失败自动重试 | 原生 WebDAV 双向同步；`onPrimaryClipChanged` 后台实时推送（无需弹键盘）+ `FileProvider` 图片剪贴板免疫 OEM 相册写权限拦截 | [clip-hub/](clip-hub/) SQLite WAL 单调 `seq` 仲裁 + 15s SHA-256 幂等去重（消除 RustDesk 双推覆盖）+ 20s 心跳 SSE |
 | **AI 词库管家** | 每小时 `auto` 轻量快检云端 `meta/revision.txt`，无变更 1 秒跳过，有变更自动合入 | 每 4 小时静默同步自动合入 `ai-curator` 词库与屏蔽表 | 每晚 21:00 增量扫描：低风险自动生效 + 完整字节快照回滚；高风险推送私聊审批；支持 `ai-inbox/` 投喂文档抽词 |
 
 ---
@@ -41,6 +41,7 @@ flowchart LR
 ├── rime/                  # 三端共享 Rime 配置、20+ 原创 Lua 模块、predict.db 构建工具
 ├── macos/                 # Fcitx5Helper.swift、fcitx5-ai-bridge、rime-sync、Karabiner 规则、WebPanel 皮肤与插件、安装脚本
 ├── android/               # 基于 fcitx5-android 0.1.3 的脱敏补丁、独立 Kotlin 扩展模块、自定义皮肤（LGPL-2.1）
+├── clip-hub/              # 零依赖 Python 实时剪贴板仲裁与 SSE 推送服务（单调 seq + 15s 幂等去重）
 ├── curator/               # Linux 服务端 AI 词库管家（模式 B + SQLite 状态/快照 + HTTP API + systemd）
 ├── astrbot-plugin/        # 可选 AstrBot QQ 私聊审批插件（零冲突退让机制）
 └── docs/                  # 三端完整使用手册、RustDesk 远控专题、SecureEventInput 排障指南

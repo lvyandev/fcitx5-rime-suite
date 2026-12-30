@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Localhost-only AI & Cloud Clipboard bridge for Fcitx5-macOS (v3).
+"""Localhost-only AI & Real-Time SSE Cloud Clipboard bridge for Fcitx5-macOS (v4).
 - AI: translate / polish / cmd / rewrite / ASR punctuation via any OpenAI-compatible API.
-- Cloud Clipboard: optional LAN-first auto-detect + persistent Keep-Alive HTTP/HTTPS pool
-  + inline_text 1-RTT fast-path + async history maintenance over WebDAV.
+- Cloud Clipboard v4: connects to self-hosted `clip-hub` (optional LAN primary + WAN HTTPS fallback):
+  * Persistent background SSE listener -> macOS Darwin `org.fcitx5suite.clipEvent` instant <50ms wakeup
+  * Server-side atomic seq + 15s SHA-256 dedup (zero RustDesk race, zero lost updates)
+  * 25s connection pool TTL + fresh-socket retry (zero stale-FIN 502s)
 
-Configuration:
-  Reads ~/.config/fcitx5-suite/suite.env (mode 0600) and/or process environment variables:
-    AI_API_URL, AI_API_KEY, AI_MODELS, AI_HOTWORDS
-    WEBDAV_BASE_URL, WEBDAV_LAN_URL (optional), WEBDAV_USERNAME, WEBDAV_PASSWORD
-    FCITX5_BRIDGE_HOST (default 127.0.0.1), FCITX5_BRIDGE_PORT (default 19876)
+Configuration (~/.config/fcitx5-suite/suite.env, mode 0600, or environment variables):
+  AI_API_URL, AI_API_KEY, AI_MODELS, AI_HOTWORDS
+  CLIP_HUB_URL (e.g. https://webdav.example.com/RimeSync/clip-api)
+  CLIP_HUB_LAN_URL (optional, e.g. http://192.168.1.10:18924)
+  CLIP_HUB_TOKEN (optional Bearer token; falls back to Basic Auth using WEBDAV_USERNAME / WEBDAV_PASSWORD)
 """
 import base64
 import collections
 import ctypes
-import hashlib
 import http.client
 import http.server
 import json
@@ -21,11 +22,18 @@ import os
 import socket
 import socketserver
 import ssl
+import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+
+def log_err(msg: str) -> None:
+    ts = time.strftime("%Y-%m-%d %H:%M:%S")
+    sys.stderr.write(f"[{ts}] [fcitx5-ai-bridge] {msg}\n")
+    sys.stderr.flush()
 
 
 def _load_env_file(path: str) -> dict:
@@ -41,8 +49,7 @@ def _load_env_file(path: str) -> dict:
                 if line.startswith("export "):
                     line = line[7:].strip()
                 k, v = line.split("=", 1)
-                k = k.strip()
-                v = v.strip()
+                k, v = k.strip(), v.strip()
                 if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
                     v = v[1:-1]
                 if k:
@@ -59,6 +66,20 @@ _ENV_FILE = _load_env_file(
 
 def cfg(name: str, default: str = "") -> str:
     return (os.environ.get(name) or _ENV_FILE.get(name) or default).strip()
+
+
+def load_device_id() -> str:
+    p = os.path.expanduser("~/.local/share/fcitx5/rime/installation.yaml")
+    if os.path.isfile(p):
+        try:
+            for line in open(p, encoding="utf-8"):
+                if line.startswith("installation_id:"):
+                    val = line.split(":", 1)[1].strip().strip("\"'")
+                    if val:
+                        return val
+        except Exception:
+            pass
+    return socket.gethostname()
 
 
 HOST = cfg("FCITX5_BRIDGE_HOST", "127.0.0.1")
@@ -84,6 +105,7 @@ def load_api_key() -> str:
 
 
 API_KEY = load_api_key()
+LOCAL_DEVICE_ID = load_device_id()
 CACHE_LOCK = threading.Lock()
 CACHE = collections.OrderedDict()
 MAX_CACHE = 400
@@ -91,24 +113,20 @@ STATE_LOCK = threading.Lock()
 LAST_TRANSLATION = {"source": "", "result": "", "ts": 0.0}
 
 
-def _parse_webdav_endpoint(raw_url: str):
+def _parse_endpoint(raw_url: str):
     if not raw_url:
         return None
     u = urllib.parse.urlparse(raw_url.rstrip("/"))
     if u.scheme not in ("http", "https") or not u.hostname:
         return None
     port = u.port or (443 if u.scheme == "https" else 80)
-    base_path = (u.path.rstrip("/") + "/clipboard") if u.path else "/clipboard"
-    return (u.scheme, u.hostname, port, base_path)
+    return (u.scheme, u.hostname, port, u.path.rstrip("/"))
 
 
-LAN_ENDPOINT = _parse_webdav_endpoint(cfg("WEBDAV_LAN_URL", ""))
-WAN_ENDPOINT = _parse_webdav_endpoint(cfg("WEBDAV_BASE_URL", ""))
-CLIP_MAX_HISTORY = 15
-CLIP_INLINE_MAX_BYTES = 8192
-CLIP_LOCK = threading.Lock()
-HIST_LOCK = threading.Lock()
-CLIP_DIRS_READY = False
+_DEFAULT_WAN_HUB = (cfg("WEBDAV_BASE_URL", "").rstrip("/") + "/clip-api") if cfg("WEBDAV_BASE_URL", "") else ""
+HUB_LAN = _parse_endpoint(cfg("CLIP_HUB_LAN_URL", ""))
+HUB_WAN = _parse_endpoint(cfg("CLIP_HUB_URL", _DEFAULT_WAN_HUB))
+POOL_MAX_IDLE_SEC = 25.0
 
 _SSL_CTX = ssl.create_default_context()
 _ENDPOINT_LOCK = threading.Lock()
@@ -117,29 +135,70 @@ _ENDPOINT_TS = 0.0
 _POOL_LOCK = threading.Lock()
 _CONN_POOL = []
 
+_SSE_LOCK = threading.Lock()
+_SSE_LATEST_ITEM = None
+_SSE_LATEST_SEQ = 0
 
-def get_webdav_auth_header() -> str:
-    user = cfg("WEBDAV_USERNAME", "")
-    pwd = cfg("WEBDAV_PASSWORD", "")
-    if not user or not pwd:
-        return ""
-    tok = base64.b64encode(f"{user}:{pwd}".encode("utf-8")).decode("ascii")
-    return f"Basic {tok}"
+try:
+    _libsystem = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    _notify_post = _libsystem.notify_post
+    _notify_post.argtypes = [ctypes.c_char_p]
+    _notify_post.restype = ctypes.c_uint32
+except Exception:
+    _notify_post = None
 
 
-def detect_dav_endpoint(force: bool = False):
+def post_darwin_note(name: bytes) -> None:
+    if _notify_post:
+        try:
+            _notify_post(name)
+        except Exception:
+            pass
+
+
+def post_commit_notification():
+    post_darwin_note(b"org.fcitx5suite.commitLatest")
+
+
+def post_clip_event_notification():
+    post_darwin_note(b"org.fcitx5suite.clipEvent")
+
+
+def get_hub_auth_header() -> str:
+    tok = cfg("CLIP_HUB_TOKEN", "")
+    if tok:
+        return f"Bearer {tok}"
+    user = cfg("CLIP_HUB_BASIC_USER", "") or cfg("WEBDAV_USERNAME", "")
+    pwd = cfg("CLIP_HUB_BASIC_PASS", "") or cfg("WEBDAV_PASSWORD", "")
+    if user and pwd:
+        b64 = base64.b64encode(f"{user}:{pwd}".encode("utf-8")).decode("ascii")
+        return f"Basic {b64}"
+    return ""
+
+
+def _close_all_pooled():
+    with _POOL_LOCK:
+        while _CONN_POOL:
+            _, c, _ = _CONN_POOL.pop()
+            try:
+                c.close()
+            except Exception:
+                pass
+
+
+def detect_hub_endpoint(force: bool = False):
     global _ACTIVE_ENDPOINT, _ENDPOINT_TS
     now = time.time()
     with _ENDPOINT_LOCK:
-        if not force and _ACTIVE_ENDPOINT and (now - _ENDPOINT_TS) < 120.0:
+        if not force and _ACTIVE_ENDPOINT and (now - _ENDPOINT_TS) < 60.0:
             return _ACTIVE_ENDPOINT
-    chosen = WAN_ENDPOINT or LAN_ENDPOINT
-    if LAN_ENDPOINT is not None:
+    chosen = HUB_WAN or HUB_LAN
+    if HUB_LAN is not None:
         try:
-            with socket.create_connection((LAN_ENDPOINT[1], LAN_ENDPOINT[2]), timeout=0.35):
-                chosen = LAN_ENDPOINT
+            with socket.create_connection((HUB_LAN[1], HUB_LAN[2]), timeout=0.45):
+                chosen = HUB_LAN
         except Exception:
-            chosen = WAN_ENDPOINT or LAN_ENDPOINT
+            chosen = HUB_WAN or HUB_LAN
     with _ENDPOINT_LOCK:
         if _ACTIVE_ENDPOINT != chosen:
             _close_all_pooled()
@@ -148,22 +207,21 @@ def detect_dav_endpoint(force: bool = False):
     return chosen
 
 
-def _close_all_pooled():
-    with _POOL_LOCK:
-        while _CONN_POOL:
-            _, c = _CONN_POOL.pop()
-            try:
-                c.close()
-            except Exception:
-                pass
-
-
-def _borrow_conn(ep, timeout: float):
+def _new_conn(ep, timeout: float):
     scheme, host, port, _ = ep
+    if scheme == "https":
+        return http.client.HTTPSConnection(host, port, timeout=timeout, context=_SSL_CTX)
+    return http.client.HTTPConnection(host, port, timeout=timeout)
+
+
+def _borrow_conn(ep, timeout: float, fresh: bool = False):
+    if fresh:
+        return _new_conn(ep, timeout)
+    now = time.time()
     with _POOL_LOCK:
         while _CONN_POOL:
-            pep, conn = _CONN_POOL.pop()
-            if pep == ep and conn.sock is not None:
+            pep, conn, ts = _CONN_POOL.pop()
+            if pep == ep and conn.sock is not None and (now - ts) < POOL_MAX_IDLE_SEC:
                 try:
                     conn.sock.settimeout(timeout)
                     return conn
@@ -177,15 +235,14 @@ def _borrow_conn(ep, timeout: float):
                     conn.close()
                 except Exception:
                     pass
-    if scheme == "https":
-        return http.client.HTTPSConnection(host, port, timeout=timeout, context=_SSL_CTX)
-    return http.client.HTTPConnection(host, port, timeout=timeout)
+    return _new_conn(ep, timeout)
 
 
 def _return_conn(ep, conn):
+    now = time.time()
     with _POOL_LOCK:
-        if len(_CONN_POOL) < 6 and conn.sock is not None:
-            _CONN_POOL.append((ep, conn))
+        if len(_CONN_POOL) < 4 and conn.sock is not None:
+            _CONN_POOL.append((ep, conn, now))
         else:
             try:
                 conn.close()
@@ -193,23 +250,26 @@ def _return_conn(ep, conn):
                 pass
 
 
-def dav_req(method: str, rel: str, *, data=None, headers=None, timeout: float = 12.0):
-    auth = get_webdav_auth_header()
-    ep = detect_dav_endpoint()
+def hub_req(method: str, rel: str, *, data=None, headers=None, timeout: float = 5.0):
+    auth = get_hub_auth_header()
+    ep = detect_hub_endpoint()
     if not auth or ep is None:
-        raise RuntimeError("WebDAV endpoint or credentials not configured in suite.env")
+        raise RuntimeError("ClipHub endpoint or credentials not configured in suite.env")
     last_err = None
-    for attempt in range(2):
+    for attempt in range(3):
+        if attempt == 2 and HUB_WAN is not None:
+            ep = HUB_WAN
+        fresh = attempt > 0
         _, _, _, base_path = ep
-        path = base_path.rstrip("/") + ("/" + rel.lstrip("/") if rel else "/")
+        path = base_path.rstrip("/") + "/" + rel.lstrip("/")
         hdrs = {
             "Authorization": auth,
-            "User-Agent": "fcitx5-clip-sync/3.0",
+            "User-Agent": "fcitx5-clip-bridge/4.0",
             "Connection": "keep-alive",
         }
         if headers:
             hdrs.update(headers)
-        conn = _borrow_conn(ep, timeout)
+        conn = _borrow_conn(ep, timeout, fresh=fresh)
         try:
             conn.request(method, path, body=data, headers=hdrs)
             resp = conn.getresponse()
@@ -227,166 +287,90 @@ def dav_req(method: str, rel: str, *, data=None, headers=None, timeout: float = 
                 conn.close()
             except Exception:
                 pass
-            if attempt == 0:
-                ep = detect_dav_endpoint(force=True)
-                if ep is None:
-                    break
-                continue
-    raise RuntimeError(f"WebDAV {method} {rel} failed: {last_err}")
-
-
-def ensure_clip_dirs():
-    global CLIP_DIRS_READY
-    if CLIP_DIRS_READY:
-        return
-    for d in ("", "items/"):
-        try:
-            dav_req("MKCOL", d, timeout=6.0)
-        except Exception:
-            pass
-    CLIP_DIRS_READY = True
-
-
-def clip_load_history() -> list:
-    code, _, body = dav_req("GET", "history.json", timeout=8.0)
-    if code == 200 and body:
-        try:
-            arr = json.loads(body.decode("utf-8", "replace"))
-            if isinstance(arr, list):
-                return arr
-        except Exception:
-            pass
-    return []
-
-
-def _update_history_async(meta_for_history: dict, sha: str):
-    with HIST_LOCK:
-        try:
-            hist = clip_load_history()
-            hist = [h for h in hist if h.get("sha256") != sha]
-            hist.insert(0, meta_for_history)
-            evicted = hist[CLIP_MAX_HISTORY:]
-            hist = hist[:CLIP_MAX_HISTORY]
-            dav_req(
-                "PUT",
-                "history.json",
-                data=json.dumps(hist, ensure_ascii=False).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                timeout=10.0,
-            )
-            for old in evicted:
-                old_f = old.get("file")
-                if old_f:
-                    try:
-                        dav_req("DELETE", old_f, timeout=6.0)
-                    except Exception:
-                        pass
-        except Exception:
-            pass
+            if attempt == 1:
+                detect_hub_endpoint(force=True)
+    log_err(f"hub_req {method} {rel} failed after 3 attempts: {last_err}")
+    raise RuntimeError(f"ClipHub {method} {rel} failed: {last_err}")
 
 
 def clip_push(device: str, ctype: str, text: str = "", image_b64: str = "", preview: str = "") -> dict:
-    ensure_clip_dirs()
-    ts = int(time.time() * 1000)
-    if ctype == "image":
-        raw = base64.b64decode(image_b64)
-        if not raw or len(raw) > 8 * 1024 * 1024:
-            raise ValueError("image empty or >8MB")
-        sha = hashlib.sha256(raw).hexdigest()
-        item_id = f"{ts}-{device}-{sha[:8]}"
-        rel_file = f"items/{item_id}.png"
-        mime = "image/png"
-        prev = preview or f"图片 ({len(raw)//1024} KB)"
-    else:
-        raw = text.encode("utf-8")
-        if not raw or len(raw) > 256 * 1024:
-            raise ValueError("text empty or >256KB")
-        sha = hashlib.sha256(raw).hexdigest()
-        item_id = f"{ts}-{device}-{sha[:8]}"
-        rel_file = f"items/{item_id}.txt"
-        mime = "text/plain; charset=utf-8"
-        one_line = " ".join(text.strip().split())
-        prev = one_line[:60] + ("…" if len(one_line) > 60 else "")
-
-    code, _, _ = dav_req("PUT", rel_file, data=raw, headers={"Content-Type": mime}, timeout=20.0)
-    if code not in (200, 201, 204):
-        raise RuntimeError(f"WebDAV PUT {rel_file} -> HTTP {code}")
-
-    meta = {
-        "id": item_id,
-        "device": device,
-        "type": ctype,
-        "ts": ts,
-        "mime": mime,
-        "sha256": sha,
-        "file": rel_file,
-        "preview": prev,
-        "size": len(raw),
-    }
-    latest_payload = dict(meta)
-    if ctype == "text" and len(raw) <= CLIP_INLINE_MAX_BYTES:
-        latest_payload["inline_text"] = text
-
-    # Critical path: immediately update latest.json so peers receive it with minimal latency
-    lcode, _, _ = dav_req(
-        "PUT",
-        "latest.json",
-        data=json.dumps(latest_payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        timeout=10.0,
-    )
-    if lcode not in (200, 201, 204):
-        raise RuntimeError(f"WebDAV PUT latest.json -> HTTP {lcode}")
-
-    # Non-critical path: update history.json + prune evicted files asynchronously
-    threading.Thread(target=_update_history_async, args=(dict(meta), sha), daemon=True).start()
-    return meta
-
-
-def clip_poll(device: str, etag: str = "", last_sha: str = "") -> dict:
-    hdrs = {"If-None-Match": etag} if etag else {}
-    code, rh, body = dav_req("GET", "latest.json", headers=hdrs, timeout=8.0)
-    if code == 304:
-        return {"ok": True, "changed": False, "etag": etag}
-    if code == 404:
-        return {"ok": True, "changed": False, "etag": ""}
+    global _SSE_LATEST_SEQ
+    payload = json.dumps(
+        {"device": device, "type": ctype, "text": text, "image_b64": image_b64, "preview": preview},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    timeout = 14.0 if ctype == "image" else 5.0
+    code, _, body = hub_req("POST", "/v1/push", data=payload, headers={"Content-Type": "application/json"}, timeout=timeout)
     if code != 200:
-        return {"ok": False, "changed": False, "error": f"HTTP {code}"}
-    new_etag = rh.get("etag", "")
-    meta = json.loads(body.decode("utf-8", "replace"))
-    if not isinstance(meta, dict):
-        return {"ok": True, "changed": False, "etag": new_etag}
-    if meta.get("device") == device or (last_sha and meta.get("sha256") == last_sha):
-        return {"ok": True, "changed": False, "etag": new_etag, "item": meta}
+        raise RuntimeError(f"push HTTP {code}: {body[:120].decode('utf-8', 'replace')}")
+    obj = json.loads(body.decode("utf-8", "replace"))
+    item = obj.get("item") or {}
+    seq = int(obj.get("seq") or item.get("seq") or 0)
+    with _SSE_LOCK:
+        if seq > _SSE_LATEST_SEQ:
+            _SSE_LATEST_SEQ = seq
+    return obj
 
-    # Fast-path: small text embedded directly in latest.json (1 roundtrip total)
-    if meta.get("type") == "text" and isinstance(meta.get("inline_text"), str) and meta.get("inline_text"):
-        return {
-            "ok": True,
-            "changed": True,
-            "etag": new_etag,
-            "item": meta,
-            "text": meta["inline_text"],
-        }
 
-    rel = meta.get("file") or ""
-    if not rel:
-        return {"ok": True, "changed": False, "etag": new_etag}
-    fcode, _, fbody = dav_req("GET", rel, timeout=20.0)
-    if fcode != 200:
-        return {"ok": False, "changed": False, "etag": new_etag, "error": f"fetch {rel} HTTP {fcode}"}
-    out = {"ok": True, "changed": True, "etag": new_etag, "item": meta}
-    if meta.get("type") == "image":
+def _hydrate_item(item: dict) -> dict:
+    out = {"ok": True, "changed": True, "seq": int(item.get("seq") or 0), "item": item}
+    ctype = item.get("type") or "text"
+    if ctype == "text" and isinstance(item.get("inline_text"), str) and item["inline_text"]:
+        out["text"] = item["inline_text"]
+        return out
+    fname = item.get("file") or ""
+    if not fname:
+        return {"ok": True, "changed": False, "seq": int(item.get("seq") or 0)}
+    code, _, fbody = hub_req("GET", f"/v1/item/{urllib.parse.quote(fname)}", timeout=12.0)
+    if code != 200:
+        return {"ok": False, "changed": False, "error": f"item HTTP {code}"}
+    if ctype == "image":
         out["image_b64"] = base64.b64encode(fbody).decode("ascii")
     else:
         out["text"] = fbody.decode("utf-8", "replace")
     return out
 
 
-def clip_fetch_file(rel_file: str, ctype: str) -> dict:
-    if not rel_file.startswith("items/") or ".." in rel_file:
+def clip_poll(device: str, since: int = 0) -> dict:
+    global _SSE_LATEST_SEQ
+    with _SSE_LOCK:
+        cached_item = _SSE_LATEST_ITEM
+        cached_seq = _SSE_LATEST_SEQ
+    if cached_item and cached_seq > since and cached_item.get("device") != device:
+        return _hydrate_item(cached_item)
+
+    q = urllib.parse.urlencode({"since": str(since), "device": device})
+    code, _, body = hub_req("GET", f"/v1/latest?{q}", timeout=5.0)
+    if code != 200:
+        return {"ok": False, "changed": False, "error": f"HTTP {code}"}
+    obj = json.loads(body.decode("utf-8", "replace"))
+    seq = int(obj.get("seq") or 0)
+    with _SSE_LOCK:
+        if seq > _SSE_LATEST_SEQ:
+            _SSE_LATEST_SEQ = seq
+    if not obj.get("changed"):
+        return {"ok": True, "changed": False, "seq": seq}
+    item = obj.get("item") or {}
+    if obj.get("text"):
+        item = dict(item, inline_text=obj["text"])
+    return _hydrate_item(item)
+
+
+def clip_load_history(limit: int = 15) -> list:
+    code, _, body = hub_req("GET", f"/v1/history?limit={limit}", timeout=5.0)
+    if code == 200 and body:
+        obj = json.loads(body.decode("utf-8", "replace"))
+        items = obj.get("items")
+        if isinstance(items, list):
+            return items
+    return []
+
+
+def clip_fetch_file(fname: str, ctype: str) -> dict:
+    base = os.path.basename(fname)
+    if not base or ".." in base:
         raise ValueError("invalid file")
-    code, _, body = dav_req("GET", rel_file, timeout=20.0)
+    code, _, body = hub_req("GET", f"/v1/item/{urllib.parse.quote(base)}", timeout=12.0)
     if code != 200:
         raise RuntimeError(f"HTTP {code}")
     if ctype == "image":
@@ -394,22 +378,73 @@ def clip_fetch_file(rel_file: str, ctype: str) -> dict:
     return {"ok": True, "type": "text", "text": body.decode("utf-8", "replace")}
 
 
-# macOS Darwin notify_post for instant zero-subprocess IPC to Fcitx5Helper
-try:
-    _libsystem = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-    _notify_post = _libsystem.notify_post
-    _notify_post.argtypes = [ctypes.c_char_p]
-    _notify_post.restype = ctypes.c_uint32
-except Exception:
-    _notify_post = None
-
-
-def post_commit_notification():
-    if _notify_post:
+def _sse_listener_loop():
+    global _SSE_LATEST_ITEM, _SSE_LATEST_SEQ
+    backoff = 1.0
+    while True:
+        auth = get_hub_auth_header()
+        ep = detect_hub_endpoint(force=(backoff > 1.0))
+        if not auth or ep is None:
+            time.sleep(5.0)
+            continue
+        scheme, host, port, base_path = ep
+        with _SSE_LOCK:
+            since = _SSE_LATEST_SEQ
+        q = urllib.parse.urlencode({"since": str(since), "device": LOCAL_DEVICE_ID})
+        path = f"{base_path.rstrip('/')}/v1/events?{q}"
+        conn = None
         try:
-            _notify_post(b"org.fcitx5suite.commitLatest")
-        except Exception:
-            pass
+            conn = _new_conn(ep, timeout=35.0)
+            conn.request(
+                "GET",
+                path,
+                headers={
+                    "Authorization": auth,
+                    "Accept": "text/event-stream",
+                    "Cache-Control": "no-cache",
+                    "User-Agent": "fcitx5-clip-sse/4.0",
+                },
+            )
+            resp = conn.getresponse()
+            if resp.status != 200:
+                log_err(f"SSE HTTP {resp.status} from {scheme}://{host}:{port}")
+                conn.close()
+                time.sleep(min(backoff, 10.0))
+                backoff = min(backoff * 2.0, 10.0)
+                continue
+
+            backoff = 1.0
+            while True:
+                raw_line = resp.fp.readline()
+                if not raw_line:
+                    break
+                line = raw_line.decode("utf-8", "replace").strip()
+                if not line or line.startswith(":"):
+                    continue
+                if line.startswith("data:"):
+                    payload = line[5:].strip()
+                    try:
+                        item = json.loads(payload)
+                        if isinstance(item, dict) and item.get("seq"):
+                            seq = int(item["seq"])
+                            with _SSE_LOCK:
+                                if seq > _SSE_LATEST_SEQ:
+                                    _SSE_LATEST_SEQ = seq
+                                    _SSE_LATEST_ITEM = item
+                            if item.get("device") != LOCAL_DEVICE_ID:
+                                post_clip_event_notification()
+                    except Exception as e:
+                        log_err(f"SSE parse error: {e}")
+        except Exception as e:
+            log_err(f"SSE disconnected ({scheme}://{host}:{port}): {type(e).__name__}: {e}")
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        time.sleep(min(backoff, 8.0))
+        backoff = min(backoff * 1.6, 8.0)
 
 
 def cache_get(key):
@@ -458,7 +493,7 @@ def call_llm(system_prompt: str, user_text: str, max_tokens: int = 240, timeout:
             headers={
                 "Authorization": f"Bearer {API_KEY}",
                 "Content-Type": "application/json",
-                "User-Agent": "fcitx5-ai-bridge/3.0",
+                "User-Agent": "fcitx5-ai-bridge/4.0",
             },
         )
         try:
@@ -627,6 +662,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
@@ -643,13 +679,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            ep = detect_dav_endpoint()
+            ep = detect_hub_endpoint()
+            with _SSE_LOCK:
+                seq = _SSE_LATEST_SEQ
             self._send_json(200, {
                 "ok": True,
-                "version": 3,
+                "version": 4,
+                "mode": "clip-hub-sse",
+                "device": LOCAL_DEVICE_ID,
                 "hasKey": bool(API_KEY),
-                "hasClipAuth": bool(get_webdav_auth_header()),
-                "clipEndpoint": f"{ep[0]}://{ep[1]}:{ep[2]}" if ep else "",
+                "hasClipAuth": bool(get_hub_auth_header()),
+                "clipEndpoint": f"{ep[0]}://{ep[1]}:{ep[2]}{ep[3]}" if ep else "",
+                "sseSeq": seq,
             })
             return
         if path == "/last-translation":
@@ -659,17 +700,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/clip/poll":
             try:
-                dev = (qs.get("device") or [""])[0]
-                etag = (qs.get("etag") or [""])[0]
-                lsha = (qs.get("sha") or [""])[0]
-                self._send_json(200, clip_poll(dev, etag, lsha))
+                dev = (qs.get("device") or [LOCAL_DEVICE_ID])[0]
+                since = int((qs.get("since") or ["0"])[0] or "0")
+                self._send_json(200, clip_poll(dev, since))
             except Exception as e:
+                log_err(f"/clip/poll error: {e}")
                 self._send_json(502, {"ok": False, "changed": False, "error": str(e)[:120]})
             return
         if path == "/clip/history":
             try:
                 self._send_json(200, {"ok": True, "items": clip_load_history()})
             except Exception as e:
+                log_err(f"/clip/history error: {e}")
                 self._send_json(502, {"ok": False, "items": [], "error": str(e)[:120]})
             return
         self._send_json(404, {"ok": False, "error": "not found"})
@@ -702,14 +744,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 res, cached = do_rewrite(data.get("text", ""), data.get("mode", "report"))
                 self._send_json(200, {"ok": True, "result": res, "cached": cached, "ms": int((time.time() - t0) * 1000)})
             elif self.path == "/clip/push":
-                meta = clip_push(
-                    str(data.get("device") or "mac"),
+                res = clip_push(
+                    str(data.get("device") or LOCAL_DEVICE_ID),
                     str(data.get("type") or "text"),
                     str(data.get("text") or ""),
                     str(data.get("image_b64") or ""),
                     str(data.get("preview") or ""),
                 )
-                self._send_json(200, {"ok": True, "item": meta, "ms": int((time.time() - t0) * 1000)})
+                self._send_json(200, {**res, "ms": int((time.time() - t0) * 1000)})
             elif self.path == "/clip/fetch":
                 self._send_json(200, clip_fetch_file(str(data.get("file") or ""), str(data.get("type") or "text")))
             elif self.path == "/set-latest":
@@ -730,10 +772,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 self._send_json(404, {"ok": False, "error": "not found"})
         except Exception as e:
+            log_err(f"POST {self.path} error: {e}")
             self._send_json(502, {"ok": False, "error": str(e)[:120]})
 
 
 if __name__ == "__main__":
-    threading.Thread(target=lambda: detect_dav_endpoint(force=True), daemon=True).start()
+    threading.Thread(target=lambda: detect_hub_endpoint(force=True), daemon=True).start()
+    threading.Thread(target=_sse_listener_loop, daemon=True, name="clip-sse-listener").start()
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     srv.serve_forever()

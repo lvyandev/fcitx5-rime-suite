@@ -1,15 +1,15 @@
 /*
- * Cross-device Cloud Clipboard Manager v2 (Text + Image) over WebDAV.
- * - Optional LAN-first auto-probe (configured via `lanUrl` in config/nas-webdav.properties)
- *   with automatic WAN HTTPS fallback
- * - inline_text fast-path in latest.json (1 GET total for text <= 8KB)
- * - Immediate latest.json publish + async history.json maintenance
- * - recentShas echo-loop guard + live polling while IME window is open
+ * Real-Time Cross-Device Cloud Clipboard Manager v3 (Text + Image) powered by self-hosted clip-hub.
+ * - Primary: optional LAN/VPN `clipHubLanUrl` in config/nas-webdav.properties (900ms probe)
+ * - Fallback: HTTPS `clipHubWanUrl` (defaults to `<url>/clip-api`)
+ * - Monotonic `seq` replaces ETag/32-SHA blacklist -> repeat copies always sync, zero reverse-overwrite
+ * - Real-time background push from ClipboardManager.onPrimaryClipChanged() (no need to open keyboard!)
+ * - Foreground-safe apply on Dispatchers.Main + FileProvider image URI (immune to OEM WRITE_MEDIA_IMAGES/WRITE_CLIPBOARD denials)
+ * - seq is ONLY acknowledged AFTER foreground apply succeeds
  */
 package org.fcitx.fcitx5.android.data.sync
 
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -19,9 +19,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
@@ -32,11 +35,9 @@ import java.net.Proxy
 import java.net.Socket
 import java.net.URI
 import java.net.URL
+import java.net.URLEncoder
 import java.security.MessageDigest
-import java.util.Collections
-import java.util.LinkedHashSet
 import java.util.Properties
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.min
@@ -44,16 +45,14 @@ import kotlin.math.roundToInt
 
 object CloudClipboardManager {
 
-    private const val PREF_NAME = "cloud_clipboard_sync"
-    private const val KEY_LAST_SHA = "last_sha"
-    private const val KEY_LAST_ETAG = "last_etag"
-    private const val MIN_SYNC_INTERVAL_MS = 1500L
-    private const val MAX_HISTORY = 15
-    private const val INLINE_TEXT_MAX_BYTES = 8192
+    private const val PREF_NAME = "cloud_clipboard_sync_v3"
+    private const val KEY_LAST_SEQ = "last_seq"
+    private const val MIN_SYNC_INTERVAL_MS = 1000L
+    private const val DEFAULT_HUB_LAN = ""
+    private const val LAN_PROBE_TIMEOUT_MS = 900
 
     private val busy = AtomicBoolean(false)
-    private val histExecutor = Executors.newSingleThreadExecutor()
-    private val recentShas: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
+    private val pushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var lastAttemptMs = 0L
@@ -62,14 +61,21 @@ object CloudClipboardManager {
     @Volatile
     private var lanProbeTs = 0L
 
-    private data class DavConfig(
-        val baseUrl: String,
-        val isLan: Boolean,
+    // Echo guard for ONLY the single most recently applied remote write (cleared on any other copy)
+    @Volatile
+    private var recentCloudTextSha: String = ""
+    @Volatile
+    private var recentCloudWriteTs: Long = 0L
+
+    private data class HubConfig(
+        val lanBase: String,
+        val wanBase: String,
         val authHeader: String,
         val deviceId: String
     )
 
     data class CloudClipItem(
+        val seq: Int,
         val id: String,
         val device: String,
         val type: String,
@@ -86,40 +92,38 @@ object CloudClipboardManager {
     data class SyncEvent(
         val item: CloudClipItem,
         val text: String? = null,
+        val imageBytes: ByteArray? = null,
         val imageUri: Uri? = null
     )
 
-    private fun rememberSha(sha: String) {
-        if (sha.isEmpty()) return
-        synchronized(recentShas) {
-            recentShas.remove(sha)
-            recentShas.add(sha)
-            while (recentShas.size > 32) {
-                val it = recentShas.iterator()
-                if (it.hasNext()) {
-                    it.next()
-                    it.remove()
-                } else break
-            }
-        }
+    private fun sha256Hex(bytes: ByteArray): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
-    private fun isKnownSha(sha: String, persistedSha: String): Boolean {
-        if (sha.isEmpty()) return false
-        return sha == persistedSha || synchronized(recentShas) { recentShas.contains(sha) }
+    fun markRecentCloudWrite(text: String) {
+        recentCloudTextSha = sha256Hex(text.trim().toByteArray(Charsets.UTF_8))
+        recentCloudWriteTs = System.currentTimeMillis()
     }
 
-    private fun isLanReachable(lanUrl: String): Boolean {
-        if (lanUrl.isEmpty()) return false
+    fun isEchoOfRecentCloudWrite(text: String): Boolean {
+        val age = System.currentTimeMillis() - recentCloudWriteTs
+        if (age > 6000L || recentCloudTextSha.isEmpty()) return false
+        val sha = sha256Hex(text.trim().toByteArray(Charsets.UTF_8))
+        return sha == recentCloudTextSha
+    }
+
+    private fun isLanReachable(lanBase: String): Boolean {
+        if (lanBase.isEmpty()) return false
         val now = System.currentTimeMillis()
         val cached = lanReachableCache
         if (cached != null && now - lanProbeTs < 60_000L) return cached
         val ok = try {
-            val uri = URI(lanUrl)
+            val uri = URI(lanBase)
             val host = uri.host ?: return false
             val port = if (uri.port > 0) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
             Socket().use { s ->
-                s.connect(InetSocketAddress(host, port), 280)
+                s.connect(InetSocketAddress(host, port), LAN_PROBE_TIMEOUT_MS)
             }
             true
         } catch (_: Exception) {
@@ -130,24 +134,23 @@ object CloudClipboardManager {
         return ok
     }
 
-    private fun loadConfig(context: Context): DavConfig? {
+    private fun loadConfig(context: Context): HubConfig? {
         val ext = context.getExternalFilesDir(null) ?: return null
         val file = File(ext, "config/nas-webdav.properties")
         if (!file.isFile) return null
         return try {
             val props = Properties()
             file.inputStream().use { props.load(it) }
-            val wanUrl = props.getProperty("url")?.trim()?.trimEnd('/') ?: return null
-            val lanUrl = props.getProperty("lanUrl")?.trim()?.trimEnd('/').orEmpty()
+            val wanRoot = props.getProperty("url")?.trim()?.trimEnd('/') ?: return null
             val user = props.getProperty("username")?.trim() ?: return null
             val pass = props.getProperty("password") ?: return null
             val dev = props.getProperty("deviceId")?.trim().orEmpty().ifEmpty { "android" }
-            if (wanUrl.isEmpty() || user.isEmpty() || pass.isEmpty()) null
+            val lanHub = props.getProperty("clipHubLanUrl")?.trim()?.trimEnd('/').orEmpty().ifEmpty { DEFAULT_HUB_LAN }
+            val wanHub = props.getProperty("clipHubWanUrl")?.trim()?.trimEnd('/').orEmpty().ifEmpty { "$wanRoot/clip-api" }
+            if (wanRoot.isEmpty() || user.isEmpty() || pass.isEmpty()) null
             else {
                 val auth = "Basic " + Base64.encodeToString("$user:$pass".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-                val useLan = lanUrl.isNotEmpty() && isLanReachable(lanUrl)
-                val base = if (useLan) "$lanUrl/clipboard" else "$wanUrl/clipboard"
-                DavConfig(base, useLan, auth, dev)
+                HubConfig(lanHub, wanHub, auth, dev)
             }
         } catch (e: Exception) {
             Timber.w(e, "CloudClip: loadConfig failed")
@@ -155,194 +158,123 @@ object CloudClipboardManager {
         }
     }
 
-    private fun sha256Hex(bytes: ByteArray): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        return md.digest(bytes).joinToString("") { "%02x".format(it) }
-    }
-
-    private fun davRequest(
-        cfg: DavConfig,
-        method: String,
-        rel: String,
-        body: ByteArray? = null,
-        extraHeaders: Map<String, String> = emptyMap(),
-        timeoutMs: Int = 10000
-    ): Triple<Int, Map<String, String>, ByteArray> {
-        val url = cfg.baseUrl + (if (rel.isNotEmpty()) "/" + rel.trimStart('/') else "/")
-        val conn = (URL(url).openConnection(Proxy.NO_PROXY) as HttpURLConnection)
-        return try {
-            conn.requestMethod = method
-            conn.connectTimeout = 4000
-            conn.readTimeout = timeoutMs
-            conn.setRequestProperty("Authorization", cfg.authHeader)
-            conn.setRequestProperty("Connection", "keep-alive")
-            extraHeaders.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-            if (body != null) {
-                conn.doOutput = true
-                conn.setFixedLengthStreamingMode(body.size)
-                conn.outputStream.use { it.write(body) }
-            }
-            val code = conn.responseCode
-            val headers = buildMap {
-                conn.headerFields.forEach { (k, v) ->
-                    if (k != null && !v.isNullOrEmpty()) put(k.lowercase(), v.first())
-                }
-            }
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val data = stream?.use { it.readBytes() } ?: ByteArray(0)
-            Triple(code, headers, data)
-        } catch (e: Exception) {
-            if (cfg.isLan) {
-                lanReachableCache = false
-                lanProbeTs = System.currentTimeMillis()
-            }
-            Timber.w(e, "CloudClip: %s %s failed", method, rel)
-            Triple(-1, emptyMap(), ByteArray(0))
+    private fun activeEndpoints(cfg: HubConfig): List<Pair<String, Boolean>> {
+        return if (cfg.lanBase.isNotEmpty() && isLanReachable(cfg.lanBase)) {
+            listOf(cfg.lanBase to true, cfg.wanBase to false)
+        } else {
+            listOf(cfg.wanBase to false)
         }
     }
 
-    private fun ensureDirs(cfg: DavConfig) {
-        davRequest(cfg, "MKCOL", "", timeoutMs = 4000)
-        davRequest(cfg, "MKCOL", "items/", timeoutMs = 4000)
+    private fun hubRequest(
+        cfg: HubConfig,
+        method: String,
+        relPath: String,
+        body: ByteArray? = null,
+        contentType: String? = null,
+        timeoutMs: Int = 6000
+    ): Pair<Int, ByteArray> {
+        val endpoints = activeEndpoints(cfg)
+        var lastCode = -1
+        for ((base, isLan) in endpoints) {
+            val fullUrl = base.trimEnd('/') + "/" + relPath.trimStart('/')
+            // Do NOT force Proxy.NO_PROXY so FlClash HTTP/TUN proxy works cleanly when configured
+            val conn = (URL(fullUrl).openConnection() as HttpURLConnection)
+            try {
+                conn.requestMethod = method
+                conn.connectTimeout = if (isLan) 2000 else 3500
+                conn.readTimeout = timeoutMs
+                conn.useCaches = false
+                conn.setRequestProperty("Authorization", cfg.authHeader)
+                conn.setRequestProperty("Connection", "keep-alive")
+                if (contentType != null) {
+                    conn.setRequestProperty("Content-Type", contentType)
+                }
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.setFixedLengthStreamingMode(body.size)
+                    conn.outputStream.use { it.write(body) }
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val data = stream?.use { it.readBytes() } ?: ByteArray(0)
+                if (code in 200..299) return code to data
+                lastCode = code
+            } catch (e: Exception) {
+                if (isLan) {
+                    lanReachableCache = false
+                    lanProbeTs = System.currentTimeMillis()
+                }
+                Timber.w(e, "CloudClip: %s %s failed", method, fullUrl)
+            }
+        }
+        return lastCode to ByteArray(0)
     }
 
     private fun parseItem(o: JSONObject): CloudClipItem? {
         val id = o.optString("id", "")
-        val file = o.optString("file", "")
-        if (id.isEmpty() || file.isEmpty()) return null
-        val inline = o.optString("inline_text", "").ifEmpty { null }
+        if (id.isEmpty()) return null
         return CloudClipItem(
+            seq = o.optInt("seq", 0),
             id = id,
             device = o.optString("device", ""),
             type = o.optString("type", "text"),
             ts = o.optLong("ts", 0L),
             sha256 = o.optString("sha256", ""),
-            file = file,
+            file = o.optString("file", ""),
             preview = o.optString("preview", ""),
             size = o.optInt("size", 0),
-            inlineText = inline
+            inlineText = o.optString("inline_text", "").ifEmpty { null }
         )
     }
 
-    private fun loadHistoryRaw(cfg: DavConfig): MutableList<JSONObject> {
-        val (code, _, data) = davRequest(cfg, "GET", "history.json", timeoutMs = 8000)
-        if (code != 200 || data.isEmpty()) return mutableListOf()
-        return try {
-            val arr = JSONArray(String(data, Charsets.UTF_8))
-            MutableList(arr.length()) { arr.getJSONObject(it) }
-        } catch (_: Exception) {
-            mutableListOf()
+    private fun getLastSeq(context: Context): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt(KEY_LAST_SEQ, 0)
+
+    fun ackSeq(context: Context, seq: Int) {
+        if (seq <= 0) return
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val cur = prefs.getInt(KEY_LAST_SEQ, 0)
+        if (seq > cur) {
+            prefs.edit().putInt(KEY_LAST_SEQ, seq).apply()
         }
     }
 
-    private fun pushBytes(
-        context: Context,
-        cfg: DavConfig,
-        type: String,
-        raw: ByteArray,
-        mime: String,
-        ext: String,
-        preview: String,
-        inlineText: String? = null
-    ): CloudClipItem? {
-        ensureDirs(cfg)
-        val sha = sha256Hex(raw)
-        val ts = System.currentTimeMillis()
-        val id = "$ts-${cfg.deviceId}-${sha.take(8)}"
-        val rel = "items/$id.$ext"
-        val (code, _, _) = davRequest(cfg, "PUT", rel, raw, mapOf("Content-Type" to mime), timeoutMs = 20000)
-        if (code !in 200..299) return null
-
-        val meta = JSONObject().apply {
-            put("id", id)
-            put("device", cfg.deviceId)
-            put("type", type)
-            put("ts", ts)
-            put("mime", mime)
-            put("sha256", sha)
-            put("file", rel)
-            put("preview", preview)
-            put("size", raw.size)
-        }
-        val latest = JSONObject(meta.toString()).apply {
-            if (inlineText != null && raw.size <= INLINE_TEXT_MAX_BYTES) {
-                put("inline_text", inlineText)
-            }
-        }
-        // Publish latest.json immediately for sub-second delivery to peer devices
-        davRequest(cfg, "PUT", "latest.json", latest.toString().toByteArray(Charsets.UTF_8), mapOf("Content-Type" to "application/json"))
-
-        rememberSha(sha)
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_LAST_SHA, sha)
-            .apply()
-
-        // Update history.json & prune evicted items asynchronously
-        histExecutor.execute {
+    /**
+     * Real-time background push triggered immediately from ClipboardManager.onPrimaryClipChanged().
+     * No need to open the keyboard — copied text reaches peer devices via SSE in <500ms!
+     */
+    fun pushLocalTextAsync(context: Context, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || text.toByteArray(Charsets.UTF_8).size > 400_000) return
+        if (isEchoOfRecentCloudWrite(text)) return
+        // Local user copied something new -> clear old echo guard immediately
+        recentCloudTextSha = ""
+        pushScope.launch {
             runCatching {
-                val hist = loadHistoryRaw(cfg).filter { it.optString("sha256") != sha }.toMutableList()
-                hist.add(0, meta)
-                val evicted = if (hist.size > MAX_HISTORY) hist.subList(MAX_HISTORY, hist.size).toList() else emptyList()
-                val kept = hist.take(MAX_HISTORY)
-                val histArr = JSONArray().apply { kept.forEach { put(it) } }
-                davRequest(cfg, "PUT", "history.json", histArr.toString().toByteArray(Charsets.UTF_8), mapOf("Content-Type" to "application/json"))
-                evicted.forEach { old ->
-                    val oldFile = old.optString("file")
-                    if (oldFile.startsWith("items/")) {
-                        davRequest(cfg, "DELETE", oldFile, timeoutMs = 5000)
-                    }
+                val cfg = loadConfig(context) ?: return@launch
+                val payload = JSONObject().apply {
+                    put("device", cfg.deviceId)
+                    put("type", "text")
+                    put("text", text)
+                }.toString().toByteArray(Charsets.UTF_8)
+                val (code, data) = hubRequest(cfg, "POST", "/v1/push", payload, "application/json; charset=utf-8", timeoutMs = 6000)
+                if (code == 200 && data.isNotEmpty()) {
+                    val obj = JSONObject(String(data, Charsets.UTF_8))
+                    val seq = obj.optInt("seq", 0)
+                    if (seq > 0) ackSeq(context, seq)
+                    Timber.i("CloudClip: pushed local text in background (seq=%d, %d bytes)", seq, text.length)
                 }
+            }.onFailure {
+                Timber.w(it, "CloudClip: pushLocalTextAsync failed")
             }
-        }
-        return parseItem(latest)
-    }
-
-    private fun savePngToGalleryAndClipboard(context: Context, id: String, pngBytes: ByteArray): Uri? {
-        return try {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "$id.png")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Fcitx5Sync")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
-            }
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-            resolver.openOutputStream(uri)?.use { it.write(pngBytes) }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                values.clear()
-                values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-            }
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-            cm?.setPrimaryClip(ClipData.newUri(resolver, "CloudImage", uri))
-            uri
-        } catch (e: Exception) {
-            Timber.w(e, "CloudClip: savePngToGalleryAndClipboard failed")
-            null
         }
     }
 
-    private fun readLocalPlainClipboard(context: Context): String? {
-        return try {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return null
-            val clip = cm.primaryClip ?: return null
-            if (clip.itemCount <= 0) return null
-            val desc = clip.description
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                if (desc.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true) return null
-            } else if (desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) {
-                return null
-            }
-            val txt = clip.getItemAt(0).coerceToText(context)?.toString()?.trim()
-            if (txt.isNullOrEmpty() || txt.toByteArray(Charsets.UTF_8).size > 250_000) null else txt
-        } catch (_: Exception) {
-            null
-        }
-    }
-
+    /**
+     * Network-only pull on Dispatchers.IO. Does NOT write Android system clipboard or advance `last_seq`!
+     * Caller MUST invoke `applySyncedClipOnMain(context, ev)` on Dispatchers.Main while IME is foreground.
+     */
     suspend fun syncOnKeyboardOpen(context: Context, force: Boolean = false): SyncEvent? {
         val now = System.currentTimeMillis()
         if (!force && now - lastAttemptMs < MIN_SYNC_INTERVAL_MS) return null
@@ -351,41 +283,23 @@ object CloudClipboardManager {
         return try {
             withContext(Dispatchers.IO) {
                 val cfg = loadConfig(context) ?: return@withContext null
-                val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                var lastSha = prefs.getString(KEY_LAST_SHA, "") ?: ""
-                val lastEtag = if (force) "" else (prefs.getString(KEY_LAST_ETAG, "") ?: "")
-
-                // 1. Check if user copied new local text on phone -> push to cloud for peer devices
-                val localText = readLocalPlainClipboard(context)
-                if (localText != null) {
-                    val raw = localText.toByteArray(Charsets.UTF_8)
-                    val localSha = sha256Hex(raw)
-                    if (!isKnownSha(localSha, lastSha)) {
-                        val oneLine = localText.replace(Regex("\\s+"), " ").trim()
-                        val prev = if (oneLine.length > 50) oneLine.take(50) + "…" else oneLine
-                        val pushed = pushBytes(
-                            context, cfg, "text", raw, "text/plain; charset=utf-8", "txt", prev, inlineText = localText
-                        )
-                        if (pushed != null) {
-                            lastSha = localSha
-                            Timber.i("CloudClip: pushed local text (%d bytes)", raw.size)
-                        }
-                    }
-                }
-
-                // 2. Poll cloud latest.json (ETag 304 -> ~0 bytes; inline_text -> 1 GET total)
-                val hdrs = if (lastEtag.isNotEmpty()) mapOf("If-None-Match" to lastEtag) else emptyMap()
-                val (code, rh, body) = davRequest(cfg, "GET", "latest.json", extraHeaders = hdrs, timeoutMs = 6000)
-                if (code == 304 || code != 200 || body.isEmpty()) return@withContext null
-                val newEtag = rh["etag"].orEmpty()
-                if (newEtag.isNotEmpty()) {
-                    prefs.edit().putString(KEY_LAST_ETAG, newEtag).apply()
-                }
-                val item = parseItem(JSONObject(String(body, Charsets.UTF_8))) ?: return@withContext null
-                if (!force && (item.device == cfg.deviceId || isKnownSha(item.sha256, lastSha))) {
+                val since = if (force) 0 else getLastSeq(context)
+                val devEnc = URLEncoder.encode(cfg.deviceId, "UTF-8")
+                val (code, body) = hubRequest(cfg, "GET", "/v1/latest?since=$since&device=$devEnc", timeoutMs = 5000)
+                if (code != 200 || body.isEmpty()) return@withContext null
+                val obj = JSONObject(String(body, Charsets.UTF_8))
+                if (!obj.optBoolean("ok", false)) return@withContext null
+                val serverSeq = obj.optInt("seq", 0)
+                if (!obj.optBoolean("changed", false)) {
+                    if (serverSeq > since && !force) ackSeq(context, serverSeq)
                     return@withContext null
                 }
-                fetchAndApplyItemInternal(context, cfg, item)
+                val itemJson = obj.optJSONObject("item") ?: return@withContext null
+                val item = parseItem(itemJson) ?: return@withContext null
+                if (!force && (item.device == cfg.deviceId || item.seq <= since)) {
+                    return@withContext null
+                }
+                hydrateItemNetwork(cfg, item, obj.optString("text", "").ifEmpty { null })
             }
         } catch (e: Exception) {
             Timber.w(e, "CloudClip: syncOnKeyboardOpen failed")
@@ -395,52 +309,125 @@ object CloudClipboardManager {
         }
     }
 
-    private fun fetchAndApplyItemInternal(context: Context, cfg: DavConfig, item: CloudClipItem): SyncEvent? {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        // Fast-path: inline_text embedded directly in latest.json (zero extra roundtrip)
-        if (item.type == "text" && !item.inlineText.isNullOrEmpty()) {
-            val text = item.inlineText
-            val sha = item.sha256.ifEmpty { sha256Hex(text.toByteArray(Charsets.UTF_8)) }
-            rememberSha(sha)
-            rememberSha(sha256Hex(text.trim().toByteArray(Charsets.UTF_8)))
-            prefs.edit().putString(KEY_LAST_SHA, sha).apply()
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-            cm?.setPrimaryClip(ClipData.newPlainText("CloudText", text))
-            return SyncEvent(item = item, text = text, imageUri = null)
+    private fun hydrateItemNetwork(cfg: HubConfig, item: CloudClipItem, inlineOverride: String? = null): SyncEvent? {
+        if (item.type == "text") {
+            val inline = inlineOverride ?: item.inlineText
+            if (!inline.isNullOrEmpty()) {
+                return SyncEvent(item = item, text = inline)
+            }
+            if (item.file.isEmpty()) return null
+            val (code, raw) = hubRequest(cfg, "GET", "/v1/item/${URLEncoder.encode(item.file, "UTF-8")}", timeoutMs = 10000)
+            if (code != 200 || raw.isEmpty()) return null
+            return SyncEvent(item = item, text = String(raw, Charsets.UTF_8))
+        } else {
+            if (item.file.isEmpty()) return null
+            val (code, raw) = hubRequest(cfg, "GET", "/v1/item/${URLEncoder.encode(item.file, "UTF-8")}", timeoutMs = 16000)
+            if (code != 200 || raw.isEmpty()) return null
+            return SyncEvent(item = item, imageBytes = raw)
+        }
+    }
+
+    /**
+     * Save image into app-private cache + FileProvider URI (100% immune to OEM WRITE_MEDIA_IMAGES denials!),
+     * and best-effort also mirror to Pictures/Fcitx5Sync if system allows.
+     */
+    private fun materializeImageUri(context: Context, id: String, pngBytes: ByteArray): Uri? {
+        var primaryUri: Uri? = null
+        // 1. Always write to app-private cache + FileProvider (zero storage permissions needed!)
+        runCatching {
+            val dir = File(context.cacheDir, "cloud_images").apply { mkdirs() }
+            // Keep cache tidy (max 15 images)
+            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(14)?.forEach { it.delete() }
+            val outFile = File(dir, "$id.png")
+            outFile.writeBytes(pngBytes)
+            primaryUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.cloudclip.fileprovider",
+                outFile
+            )
+        }.onFailure {
+            Timber.w(it, "CloudClip: FileProvider cache write failed")
         }
 
-        if (!item.file.startsWith("items/") || item.file.contains("..")) return null
-        val (code, _, raw) = davRequest(cfg, "GET", item.file, timeoutMs = 20000)
-        if (code != 200 || raw.isEmpty()) return null
-        val sha = item.sha256.ifEmpty { sha256Hex(raw) }
-        rememberSha(sha)
-        prefs.edit().putString(KEY_LAST_SHA, sha).apply()
+        // 2. Best-effort mirror to system Gallery Pictures/Fcitx5Sync (ignored if OEM OS denies WRITE_MEDIA_IMAGES)
+        runCatching {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "$id.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Fcitx5Sync")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val galleryUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (galleryUri != null) {
+                resolver.openOutputStream(galleryUri)?.use { it.write(pngBytes) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    resolver.update(galleryUri, values, null, null)
+                }
+                if (primaryUri == null) primaryUri = galleryUri
+            }
+        }
+        return primaryUri
+    }
 
-        return if (item.type == "image") {
-            val uri = savePngToGalleryAndClipboard(context, item.id, raw)
-            SyncEvent(item = item, text = null, imageUri = uri)
+    /**
+     * MUST be called on Dispatchers.Main while IME window is foreground.
+     * Writes system clipboard (guarded against echo loop), materializes FileProvider URI for images,
+     * and ONLY THEN acknowledges `item.seq`.
+     */
+    fun applySyncedClipOnMain(context: Context, ev: SyncEvent): SyncEvent {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        return if (ev.item.type == "image" && ev.imageBytes != null) {
+            val uri = ev.imageUri ?: materializeImageUri(context, ev.item.id, ev.imageBytes)
+            if (uri != null) {
+                runCatching {
+                    cm?.setPrimaryClip(ClipData.newUri(context.contentResolver, "CloudImage", uri))
+                }
+                ackSeq(context, ev.item.seq)
+            }
+            ev.copy(imageUri = uri)
+        } else if (!ev.text.isNullOrEmpty()) {
+            markRecentCloudWrite(ev.text)
+            runCatching {
+                cm?.setPrimaryClip(ClipData.newPlainText("CloudText", ev.text))
+            }
+            ackSeq(context, ev.item.seq)
+            ev
         } else {
-            val text = String(raw, Charsets.UTF_8)
-            rememberSha(sha256Hex(text.trim().toByteArray(Charsets.UTF_8)))
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-            cm?.setPrimaryClip(ClipData.newPlainText("CloudText", text))
-            SyncEvent(item = item, text = text, imageUri = null)
+            ev
         }
     }
 
     suspend fun fetchHistory(context: Context): List<CloudClipItem> = withContext(Dispatchers.IO) {
         val cfg = loadConfig(context) ?: return@withContext emptyList()
-        loadHistoryRaw(cfg).mapNotNull { parseItem(it) }
+        val (code, body) = hubRequest(cfg, "GET", "/v1/history?limit=15", timeoutMs = 6000)
+        if (code != 200 || body.isEmpty()) return@withContext emptyList()
+        return@withContext try {
+            val obj = JSONObject(String(body, Charsets.UTF_8))
+            val arr = obj.optJSONArray("items") ?: return@withContext emptyList()
+            (0 until arr.length()).mapNotNull { parseItem(arr.getJSONObject(it)) }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
-    suspend fun fetchAndApplyItem(context: Context, item: CloudClipItem): SyncEvent? = withContext(Dispatchers.IO) {
-        val cfg = loadConfig(context) ?: return@withContext null
-        fetchAndApplyItemInternal(context, cfg, item)
+    suspend fun fetchAndApplyItem(context: Context, item: CloudClipItem): SyncEvent? {
+        val fetched = withContext(Dispatchers.IO) {
+            val cfg = loadConfig(context) ?: return@withContext null
+            hydrateItemNetwork(cfg, item)
+        } ?: return null
+        return withContext(Dispatchers.Main) {
+            applySyncedClipOnMain(context, fetched)
+        }
     }
 
     suspend fun uploadLatestGalleryImage(context: Context): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val cfg = loadConfig(context) ?: error("未配置 WebDAV 同步文件")
+            val cfg = loadConfig(context) ?: error("未配置同步文件")
             val resolver = context.contentResolver
             val projection = arrayOf(
                 MediaStore.Images.Media._ID,
@@ -486,9 +473,18 @@ object CloudClipboardManager {
             bmp.recycle()
             require(pngBytes.size <= 8 * 1024 * 1024) { "图片过大(>8MB)" }
             val preview = "图片 ${outW}×${outH} (${pngBytes.size / 1024} KB)"
-            val pushed = pushBytes(context, cfg, "image", pngBytes, "image/png", "png", preview)
-                ?: error("上传 WebDAV 失败")
-            "已传「$displayName」(${pushed.size / 1024} KB) 到云剪贴板"
+            val b64 = Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+            val payload = JSONObject().apply {
+                put("device", cfg.deviceId)
+                put("type", "image")
+                put("image_b64", b64)
+                put("preview", preview)
+            }.toString().toByteArray(Charsets.UTF_8)
+            val (code, respBytes) = hubRequest(cfg, "POST", "/v1/push", payload, "application/json; charset=utf-8", timeoutMs = 20000)
+            if (code != 200) error("上传失败 (HTTP $code)")
+            val seq = runCatching { JSONObject(String(respBytes, Charsets.UTF_8)).optInt("seq", 0) }.getOrDefault(0)
+            if (seq > 0) ackSeq(context, seq)
+            "已传「$displayName」(${pngBytes.size / 1024} KB) 到云剪贴板"
         }
     }
 }

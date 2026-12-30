@@ -1,0 +1,19 @@
+[Unit]
+Description=Real-time Cross-Device Clipboard Hub (Atomic SQLite + SSE)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=clip-hub
+Group=clip-hub
+WorkingDirectory=/opt/clip-hub
+EnvironmentFile=/opt/clip-hub/config.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/clip-hub/server.py
+Restart=on-failure
+RestartSec=3
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

@@ -708,7 +708,7 @@ final class Fcitx5Helper: NSObject {
     private var pendingSavedClipboard: String? = nil
     private var axSettingsPrompted = false
 
-    // Cross-device cloud clipboard sync (text + image) via localhost bridge -> WebDAV
+    // Cross-device cloud clipboard sync (text + image) via localhost bridge -> clip-hub SSE
     private let deviceId: String = {
         let p = NSString(string: "~/.local/share/fcitx5/rime/installation.yaml").expandingTildeInPath
         if let txt = try? String(contentsOfFile: p, encoding: .utf8) {
@@ -724,13 +724,13 @@ final class Fcitx5Helper: NSObject {
     }()
     private var cloudClipEnabled = true
     private var lastLocalChangeCount: Int = NSPasteboard.general.changeCount
-    private var lastClipSha: String = ""
-    private var recentClipShas: [String] = []
-    private var lastClipEtag: String = ""
+    private var lastClipSeq: Int = 0
+    private var lastAppliedRemoteShas: Set<String> = []
     private var suppressClipPushUntil: Date = .distantPast
     private var clipWatchTimer: Timer?
     private var clipPollTimer: Timer?
     private var clipPollBusy = false
+    private var activityToken: NSObjectProtocol?
     private var lastTSMReinforceTime: Date = .distantPast
     private var lastSecureAlertTime: Date = .distantPast
     private let chromiumElectronApps: Set<String> = [
@@ -811,10 +811,20 @@ final class Fcitx5Helper: NSObject {
         }
         installCarbonHotKeys()
         installDarwinCommitObserver()
+        activityToken = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep,
+            reason: "Fcitx5Helper real-time clipboard & IME companion"
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(systemDidWake(_:)),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
         startCloudClipboardSync()
 
         NSLog(
-            "[Fcitx5Helper] v2.7 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=on)",
+            "[Fcitx5Helper] v2.8 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
             deviceId,
             rules.count,
             enableHud ? "on" : "off",
@@ -846,6 +856,26 @@ final class Fcitx5Helper: NSObject {
             nil,
             .deliverImmediately
         )
+        CFNotificationCenterAddObserver(
+            center,
+            observer,
+            { _, obs, _, _, _ in
+                guard let obs = obs else { return }
+                let helper = Unmanaged<Fcitx5Helper>.fromOpaque(obs).takeUnretainedValue()
+                DispatchQueue.main.async {
+                    helper.pollRemoteClipboard()
+                }
+            },
+            "org.fcitx5suite.clipEvent" as CFString,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    @objc private func systemDidWake(_ note: Notification) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.pollRemoteClipboard()
+        }
     }
 
     private func installCarbonHotKeys() {
@@ -951,7 +981,7 @@ final class Fcitx5Helper: NSObject {
             completion(nil)
             return
         }
-        var req = URLRequest(url: url, timeoutInterval: timeout)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         if let payload = payload {
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1276,40 +1306,28 @@ final class Fcitx5Helper: NSObject {
         return id
     }
 
-    private func rememberClipSha(_ sha: String) {
-        guard !sha.isEmpty else { return }
-        lastClipSha = sha
-        recentClipShas.removeAll { $0 == sha }
-        recentClipShas.append(sha)
-        if recentClipShas.count > 40 {
-            recentClipShas.removeFirst(recentClipShas.count - 40)
-        }
-    }
-
-    private func isKnownClipSha(_ sha: String) -> Bool {
-        !sha.isEmpty && (sha == lastClipSha || recentClipShas.contains(sha))
-    }
-
     private func startCloudClipboardSync() {
         let pb = NSPasteboard.general
         lastLocalChangeCount = pb.changeCount
-        // Seed current pasteboard SHA so startup never re-pushes stale clipboard content
-        if let (png, _) = extractPasteboardPng(pb) {
-            rememberClipSha(sha256Hex(png))
-        } else if let str = pb.string(forType: .string), !str.isEmpty {
-            rememberClipSha(sha256Hex(Data(str.utf8)))
+        // Seed current seq from hub without pushing stale startup pasteboard
+        callBridge(endpoint: "/clip/poll?device=\(deviceId)&since=0", payload: nil, timeout: 6.0) { [weak self] res in
+            guard let self = self else { return }
+            if let seq = res?["seq"] as? Int, seq > self.lastClipSeq {
+                self.lastClipSeq = seq
+            }
         }
-        clipWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
+        clipWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { [weak self] _ in
             self?.checkLocalPasteboardAndPush()
         }
-        clipPollTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
+        // SSE wakes pollRemoteClipboard() in <50ms via Darwin notify; 8s timer is belt-and-suspenders catch-up
+        clipPollTimer = Timer.scheduledTimer(withTimeInterval: 8.0, repeats: true) { [weak self] _ in
             self?.pollRemoteClipboard()
         }
     }
 
-    private func extractPasteboardPng(_ pb: NSPasteboard) -> (Data, String)? {
-        // Avoid treating Finder file icon thumbnails as pasted images when copying file URLs
+    private func extractPasteboardPng(_ pb: NSPasteboard, requireExplicitPng: Bool) -> (Data, String)? {
         let types = Set((pb.types ?? []).map { $0.rawValue })
+        // Avoid treating Finder file icon thumbnails as pasted images when copying file URLs
         if types.contains(NSPasteboard.PasteboardType.fileURL.rawValue) && !types.contains(NSPasteboard.PasteboardType.png.rawValue) {
             return nil
         }
@@ -1320,12 +1338,11 @@ final class Fcitx5Helper: NSObject {
             if let rep = NSBitmapImageRep(data: d) {
                 dims = "\(rep.pixelsWide)×\(rep.pixelsHigh)"
             }
-        } else if let d = pb.data(forType: .tiff), !d.isEmpty, let rep = NSBitmapImageRep(data: d) {
+        } else if !requireExplicitPng, let d = pb.data(forType: .tiff), !d.isEmpty, let rep = NSBitmapImageRep(data: d) {
             dims = "\(rep.pixelsWide)×\(rep.pixelsHigh)"
             rawPng = rep.representation(using: .png, properties: [:])
         }
         guard var png = rawPng, !png.isEmpty else { return nil }
-        // Downscale oversized Retina screenshots if > 5.5MB so sync stays fast across 5G/WAN
         if png.count > 5_500_000, let img = NSImage(data: png) {
             let maxSide: CGFloat = 1920
             let scale = min(1.0, maxSide / max(img.size.width, img.size.height))
@@ -1344,104 +1361,130 @@ final class Fcitx5Helper: NSObject {
         return (png, label)
     }
 
+    private func sendClipPush(payload: [String: Any], desc: String, changeCountAtCapture: Int, attempt: Int = 1) {
+        let timeout: TimeInterval = (payload["type"] as? String == "image") ? 20.0 : 9.0
+        callBridge(endpoint: "/clip/push", payload: payload, timeout: timeout) { [weak self] res in
+            guard let self = self else { return }
+            if res?["ok"] as? Bool == true {
+                if let seq = res?["seq"] as? Int, seq > self.lastClipSeq {
+                    self.lastClipSeq = seq
+                }
+                let ms = res?["ms"] as? Int ?? 0
+                let dedup = res?["dedup"] as? Bool ?? false
+                NSLog("[Fcitx5Helper] cloudClip pushed %@ (%d ms, seq=%d, dedup=%@)", desc, ms, self.lastClipSeq, dedup ? "true" : "false")
+            } else {
+                let err = res?["error"] as? String ?? "bridge timeout/offline"
+                NSLog("[Fcitx5Helper] cloudClip push FAILED (%@, attempt=%d): %@", desc, attempt, err)
+                if attempt < 2 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                        guard let self = self, NSPasteboard.general.changeCount == changeCountAtCapture else { return }
+                        self.sendClipPush(payload: payload, desc: desc, changeCountAtCapture: changeCountAtCapture, attempt: attempt + 1)
+                    }
+                }
+            }
+        }
+    }
+
     private func checkLocalPasteboardAndPush() {
         guard cloudClipEnabled else { return }
         let pb = NSPasteboard.general
         let curCount = pb.changeCount
         if curCount == lastLocalChangeCount { return }
         lastLocalChangeCount = curCount
+        // Only suppress during our OWN internal AI paste/copy operations
         if Date() < suppressClipPushUntil { return }
 
         // Skip password managers / concealed clipboard entries
         let typeNames = Set((pb.types ?? []).map { $0.rawValue })
         if !concealedPasteboardTypes.isDisjoint(with: typeNames) { return }
 
-        // Prefer Image if screenshot/image copied without plain text (or pure PNG/TIFF)
-        if let (png, label) = extractPasteboardPng(pb) {
+        let plainText = pb.string(forType: .string)
+        let hasNonEmptyText = !(plainText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+
+        // If explicit PNG (screenshot/copied image) OR pure image without plain text -> push as image.
+        // If rich text (plain text + .tiff thumbnail from WeChat/Browser/Word) -> prefer text!
+        if let (png, label) = extractPasteboardPng(pb, requireExplicitPng: hasNonEmptyText) {
             let sha = sha256Hex(png)
-            if isKnownClipSha(sha) { return }
-            rememberClipSha(sha)
-            let b64 = png.base64EncodedString()
-            callBridge(
-                endpoint: "/clip/push",
-                payload: ["device": deviceId, "type": "image", "image_b64": b64, "preview": label],
-                timeout: 22.0
-            ) { res in
-                if res?["ok"] as? Bool == true {
-                    let ms = res?["ms"] as? Int ?? 0
-                    NSLog("[Fcitx5Helper] cloudClip pushed image (%d KB, %d ms)", png.count / 1024, ms)
-                }
+            if lastAppliedRemoteShas.contains(sha) {
+                return
             }
+            lastAppliedRemoteShas.removeAll()
+            let b64 = png.base64EncodedString()
+            sendClipPush(
+                payload: ["device": deviceId, "type": "image", "image_b64": b64, "preview": label],
+                desc: "image \(png.count / 1024) KB",
+                changeCountAtCapture: curCount
+            )
             return
         }
 
-        if let str = pb.string(forType: .string) {
-            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty || str.utf8.count > 250_000 { return }
+        if let str = plainText, hasNonEmptyText {
             let data = Data(str.utf8)
+            if data.count > 500_000 { return }
             let sha = sha256Hex(data)
-            if isKnownClipSha(sha) { return }
-            rememberClipSha(sha)
-            callBridge(
-                endpoint: "/clip/push",
-                payload: ["device": deviceId, "type": "text", "text": str],
-                timeout: 12.0
-            ) { res in
-                if res?["ok"] as? Bool == true {
-                    let ms = res?["ms"] as? Int ?? 0
-                    NSLog("[Fcitx5Helper] cloudClip pushed text (%d bytes, %d ms)", data.count, ms)
-                }
+            if lastAppliedRemoteShas.contains(sha) {
+                return
             }
+            lastAppliedRemoteShas.removeAll()
+            sendClipPush(
+                payload: ["device": deviceId, "type": "text", "text": str],
+                desc: "text \(data.count) bytes",
+                changeCountAtCapture: curCount
+            )
         }
     }
 
     private func pollRemoteClipboard() {
         guard cloudClipEnabled, !clipPollBusy, !aiBusy else { return }
         clipPollBusy = true
-        let qEtag = lastClipEtag.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         let qDev = deviceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let qSha = lastClipSha.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let ep = "/clip/poll?device=\(qDev)&etag=\(qEtag)&sha=\(qSha)"
-        callBridge(endpoint: ep, payload: nil, timeout: 10.0) { [weak self] res in
+        let ep = "/clip/poll?device=\(qDev)&since=\(lastClipSeq)"
+        callBridge(endpoint: ep, payload: nil, timeout: 14.0) { [weak self] res in
             guard let self = self else { return }
             self.clipPollBusy = false
             guard let res = res, res["ok"] as? Bool == true else { return }
-            if let et = res["etag"] as? String, !et.isEmpty {
-                self.lastClipEtag = et
-            }
+            let newSeq = res["seq"] as? Int ?? 0
             guard res["changed"] as? Bool == true,
-                  let item = res["item"] as? [String: Any] else { return }
-            let sha = item["sha256"] as? String ?? ""
-            if self.isKnownClipSha(sha) { return }
+                  let item = res["item"] as? [String: Any] else {
+                if newSeq > self.lastClipSeq { self.lastClipSeq = newSeq }
+                return
+            }
+            let itemSeq = item["seq"] as? Int ?? newSeq
+            if itemSeq > 0 && itemSeq <= self.lastClipSeq { return }
+
             let fromDev = self.deviceLabel(item["device"] as? String ?? "其他设备")
             let ctype = item["type"] as? String ?? "text"
+            let sha = item["sha256"] as? String ?? ""
             let pb = NSPasteboard.general
 
             if ctype == "image", let b64 = res["image_b64"] as? String, let data = Data(base64Encoded: b64) {
-                self.rememberClipSha(sha.isEmpty ? self.sha256Hex(data) : sha)
-                self.rememberClipSha(self.sha256Hex(data))
-                self.suppressClipPushUntil = Date().addingTimeInterval(3.5)
+                if itemSeq > self.lastClipSeq { self.lastClipSeq = itemSeq }
+                var appliedShas: Set<String> = [self.sha256Hex(data)]
+                if !sha.isEmpty { appliedShas.insert(sha) }
                 pb.clearContents()
                 pb.setData(data, forType: .png)
                 self.lastLocalChangeCount = pb.changeCount
-                if let (rePng, _) = self.extractPasteboardPng(pb) {
-                    self.rememberClipSha(self.sha256Hex(rePng))
+                if let (rePng, _) = self.extractPasteboardPng(pb, requireExplicitPng: false) {
+                    appliedShas.insert(self.sha256Hex(rePng))
                 }
+                self.lastAppliedRemoteShas = appliedShas
                 let prev = item["preview"] as? String ?? "图片"
+                NSLog("[Fcitx5Helper] cloudClip pulled image from %@ (seq=%d, %d KB)", fromDev, self.lastClipSeq, data.count / 1024)
                 self.hud.showMessage("🖼️ 已同步 [\(fromDev)] \(prev)", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 1.6)
             } else if let text = res["text"] as? String, !text.isEmpty {
-                let tSha = self.sha256Hex(Data(text.utf8))
-                self.rememberClipSha(sha.isEmpty ? tSha : sha)
-                self.rememberClipSha(tSha)
-                self.suppressClipPushUntil = Date().addingTimeInterval(3.5)
+                if itemSeq > self.lastClipSeq { self.lastClipSeq = itemSeq }
+                var appliedShas: Set<String> = [self.sha256Hex(Data(text.utf8))]
+                if !sha.isEmpty { appliedShas.insert(sha) }
                 pb.clearContents()
                 pb.setString(text, forType: .string)
                 self.lastLocalChangeCount = pb.changeCount
                 if let reStr = pb.string(forType: .string) {
-                    self.rememberClipSha(self.sha256Hex(Data(reStr.utf8)))
+                    appliedShas.insert(self.sha256Hex(Data(reStr.utf8)))
                 }
+                self.lastAppliedRemoteShas = appliedShas
                 let oneLine = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
                 let short = oneLine.count > 26 ? String(oneLine.prefix(26)) + "…" : oneLine
+                NSLog("[Fcitx5Helper] cloudClip pulled text from %@ (seq=%d, %d bytes)", fromDev, self.lastClipSeq, text.utf8.count)
                 self.hud.showMessage("📋 已同步 [\(fromDev)] \(short)", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.6)
             }
         }
@@ -1496,27 +1539,27 @@ final class Fcitx5Helper: NSObject {
         callBridge(endpoint: "/clip/fetch", payload: ["file": file, "type": ctype], timeout: 15.0) { [weak self] res in
             guard let self = self, res?["ok"] as? Bool == true else { return }
             let pb = NSPasteboard.general
-            self.suppressClipPushUntil = Date().addingTimeInterval(3.5)
             if ctype == "image", let b64 = res?["image_b64"] as? String, let data = Data(base64Encoded: b64) {
-                self.rememberClipSha(sha.isEmpty ? self.sha256Hex(data) : sha)
-                self.rememberClipSha(self.sha256Hex(data))
+                var appliedShas: Set<String> = [self.sha256Hex(data)]
+                if !sha.isEmpty { appliedShas.insert(sha) }
                 pb.clearContents()
                 pb.setData(data, forType: .png)
                 self.lastLocalChangeCount = pb.changeCount
-                if let (rePng, _) = self.extractPasteboardPng(pb) {
-                    self.rememberClipSha(self.sha256Hex(rePng))
+                if let (rePng, _) = self.extractPasteboardPng(pb, requireExplicitPng: false) {
+                    appliedShas.insert(self.sha256Hex(rePng))
                 }
+                self.lastAppliedRemoteShas = appliedShas
                 self.hud.showMessage("🖼️ 图片已复制到剪贴板，可 ⌘V 粘贴", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 1.3)
             } else if let text = res?["text"] as? String {
-                let tSha = self.sha256Hex(Data(text.utf8))
-                self.rememberClipSha(sha.isEmpty ? tSha : sha)
-                self.rememberClipSha(tSha)
+                var appliedShas: Set<String> = [self.sha256Hex(Data(text.utf8))]
+                if !sha.isEmpty { appliedShas.insert(sha) }
                 pb.clearContents()
                 pb.setString(text, forType: .string)
                 self.lastLocalChangeCount = pb.changeCount
                 if let reStr = pb.string(forType: .string) {
-                    self.rememberClipSha(self.sha256Hex(Data(reStr.utf8)))
+                    appliedShas.insert(self.sha256Hex(Data(reStr.utf8)))
                 }
+                self.lastAppliedRemoteShas = appliedShas
                 self.hud.showMessage("📋 文本已复制到剪贴板，可 ⌘V 粘贴", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.3)
             }
         }

@@ -1,8 +1,9 @@
 # Push to: /sdcard/Android/data/org.fcitx.fcitx5.android/files/config/nas-webdav.properties
-# HTTPS WebDAV root (used anywhere over WAN / cellular)
+# HTTPS WebDAV root (used for Rime dictionary sync anywhere over WAN / cellular)
 url=https://webdav.example.com/RimeSync
-# Optional LAN WebDAV root for <30ms local clipboard sync on home Wi-Fi (leave empty to disable)
-lanUrl=
+# Real-time ClipHub endpoints (optional LAN/VPN primary + HTTPS WAN fallback; defaults to <url>/clip-api)
+clipHubLanUrl=
+clipHubWanUrl=https://webdav.example.com/RimeSync/clip-api
 username=your-webdav-user
 password=your-webdav-password
 deviceId=android
