@@ -57,6 +57,7 @@ class KeyGestureSettingsFragment : PaddingPreferenceFragment() {
         val stylePref = AppPrefs.getInstance().keyboard.swipeDownHintStyle
         val curStyle = stylePref.getValue()
         val curStyleTitle = getString(curStyle.stringRes)
+        val curThreshold = AppPrefs.getInstance().keyboard.gestureSwipeThresholdDp.getValue()
 
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx).apply {
             addCategory("手势与底排操作说明") {
@@ -77,6 +78,20 @@ class KeyGestureSettingsFragment : PaddingPreferenceFragment() {
                     icon = R.drawable.ic_baseline_palette_24
                 ) {
                     showHintStylePicker()
+                }
+                addPreference(
+                    title = "上下滑触发灵敏度（滑动距离）",
+                    summary = "当前：${curThreshold}dp（值越小越灵敏，值越大越防误触，实时生效）",
+                    icon = R.drawable.ic_cursor_move
+                ) {
+                    showSensitivityPicker()
+                }
+                addPreference(
+                    title = "一键切换手势方案预设",
+                    summary = "快速在「全能 52 槽 / 精简高效流 / 极净单层」之间切换",
+                    icon = R.drawable.ic_baseline_keyboard_24
+                ) {
+                    showPresetPicker()
                 }
             }
 
@@ -127,6 +142,46 @@ class KeyGestureSettingsFragment : PaddingPreferenceFragment() {
                 AppPrefs.getInstance().keyboard.swipeDownHintStyle.setValue(entries[which])
                 dialog.dismiss()
                 rebuildPreferences()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showSensitivityPicker() {
+        val ctx = requireContext()
+        val options = listOf(
+            24 to "24dp — 极速灵敏（轻划即触发）",
+            28 to "28dp — 轻快灵敏",
+            34 to "34dp — 均衡推荐（默认）",
+            42 to "42dp — 稳重偏防误触",
+            50 to "50dp — 强防误触（需明显长划）"
+        )
+        val curVal = AppPrefs.getInstance().keyboard.gestureSwipeThresholdDp.getValue()
+        val curIdx = options.indexOfFirst { it.first == curVal }.let { if (it >= 0) it else 2 }
+        AlertDialog.Builder(ctx)
+            .setTitle("上下滑触发灵敏度")
+            .setSingleChoiceItems(options.map { it.second }.toTypedArray(), curIdx) { dialog, which ->
+                val chosen = options[which].first
+                AppPrefs.getInstance().keyboard.gestureSwipeThresholdDp.setValue(chosen)
+                dialog.dismiss()
+                rebuildPreferences()
+                Toast.makeText(ctx, "上下滑灵敏度已调整为 ${chosen}dp", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showPresetPicker() {
+        val ctx = requireContext()
+        val presets = KeyGestureConfig.GesturePreset.entries
+        val labels = presets.map { "${it.title}\n${it.summary}" }.toTypedArray()
+        AlertDialog.Builder(ctx)
+            .setTitle("选择手势方案预设")
+            .setItems(labels) { _, which ->
+                val chosen = presets[which]
+                KeyGestureConfig.applyPreset(chosen)
+                rebuildPreferences()
+                Toast.makeText(ctx, "已切换为「${chosen.title}」", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

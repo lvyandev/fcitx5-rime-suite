@@ -269,6 +269,37 @@ object KeyGestureConfig {
         AppPrefs.getInstance().internal.customKeyGestures.setValue("{}")
     }
 
+    enum class GesturePreset(val title: String, val summary: String) {
+        FULL_DEFAULT("全能 52 槽默认（推荐）", "全部 26 键上下滑均绑定数字/标点、AI、编辑与跨端同步"),
+        MINIMAL_FLOW("精简高效流（12 个核心下滑）", "保留 26 键上滑；下滑仅留中英(Q)、AI(T/P)、传图/拉云/历史(U/I/K)、命令(O)、编辑五件套(A/Z/X/C/V)"),
+        SYMBOLS_ONLY("极净单层（仅保留上滑）", "保留全部 26 键上滑数字/标点，清空所有下滑槽位防误触")
+    }
+
+    fun applyPreset(preset: GesturePreset) {
+        when (preset) {
+            GesturePreset.FULL_DEFAULT -> resetAll()
+            GesturePreset.MINIMAL_FLOW -> {
+                val keepDown = setOf("Q", "T", "P", "U", "I", "O", "A", "K", "Z", "X", "C", "V")
+                val root = JSONObject()
+                ALL_KEYS.forEach { k ->
+                    if (k !in keepDown) {
+                        root.put(k, JSONObject().put("down", Binding.None.encode()))
+                    }
+                }
+                cachedRaw = null
+                AppPrefs.getInstance().internal.customKeyGestures.setValue(root.toString())
+            }
+            GesturePreset.SYMBOLS_ONLY -> {
+                val root = JSONObject()
+                ALL_KEYS.forEach { k ->
+                    root.put(k, JSONObject().put("down", Binding.None.encode()))
+                }
+                cachedRaw = null
+                AppPrefs.getInstance().internal.customKeyGestures.setValue(root.toString())
+            }
+        }
+    }
+
     fun hasCustomOverride(letter: String): Boolean {
         val k = letter.uppercase()
         return loadOverrides().containsKey(k)

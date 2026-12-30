@@ -10,7 +10,7 @@
 
 ```mermaid
 flowchart LR
-    MacA["macOS 主力机<br/>Fcitx5-macOS + Fcitx5Helper v2.8<br/>AI Bridge v4 (SSE) + Karabiner"] <-->|"1h 轻量快检 / WebDAV"| DAV["自建 WebDAV<br/>RimeSync/"]
+    MacA["macOS 主力机<br/>Fcitx5-macOS + Fcitx5Helper v2.9<br/>AI Bridge v4 (SSE) + Karabiner"] <-->|"1h 轻量快检 / WebDAV"| DAV["自建 WebDAV<br/>RimeSync/"]
     MacB["macOS 备机 / 远控目标<br/>Fcitx5-macOS + TSM Port-7<br/>动态 ⌃⌥Space 热键"] <-->|"1h 轻量快检 / WebDAV"| DAV
     And["Android 定制版 (基于 0.1.3)<br/>26键可配上下滑 + Enter语音<br/>SenseVoice + AI + 实时 SSE"] <-->|"4h 静默同步"| DAV
     MacA <-->|"SSE 毫秒级推送"| Hub["clip-hub (零依赖 Python)<br/>SQLite 仲裁 + 15s 幂等去重"]
@@ -29,10 +29,10 @@ flowchart LR
 | **输入核心** | 雾凇小鹤双拼 (`鹤`) + 万象 LTS 366MB 语法模型；仅保留系统 ABC ↔ Fcitx5 单层切换 | 锁定默认中文，修复 Android 16 子类型劫持，密码框自动英文离开恢复中文 | 显式完整管线 `double_pinyin_flypy.custom.yaml`，三端配置零漂移 |
 | **高频效率 Lua** | `/` 交互式快捷命令面板、`` ` `` 小鹤音形直筛、`[`/`]` 以词定字、`Ctrl+1~9` 截断上屏、`Tab` 音节跳跃 | 完整支持全部 20+ Rime Lua 扩展；上滑数字键严格不误选候选/联想词 | Emoji 拼音模糊搜 (`/em/`)、超级符号 (`/sym/`)、无冲突计算器 (`/=`)、时间戳/进制/色值 (`dT`) |
 | **下一词联想** | 默认关闭保持清爽，后台仍静默学习个人词对同步给手机（`Ctrl+Shift+L` 可随时切换） | 默认开启，原生 4.33MB `predict.db` + 个人自学习，单手连续接龙最多 5 词 | `smart_predict` 按平台自动初始化；附 `make_predict_db.py` 词库构建工具 |
-| **视觉与手感** | macOS 26 原生 Liquid Glass 胶囊 HUD（低版本自动降级通透毛玻璃）+ 4 套自研 WebPanel 皮肤 + 候选真彩色圆点 | Inter 纤细字体、玻璃质感键帽、**26 键全可配双层手势**（键帽上方上滑符号、下方下滑 26 项快捷功能，支持短词/图标/隐藏切换与实时映射帮助页）、**Enter 键角标集成语音**（底排黄金 5 键）、退格左滑删词/上滑清行、小鹤热区容错 | 全方向智能中英自动空格 + 数字/URL 半角标点保护 |
+| **视觉与手感** | macOS 26 原生 Liquid Glass 胶囊 HUD（低版本自动降级通透毛玻璃）+ 4 套自研 WebPanel 皮肤 + 候选真彩色圆点 | Inter 纤细字体、玻璃质感键帽、**26 键全可配双层手势**（右上角上滑数字/标点、左下角 `8.5dp` 语义矢量图标下滑 26 项快捷功能，支持灵敏度 `24–50dp` 与 3 套预设一键切换）、**Enter 键角标集成语音**（底排黄金 5 键）、数字键盘运算符上滑 `± — × ÷ ≈`、退格左滑删词/上滑清行、小鹤热区容错 | 全方向智能中英自动空格 + 数字/URL 半角标点保护 |
 | **跨端远控互控** | RustDesk/ToDesk 自动切 ABC + 动态注销本机 `⌃⌥Space` 透传；受控端走底层 **TSM Port-7** 精准切中文 + `SecureEventInput` 泄露实时告警 | 远控 App 自动关闭 Preedit，本地拼完原子注入完整中文 Unicode，不截断成双拼字母 | 完整四向互控指南见 [docs/REMOTE_CONTROL.md](docs/REMOTE_CONTROL.md) |
 | **AI 效率增强** | `ofy` 实时译英、`oai` 实时生成 Shell/SQL、`⌃⌥E/R/W` 划词翻译/润色/多语气改写（可编辑区原地替换，只读区弹悬浮玻璃卡） | 顶部工具栏 `✨` 一键润色/翻译/委婉/汇报；内置 `sherpa-onnx` SenseVoice 离线语音 + AI 标点热词纠错 | 统一对接任意 **OpenAI 兼容 API**，零硬编码密钥 |
-| **跨端同步 & 云剪贴板** | WebDAV 双向同步（SHA-256 差量防无谓重部署）；SSE 实时推送 + Darwin 唤醒（`< 50ms`），支持文本/截图、重复复制与失败自动重试 | 原生 WebDAV 双向同步；**键盘展开即连 SSE 长连接（收起即断，零轮询）** + `onPrimaryClipChanged` 后台实时推送 + `FileProvider` 图片剪贴板免疫 OEM 相册写权限拦截 | [clip-hub/](clip-hub/) SQLite WAL 单调 `seq` 仲裁 + 15s SHA-256 幂等去重（消除 RustDesk 双推覆盖）+ 20s 心跳 SSE |
+| **跨端同步 & 云剪贴板** | WebDAV 双向同步（SHA-256 差量防无谓重部署）；SSE 实时推送 + Darwin 唤醒（`< 50ms`），支持文本/截图、重复复制、相对时间历史菜单与一键强制拉取 | 原生 WebDAV 双向同步；**键盘展开即连 SSE 长连接（5s 保活，零轮询）** + 截屏自动同步到电脑 + **`InputConnection.commitContent` 一键直发云图片到聊天** + 相对时间历史列表 + `FileProvider` 免疫相册写权限拦截 | [clip-hub/](clip-hub/) SQLite WAL 单调 `seq` 仲裁 + 15s SHA-256 幂等去重（消除 RustDesk 双推覆盖）+ 20s 心跳 SSE |
 | **AI 词库管家** | 每小时 `auto` 轻量快检云端 `meta/revision.txt`，无变更 1 秒跳过，有变更自动合入 | 每 4 小时静默同步自动合入 `ai-curator` 词库与屏蔽表 | 每晚 21:00 增量扫描：低风险自动生效 + 完整字节快照回滚；高风险推送私聊审批；支持 `ai-inbox/` 投喂文档抽词 |
 
 ---

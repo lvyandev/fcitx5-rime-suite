@@ -824,7 +824,7 @@ final class Fcitx5Helper: NSObject {
         startCloudClipboardSync()
 
         NSLog(
-            "[Fcitx5Helper] v2.8 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
+            "[Fcitx5Helper] v2.9 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
             deviceId,
             rules.count,
             enableHud ? "on" : "off",
@@ -1434,23 +1434,59 @@ final class Fcitx5Helper: NSObject {
         }
     }
 
-    private func pollRemoteClipboard() {
-        guard cloudClipEnabled, !clipPollBusy, !aiBusy else { return }
+    private func relativeTimeLabel(from item: [String: Any]) -> String {
+        let rawTs: Double
+        if let n = item["ts"] as? NSNumber {
+            rawTs = n.doubleValue
+        } else if let d = item["ts"] as? Double {
+            rawTs = d
+        } else if let i = item["ts"] as? Int {
+            rawTs = Double(i)
+        } else {
+            return ""
+        }
+        guard rawTs > 0 else { return "" }
+        let tsSec = rawTs > 1_000_000_000_000.0 ? (rawTs / 1000.0) : rawTs
+        let diff = max(0.0, Date().timeIntervalSince1970 - tsSec)
+        if diff < 60 { return "刚刚" }
+        if diff < 3600 { return "\(Int(diff / 60))分钟前" }
+        if diff < 86400 { return "\(Int(diff / 3600))小时前" }
+        if diff < 7 * 86400 { return "\(Int(diff / 86400))天前" }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "MM-dd"
+        return fmt.string(from: Date(timeIntervalSince1970: tsSec))
+    }
+
+    private func pollRemoteClipboard(force: Bool = false) {
+        if !force {
+            guard cloudClipEnabled, !clipPollBusy, !aiBusy else { return }
+        } else {
+            guard !clipPollBusy else { return }
+        }
         clipPollBusy = true
         let qDev = deviceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let ep = "/clip/poll?device=\(qDev)&since=\(lastClipSeq)"
+        let sinceVal = force ? 0 : lastClipSeq
+        let ep = "/clip/poll?device=\(qDev)&since=\(sinceVal)"
         callBridge(endpoint: ep, payload: nil, timeout: 14.0) { [weak self] res in
             guard let self = self else { return }
             self.clipPollBusy = false
-            guard let res = res, res["ok"] as? Bool == true else { return }
+            guard let res = res, res["ok"] as? Bool == true else {
+                if force {
+                    self.hud.showMessage("⚠️ 拉取失败，请检查云剪贴板服务", dotColor: .systemOrange, duration: 1.5)
+                }
+                return
+            }
             let newSeq = res["seq"] as? Int ?? 0
             guard res["changed"] as? Bool == true,
                   let item = res["item"] as? [String: Any] else {
                 if newSeq > self.lastClipSeq { self.lastClipSeq = newSeq }
+                if force {
+                    self.hud.showMessage("☁️ 跨端剪贴板已是最新", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.3)
+                }
                 return
             }
             let itemSeq = item["seq"] as? Int ?? newSeq
-            if itemSeq > 0 && itemSeq <= self.lastClipSeq { return }
+            if !force && itemSeq > 0 && itemSeq <= self.lastClipSeq { return }
 
             let fromDev = self.deviceLabel(item["device"] as? String ?? "其他设备")
             let ctype = item["type"] as? String ?? "text"
@@ -1498,6 +1534,9 @@ final class Fcitx5Helper: NSObject {
             let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(self.onToggleCloudClip(_:)), keyEquivalent: "")
             toggleItem.target = self
             menu.addItem(toggleItem)
+            let pullItem = NSMenuItem(title: "🔄 立即拉取最新跨端剪贴板", action: #selector(self.onForcePullCloudClip(_:)), keyEquivalent: "")
+            pullItem.target = self
+            menu.addItem(pullItem)
             menu.addItem(NSMenuItem.separator())
 
             let items = res?["items"] as? [[String: Any]] ?? []
@@ -1509,9 +1548,11 @@ final class Fcitx5Helper: NSObject {
                 for it in items.prefix(15) {
                     let ctype = it["type"] as? String ?? "text"
                     let dev = self.deviceLabel(it["device"] as? String ?? "")
+                    let rel = self.relativeTimeLabel(from: it)
+                    let devMeta = rel.isEmpty ? dev : "\(dev) · \(rel)"
                     let prev = it["preview"] as? String ?? ""
                     let icon = (ctype == "image") ? "🖼️" : "📋"
-                    let title = "\(icon) [\(dev)] \(prev)"
+                    let title = "\(icon) [\(devMeta)] \(prev)"
                     let mi = NSMenuItem(title: title, action: #selector(self.onSelectCloudClipItem(_:)), keyEquivalent: "")
                     mi.target = self
                     mi.representedObject = it
@@ -1520,6 +1561,10 @@ final class Fcitx5Helper: NSObject {
             }
             menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         }
+    }
+
+    @objc private func onForcePullCloudClip(_ sender: NSMenuItem) {
+        pollRemoteClipboard(force: true)
     }
 
     @objc private func onToggleCloudClip(_ sender: NSMenuItem) {

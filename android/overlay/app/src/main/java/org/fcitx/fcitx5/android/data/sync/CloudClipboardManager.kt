@@ -109,6 +109,19 @@ object CloudClipboardManager {
             "android" -> "Phone"
             else -> device.ifEmpty { "设备" }
         }
+
+        fun relativeTimeLabel(nowMs: Long = System.currentTimeMillis()): String {
+            if (ts <= 0L) return ""
+            val tsMs = if (ts > 1_000_000_000_000L) ts else ts * 1000L
+            val diffSec = ((nowMs - tsMs) / 1000L).coerceAtLeast(0L)
+            return when {
+                diffSec < 60L -> "刚刚"
+                diffSec < 3600L -> "${diffSec / 60L}分钟前"
+                diffSec < 86400L -> "${diffSec / 3600L}小时前"
+                diffSec < 7 * 86400L -> "${diffSec / 86400L}天前"
+                else -> java.text.SimpleDateFormat("MM-dd", java.util.Locale.getDefault()).format(java.util.Date(tsMs))
+            }
+        }
     }
 
     data class SyncEvent(

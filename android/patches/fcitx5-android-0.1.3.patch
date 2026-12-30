@@ -1,3 +1,86 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 53f1eb8..f31bbf2 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -1,9 +1,7 @@
+ plugins {
+     id("org.fcitx.fcitx5.android.app-convention")
+-    id("org.fcitx.fcitx5.android.native-app-convention")
+     id("org.fcitx.fcitx5.android.build-metadata")
+     id("org.fcitx.fcitx5.android.data-descriptor")
+-    id("org.fcitx.fcitx5.android.fcitx-component")
+     alias(libs.plugins.kotlin.parcelize)
+     alias(libs.plugins.kotlin.serialization)
+     alias(libs.plugins.ksp)
+@@ -14,22 +12,22 @@ android {
+ 
+     defaultConfig {
+         applicationId = "org.fcitx.fcitx5.android"
++        versionCode = Versions.calculateVersionCode("arm64-v8a")
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
++    }
+ 
+-        @Suppress("UnstableApiUsage")
+-        externalNativeBuild {
+-            cmake {
+-                targets(
+-                    // jni
+-                    "native-lib",
+-                    // copy fcitx5 built-in addon libraries
+-                    "copy-fcitx5-modules",
+-                    // android specific modules
+-                    "androidfrontend",
+-                    "androidkeyboard",
+-                    "androidnotification"
+-                )
+-            }
++    packaging {
++        jniLibs {
++            useLegacyPackaging = true
++        }
++    }
++
++    splits {
++        abi {
++            isEnable = true
++            reset()
++            include("arm64-v8a")
++            isUniversalApk = false
+         }
+     }
+ 
+@@ -58,30 +56,13 @@ android {
+     }
+ }
+ 
+-fcitxComponent {
+-    includeLibs = listOf(
+-        "fcitx5",
+-        "fcitx5-lua",
+-        "libime",
+-        "fcitx5-chinese-addons"
+-    )
+-    // exclude (delete immediately after install) tables that nobody would use
+-    excludeFiles = listOf("cangjie", "erbi", "qxm", "wanfeng").map {
+-        "usr/share/fcitx5/inputmethod/$it.conf"
+-    }
+-    installPrebuiltAssets = true
+-}
+-
+ ksp {
+     arg("room.schemaLocation", "$projectDir/schemas")
+ }
+ 
+ dependencies {
++    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+     ksp(project(":codegen"))
+-    implementation(project(":lib:fcitx5"))
+-    implementation(project(":lib:fcitx5-lua"))
+-    implementation(project(":lib:libime"))
+-    implementation(project(":lib:fcitx5-chinese-addons"))
+     implementation(project(":lib:common"))
+     implementation(libs.kotlinx.coroutines)
+     implementation(libs.kotlinx.serialization.json)
 diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
 index 52e8071..49a3c83 100644
 --- a/app/proguard-rules.pro
@@ -179,7 +262,7 @@ index cf55dad..5f505a3 100644
      suspend fun find(text: String, sensitive: Boolean = false): ClipboardEntry?
  
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
-index bed1cbf..3034aae 100644
+index bed1cbf..4257c79 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
 @@ -18,7 +18,9 @@ import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesOrie
@@ -244,7 +327,7 @@ index bed1cbf..3034aae 100644
          val inlineSuggestions = switch(R.string.inline_suggestions, "inline_suggestions", true)
          val toolbarNumRowOnPassword =
              switch(R.string.toolbar_num_row_on_password, "toolbar_num_row_on_password", true)
-@@ -149,22 +152,31 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -149,22 +152,40 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
          )
  
          val showVoiceInputButton =
@@ -270,6 +353,15 @@ index bed1cbf..3034aae 100644
 +            R.string.swipe_down_hint_style,
 +            "swipe_down_hint_style",
 +            SwipeDownHintStyle.Icon
++        )
++        val gestureSwipeThresholdDp = int(
++            R.string.gesture_swipe_threshold,
++            "gesture_swipe_threshold_dp",
++            34,
++            22,
++            54,
++            "dp",
++            2
          )
          val longPressDelay = int(
              R.string.keyboard_long_press_delay,
@@ -279,7 +371,7 @@ index bed1cbf..3034aae 100644
              100,
              700,
              "ms",
-@@ -173,17 +185,22 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -173,17 +194,22 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
          val spaceKeyLongPressBehavior = enumList(
              R.string.space_long_press_behavior,
              "space_long_press_behavior",
@@ -305,7 +397,7 @@ index bed1cbf..3034aae 100644
  
          val keyboardHeightPercent: ManagedPreference.PInt
          val keyboardHeightPercentLandscape: ManagedPreference.PInt
-@@ -193,7 +210,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -193,7 +219,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                  R.string.keyboard_height,
                  R.string.portrait,
                  "keyboard_height_percent",
@@ -314,7 +406,7 @@ index bed1cbf..3034aae 100644
                  R.string.landscape,
                  "keyboard_height_percent_landscape",
                  49,
-@@ -213,7 +230,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -213,7 +239,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                  R.string.keyboard_side_padding,
                  R.string.portrait,
                  "keyboard_side_padding",
@@ -323,7 +415,7 @@ index bed1cbf..3034aae 100644
                  R.string.landscape,
                  "keyboard_side_padding_landscape",
                  0,
-@@ -233,7 +250,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -233,7 +259,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                  R.string.keyboard_bottom_padding,
                  R.string.portrait,
                  "keyboard_bottom_padding",
@@ -332,7 +424,7 @@ index bed1cbf..3034aae 100644
                  R.string.landscape,
                  "keyboard_bottom_padding_landscape",
                  0,
-@@ -355,6 +372,12 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -355,6 +381,12 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
          val clipboardMaskSensitive = switch(
              R.string.clipboard_mask_sensitive, "clipboard_mask_sensitive", true
          ) { clipboardListening.getValue() }
@@ -345,7 +437,7 @@ index bed1cbf..3034aae 100644
      }
  
      inner class Symbols : ManagedPreferenceCategory(R.string.emoji_and_symbols, sharedPreferences) {
-@@ -409,6 +432,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -409,6 +441,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
              listOf(
                  internal.verboseLog,
                  internal.editorInfoInspector,
@@ -353,36 +445,36 @@ index bed1cbf..3034aae 100644
                  advanced.ignoreSystemCursor,
                  advanced.disableAnimation,
                  advanced.vivoKeypressWorkaround
-@@ -437,6 +461,33 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -437,6 +470,33 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
              if (instance != null)
                  return
              instance = AppPrefs(sharedPreferences)
-+            if (!sharedPreferences.getBoolean("suite_lang_switch_migrated_v1", false)) {
++            if (!sharedPreferences.getBoolean("lvyan_lang_switch_migrated_v1", false)) {
 +                instance!!.keyboard.showLangSwitchKey.setValue(false)
 +                instance!!.keyboard.spaceKeyLongPressBehavior.setValue(SpaceLongPressBehavior.Enumerate)
-+                sharedPreferences.edit().putBoolean("suite_lang_switch_migrated_v1", true).apply()
++                sharedPreferences.edit().putBoolean("lvyan_lang_switch_migrated_v1", true).apply()
 +            }
-+            if (!sharedPreferences.getBoolean("suite_ux_v2_migrated", false)) {
++            if (!sharedPreferences.getBoolean("lvyan_ux_v2_migrated", false)) {
 +                instance!!.keyboard.hapticOnKeyPress.setValue(InputFeedbackMode.Enabled)
 +                instance!!.keyboard.buttonPressVibrationMilliseconds.setValue(14)
 +                instance!!.keyboard.buttonLongPressVibrationMilliseconds.setValue(22)
 +                instance!!.keyboard.buttonPressVibrationAmplitude.setValue(120)
 +                instance!!.keyboard.buttonLongPressVibrationAmplitude.setValue(160)
-+                sharedPreferences.edit().putBoolean("suite_ux_v2_migrated", true).apply()
++                sharedPreferences.edit().putBoolean("lvyan_ux_v2_migrated", true).apply()
 +            }
-+            if (!sharedPreferences.getBoolean("suite_ux_v3_migrated", false)) {
++            if (!sharedPreferences.getBoolean("lvyan_ux_v3_migrated", false)) {
 +                instance!!.clipboard.clipboardReturnAfterPaste.setValue(true)
-+                sharedPreferences.edit().putBoolean("suite_ux_v3_migrated", true).apply()
++                sharedPreferences.edit().putBoolean("lvyan_ux_v3_migrated", true).apply()
 +            }
-+            if (!sharedPreferences.getBoolean("suite_ux_v4_migrated", false)) {
++            if (!sharedPreferences.getBoolean("lvyan_ux_v4_migrated", false)) {
 +                instance!!.clipboard.clipboardClearUrls.setValue(true)
 +                instance!!.keyboard.xiaoheHitboxAssist.setValue(true)
 +                instance!!.keyboard.showVoiceInputButton.setValue(true)
-+                sharedPreferences.edit().putBoolean("suite_ux_v4_migrated", true).apply()
++                sharedPreferences.edit().putBoolean("lvyan_ux_v4_migrated", true).apply()
 +            }
-+            if (!sharedPreferences.getBoolean("suite_ux_v5_migrated", false)) {
++            if (!sharedPreferences.getBoolean("lvyan_ux_v5_migrated", false)) {
 +                instance!!.keyboard.swipeDownHintStyle.setValue(SwipeDownHintStyle.Icon)
-+                sharedPreferences.edit().putBoolean("suite_ux_v5_migrated", true).apply()
++                sharedPreferences.edit().putBoolean("lvyan_ux_v5_migrated", true).apply()
 +            }
              sharedPreferences.registerOnSharedPreferenceChangeListener(getInstance().onSharedPreferenceChangeListener)
          }
@@ -790,10 +882,15 @@ index a533be6..ac9cd63 100644
  
      protected fun getNavBarBottomInset(windowInsets: WindowInsets): Int {
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-index 277f0c4..a4020e1 100644
+index 277f0c4..b93120f 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-@@ -10,11 +10,17 @@ import android.app.Dialog
+@@ -7,14 +7,22 @@ package org.fcitx.fcitx5.android.input
+ 
+ import android.annotation.SuppressLint
+ import android.app.Dialog
++import android.content.ClipDescription
++import android.content.Intent
  import android.content.pm.ActivityInfo
  import android.content.res.ColorStateList
  import android.content.res.Configuration
@@ -811,15 +908,19 @@ index 277f0c4..a4020e1 100644
  import android.text.InputType
  import android.util.LruCache
  import android.util.Size
-@@ -30,6 +36,7 @@ import android.view.inputmethod.InlineSuggestionsRequest
+@@ -28,8 +36,11 @@ import android.view.inputmethod.CursorAnchorInfo
+ import android.view.inputmethod.EditorInfo
+ import android.view.inputmethod.InlineSuggestionsRequest
  import android.view.inputmethod.InlineSuggestionsResponse
++import android.view.inputmethod.InputConnection
++import android.view.inputmethod.InputContentInfo
  import android.view.inputmethod.InputMethodSubtype
  import android.widget.FrameLayout
 +import android.widget.Toast
  import android.widget.inline.InlinePresentationSpec
  import androidx.annotation.Keep
  import androidx.annotation.RequiresApi
-@@ -41,11 +48,18 @@ import androidx.autofill.inline.v1.InlineSuggestionUi
+@@ -41,11 +52,18 @@ import androidx.autofill.inline.v1.InlineSuggestionUi
  import androidx.core.view.updateLayoutParams
  import androidx.lifecycle.lifecycleScope
  import kotlinx.coroutines.CoroutineStart
@@ -838,7 +939,7 @@ index 277f0c4..a4020e1 100644
  import org.fcitx.fcitx5.android.core.CapabilityFlags
  import org.fcitx.fcitx5.android.core.FcitxAPI
  import org.fcitx.fcitx5.android.core.FcitxEvent
-@@ -78,6 +92,7 @@ import splitties.dimensions.dp
+@@ -78,6 +96,7 @@ import splitties.dimensions.dp
  import splitties.resources.styledColor
  import timber.log.Timber
  import kotlin.math.max
@@ -846,7 +947,7 @@ index 277f0c4..a4020e1 100644
  
  class FcitxInputMethodService : LifecycleInputMethodService() {
  
-@@ -144,9 +159,28 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -144,9 +163,28 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          prefs.keyboard.expandKeypressArea,
          prefs.advanced.disableAnimation,
          prefs.advanced.ignoreSystemWindowInsets,
@@ -875,7 +976,7 @@ index 277f0c4..a4020e1 100644
          val newInputView = InputView(this, fcitx, theme)
          setInputView(newInputView)
          inputDeviceMgr.setInputView(newInputView)
-@@ -201,6 +235,53 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -201,6 +239,53 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          return job
      }
  
@@ -929,7 +1030,7 @@ index 277f0c4..a4020e1 100644
      override fun onCreate() {
          fcitx = FcitxDaemon.connect(javaClass.name)
          lifecycleScope.launch {
-@@ -217,6 +298,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -217,6 +302,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          }
          prefs.candidates.registerOnChangeListener(recreateCandidatesViewListener)
          ThemeManager.addOnChangedListener(onThemeChangeListener)
@@ -937,7 +1038,7 @@ index 277f0c4..a4020e1 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
              postFcitxJob {
                  SubtypeManager.syncWith(enabledIme())
-@@ -228,9 +310,44 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -228,9 +314,44 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          lastKnownConfig = resources.configuration
      }
  
@@ -982,7 +1083,7 @@ index 277f0c4..a4020e1 100644
                  commitText(event.data.text, event.data.cursor)
              }
              is FcitxEvent.KeyEvent -> event.data.let event@{
-@@ -312,10 +429,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -312,10 +433,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
              is FcitxEvent.IMChangeEvent -> {
                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                      val im = event.data.uniqueName
@@ -1004,7 +1105,7 @@ index 277f0c4..a4020e1 100644
                  }
                  if (inputDeviceMgr.evaluateOnInputMethodActivate()) {
                      showStatusIcon(StatusIconMapping.fromEntry(event.data))
-@@ -348,8 +472,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -348,8 +476,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          }
      }
  
@@ -1073,7 +1174,7 @@ index 277f0c4..a4020e1 100644
          if (lastSelection.isNotEmpty()) {
              selection.predict(lastSelection.start)
          } else if (lastSelection.start > 0) {
-@@ -419,11 +603,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -419,11 +607,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          currentInputConnection.setSelection(target, target)
      }
  
@@ -1144,7 +1245,7 @@ index 277f0c4..a4020e1 100644
              val target = composing.start + c
              resetComposingState()
              ic.withBatchEdit {
-@@ -439,14 +680,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -439,19 +684,46 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          // or simply prepend before cursor
          val start = if (composing.isEmpty()) selection.latest.start else composing.start
          resetComposingState()
@@ -1167,7 +1268,36 @@ index 277f0c4..a4020e1 100644
                  setSelection(target, target)
              }
          }
-@@ -491,6 +735,83 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+     }
+ 
++    /**
++     * Direct rich-content image insertion via Android API 25+ InputConnection.commitContent().
++     * Returns true when the active host app (WeChat / Telegram / QQ / browser) accepts the PNG directly.
++     */
++    fun commitCloudImage(uri: Uri): Boolean {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1 || isRemoteDesktopApp) return false
++        val ic = currentInputConnection ?: return false
++        val ei = currentInputEditorInfo ?: return false
++        val mimeTypes = ei.contentMimeTypes ?: emptyArray()
++        val acceptsPng = mimeTypes.any { ClipDescription.compareMimeTypes(it, "image/png") }
++        if (!acceptsPng) return false
++        val pkg = ei.packageName
++        if (!pkg.isNullOrEmpty()) {
++            runCatching {
++                grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
++            }
++        }
++        val desc = ClipDescription("CloudImage", arrayOf("image/png"))
++        val info = InputContentInfo(uri, desc, null)
++        return runCatching {
++            ic.commitContent(info, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
++        }.getOrDefault(false)
++    }
++
+     private fun sendDownKeyEvent(eventTime: Long, keyEventCode: Int, metaState: Int = 0) {
+         currentInputConnection?.sendKeyEvent(
+             KeyEvent(
+@@ -491,6 +763,83 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          currentInputConnection?.commitText("", 1)
      }
  
@@ -1251,7 +1381,7 @@ index 277f0c4..a4020e1 100644
      fun sendCombinationKeyEvents(
          keyEventCode: Int,
          alt: Boolean = false,
-@@ -674,6 +995,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -674,6 +1023,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private var firstBindInput = true
@@ -1262,7 +1392,7 @@ index 277f0c4..a4020e1 100644
  
      override fun onBindInput() {
          val uid = currentInputBinding.uid
-@@ -685,18 +1010,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -685,18 +1038,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          }
          if (firstBindInput) {
              firstBindInput = false
@@ -1290,7 +1420,7 @@ index 277f0c4..a4020e1 100644
          }
      }
  
-@@ -720,6 +1044,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -720,6 +1072,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                  skipNextSubtypeChange = null
                  return
              }
@@ -1301,7 +1431,7 @@ index 277f0c4..a4020e1 100644
              postFcitxJob {
                  activateIme(im)
              }
-@@ -733,12 +1061,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -733,12 +1089,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          // right cursor position, try to workaround this would simply introduce more bugs.
          selection.resetTo(attribute.initialSelStart, attribute.initialSelEnd)
          resetComposingState()
@@ -1331,7 +1461,7 @@ index 277f0c4..a4020e1 100644
          // wait until InputContext created/activated
          postFcitxJob {
              if (restarting) {
-@@ -754,14 +1099,32 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -754,14 +1127,32 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
              if (!isNullType) {
                  focus(true)
              }
@@ -1364,7 +1494,7 @@ index 277f0c4..a4020e1 100644
          if (inputDeviceMgr.evaluateOnStartInputView(info, this)) {
              // because onStartInputView will always be called after onStartInput,
              // editorInfo and capFlags should be up-to-date
-@@ -791,6 +1154,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -791,6 +1182,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          cursorUpdateIndex += 1
          Timber.d("onUpdateSelection: old=[$oldSelStart,$oldSelEnd] new=[$newSelStart,$newSelEnd] cand=[$candidatesStart,$candidatesEnd]")
          handleCursorUpdate(
@@ -1373,7 +1503,7 @@ index 277f0c4..a4020e1 100644
              newSelStart,
              newSelEnd,
              candidatesStart,
-@@ -856,6 +1221,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -856,6 +1249,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private fun handleCursorUpdate(
@@ -1382,7 +1512,7 @@ index 277f0c4..a4020e1 100644
          newSelStart: Int,
          newSelEnd: Int,
          newComposingStart: Int,
-@@ -880,6 +1247,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -880,6 +1275,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          if (newSelStart != newSelEnd) return
          // do reset if composing is empty && input panel is not empty
          if (composing.isEmpty()) {
@@ -1396,7 +1526,7 @@ index 277f0c4..a4020e1 100644
              postFcitxJob {
                  if (!isEmpty()) {
                      Timber.d("handleCursorUpdate: reset")
-@@ -1049,7 +1423,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1049,7 +1451,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          return inputView?.handleInlineSuggestions(response) == true
      }
  
@@ -1502,7 +1632,7 @@ index 277f0c4..a4020e1 100644
          Timber.d("onFinishInputView: finishingInput=$finishingInput")
          decorLocationUpdated = false
          inputDeviceMgr.onFinishInputView()
-@@ -1086,6 +1558,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1086,6 +1586,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      override fun onDestroy() {
@@ -1737,7 +1867,7 @@ index 261d815..c34d297 100644
      fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
          return kawaiiBar.handleInlineSuggestions(response)
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
-index fe90eda..083b485 100644
+index fe90eda..241f015 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 @@ -4,8 +4,17 @@
@@ -1908,7 +2038,7 @@ index fe90eda..083b485 100644
          if (numberRowAvailable) {
              val dir = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1 else -1
              // `e.x` and `e.y` are relative to the view's top-left corner
-@@ -257,8 +346,355 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -257,8 +346,373 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
  
      private val switchToVoiceInputCallback = View.OnClickListener {
@@ -1954,6 +2084,18 @@ index fe90eda..083b485 100644
 +        }
 +    }
 +
++    private fun deliverCloudImage(uri: android.net.Uri) {
++        if (service.commitCloudImage(uri)) {
++            Toast.makeText(service, "🖼️ 已直发图片到当前会话", Toast.LENGTH_SHORT).show()
++            return
++        }
++        runCatching {
++            val cm = service.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
++            cm?.setPrimaryClip(ClipData.newUri(service.contentResolver, "CloudImage", uri))
++        }
++        Toast.makeText(service, "🖼️ 当前输入框不支持直发，图片已写入剪贴板与相册", Toast.LENGTH_LONG).show()
++    }
++
 +    fun showCloudHistoryDialog() {
 +        Toast.makeText(service, "正在拉取跨端剪贴板历史…", Toast.LENGTH_SHORT).show()
 +        service.lifecycleScope.launch {
@@ -1965,7 +2107,8 @@ index fe90eda..083b485 100644
 +            val top = items.take(15)
 +            val labels = top.map {
 +                val icon = if (it.type == "image") "🖼️" else "📋"
-+                "$icon [${it.deviceLabel()}] ${it.preview}"
++                val rel = it.relativeTimeLabel().let { r -> if (r.isNotEmpty()) " · $r" else "" }
++                "$icon [${it.deviceLabel()}$rel] ${it.preview}"
 +            }.toTypedArray()
 +            val dlg = AlertDialog.Builder(context)
 +                .setTitle("☁️ 跨端云剪贴板历史")
@@ -1977,6 +2120,8 @@ index fe90eda..083b485 100644
 +                            onCloudClipboardSynced(ev)
 +                            if (ev.text != null) {
 +                                service.commitText(ev.text)
++                            } else if (ev.imageUri != null) {
++                                deliverCloudImage(ev.imageUri)
 +                            } else {
 +                                Toast.makeText(service, "图片已复制到剪贴板，可直接在聊天中发送", Toast.LENGTH_SHORT).show()
 +                            }
@@ -2022,10 +2167,10 @@ index fe90eda..083b485 100644
 +        if (ev.item.type == "image") {
 +            pendingCloudText = null
 +            pendingCloudImageUri = ev.imageUri
-+            val label = "🖼️ [$dev] 图片已存相册并复制"
++            val label = "🖼️ [$dev] 点此直发图片 · 已存剪贴板"
 +            idleUi.clipboardUi.text.text = SpannableStringBuilder(label).apply {
-+                setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, label.length.coerceAtMost(10), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-+                setSpan(StyleSpan(Typeface.BOLD), 0, label.length.coerceAtMost(10), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, (dev.length + 11).coerceAtMost(label.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                setSpan(StyleSpan(Typeface.BOLD), 0, (dev.length + 11).coerceAtMost(label.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
 +            }
 +        } else if (!ev.text.isNullOrEmpty()) {
 +            pendingCloudText = ev.text
@@ -2057,7 +2202,8 @@ index fe90eda..083b485 100644
 +            val m = popup.menu
 +            items.take(12).forEachIndexed { idx, it ->
 +                val icon = if (it.type == "image") "🖼️" else "📋"
-+                val title = "$icon [${it.deviceLabel()}] ${it.preview}"
++                val rel = it.relativeTimeLabel().let { r -> if (r.isNotEmpty()) " · $r" else "" }
++                val title = "$icon [${it.deviceLabel()}$rel] ${it.preview}"
 +                m.add(0, idx, idx, title).setOnMenuItemClickListener { _ ->
 +                    service.lifecycleScope.launch {
 +                        val ev = CloudClipboardManager.fetchAndApplyItem(service, it)
@@ -2065,6 +2211,8 @@ index fe90eda..083b485 100644
 +                            onCloudClipboardSynced(ev)
 +                            if (ev.text != null) {
 +                                service.commitText(ev.text)
++                            } else if (ev.imageUri != null) {
++                                deliverCloudImage(ev.imageUri)
 +                            } else {
 +                                Toast.makeText(service, "图片已存相册并复制，可直接在聊天中发送", Toast.LENGTH_SHORT).show()
 +                            }
@@ -2266,7 +2414,7 @@ index fe90eda..083b485 100644
      }
  
      private val idleUi: IdleUi by lazy {
-@@ -291,26 +727,69 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -291,26 +745,65 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  onGestureListener = swipeHideKeyboardCallback
              }
              buttonsUi.apply {
@@ -2334,11 +2482,7 @@ index fe90eda..083b485 100644
 +                        service.commitText(cText)
 +                    } else if (cImg != null) {
 +                        pendingCloudImageUri = null
-+                        runCatching {
-+                            val cm = service.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-+                            cm?.setPrimaryClip(ClipData.newUri(service.contentResolver, "CloudImage", cImg))
-+                        }
-+                        Toast.makeText(service, "图片已存相册(Pictures/Fcitx5Sync)并写入剪贴板，可直接发送", Toast.LENGTH_LONG).show()
++                        deliverCloudImage(cImg)
 +                    } else {
 +                        ClipboardManager.lastEntry?.let {
 +                            service.commitText(it.text)
@@ -2346,7 +2490,7 @@ index fe90eda..083b485 100644
                      }
                      clipboardTimeoutJob?.cancel()
                      clipboardTimeoutJob = null
-@@ -318,6 +797,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -318,6 +811,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                      evalIdleUiState()
                  }
                  setOnLongClickListener {
@@ -2361,7 +2505,7 @@ index fe90eda..083b485 100644
                      ClipboardManager.lastEntry?.let {
                          AppUtil.launchClipboardEdit(context, it.id, true)
                      }
-@@ -432,6 +919,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -432,6 +933,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
@@ -2374,7 +2518,7 @@ index fe90eda..083b485 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
              idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
          }
-@@ -442,15 +935,19 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -442,15 +949,19 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
              idleUi.inlineSuggestionsBar.clear()
          }
          voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
@@ -2400,7 +2544,7 @@ index fe90eda..083b485 100644
      override fun onPreeditEmptyStateUpdate(empty: Boolean) {
          barStateMachine.push(PreeditUpdated, PreeditEmpty to empty)
      }
-@@ -537,7 +1034,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -537,7 +1048,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      companion object {
@@ -2688,19 +2832,46 @@ index 6b6fac7..d68c25c 100644
      }
  
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
-index 84a2144..4b0c88c 100644
+index 84a2144..e6df842 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
-@@ -66,6 +66,8 @@ abstract class BaseKeyboard(
+@@ -65,14 +65,26 @@ abstract class BaseKeyboard(
+         }
      }
  
++    private val gestureSwipeThresholdDp = prefs.keyboard.gestureSwipeThresholdDp
++    private val verticalSwipeKeys = mutableListOf<KeyView>()
++    private val gestureSwipeThresholdListener = ManagedPreference.OnChangeListener<Int> { _, v ->
++        val px = dp(v.coerceIn(20, 60).toFloat())
++        verticalSwipeKeys.forEach {
++            it.swipeThresholdY = px
++        }
++    }
++
      private val vivoKeypressWorkaround by prefs.advanced.vivoKeypressWorkaround
 +    private val xiaoheHitboxAssist by prefs.keyboard.xiaoheHitboxAssist
 +    private var hitboxIntercepted = false
  
      private val hapticOnRepeat by prefs.keyboard.hapticOnRepeat
  
-@@ -162,6 +164,7 @@ abstract class BaseKeyboard(
+     var popupActionListener: PopupActionListener? = null
+ 
+     private val selectionSwipeThreshold = dp(10f)
+-    private val inputSwipeThreshold = dp(36f)
++    private fun currentInputSwipeThreshold(): Float =
++        dp(gestureSwipeThresholdDp.getValue().coerceIn(20, 60).toFloat())
+ 
+     // a rather large threshold effectively disables swipe of the direction
+     private val disabledSwipeThreshold = dp(800f)
+@@ -142,6 +154,7 @@ abstract class BaseKeyboard(
+             })
+         }
+         spaceSwipeMoveCursor.registerOnChangeListener(spaceSwipeChangeListener)
++        gestureSwipeThresholdDp.registerOnChangeListener(gestureSwipeThresholdListener)
+     }
+ 
+     private fun createKeyView(def: KeyDef): KeyView {
+@@ -162,6 +175,7 @@ abstract class BaseKeyboard(
                  spaceKeys.add(this)
                  swipeEnabled = spaceSwipeMoveCursor.getValue()
                  swipeRepeatEnabled = true
@@ -2708,12 +2879,16 @@ index 84a2144..4b0c88c 100644
                  swipeThresholdX = selectionSwipeThreshold
                  swipeThresholdY = disabledSwipeThreshold
                  onGestureListener = OnGestureListener { view, event ->
-@@ -186,25 +189,46 @@ abstract class BaseKeyboard(
+@@ -183,28 +197,50 @@ abstract class BaseKeyboard(
+                     }
+                 }
+             } else if (def is BackspaceKey) {
++                verticalSwipeKeys.add(this)
                  swipeEnabled = true
                  swipeRepeatEnabled = true
                  swipeThresholdX = selectionSwipeThreshold
 -                swipeThresholdY = disabledSwipeThreshold
-+                swipeThresholdY = inputSwipeThreshold
++                swipeThresholdY = currentInputSwipeThreshold()
 +                var swipeUpArmed = false
 +                var horizontalLocked = false
                  onGestureListener = OnGestureListener { view, event ->
@@ -2763,9 +2938,15 @@ index 84a2144..4b0c88c 100644
              def.behaviors.forEach {
                  when (it) {
                      is KeyDef.Behavior.Press -> {
-@@ -230,20 +254,105 @@ abstract class BaseKeyboard(
+@@ -226,24 +262,111 @@ abstract class BaseKeyboard(
+                         }
+                     }
+                     is KeyDef.Behavior.Swipe -> {
++                        verticalSwipeKeys.add(this)
+                         swipeEnabled = true
                          swipeThresholdX = disabledSwipeThreshold
-                         swipeThresholdY = inputSwipeThreshold
+-                        swipeThresholdY = inputSwipeThreshold
++                        swipeThresholdY = currentInputSwipeThreshold()
                          val oldOnGestureListener = onGestureListener ?: OnGestureListener.Empty
 +                        var swipeArmed = false
                          onGestureListener = OnGestureListener { view, event ->
@@ -2809,9 +2990,10 @@ index 84a2144..4b0c88c 100644
                          }
                      }
 +                    is KeyDef.Behavior.DynamicDualSwipe -> {
++                        verticalSwipeKeys.add(this)
 +                        swipeEnabled = true
 +                        swipeThresholdX = disabledSwipeThreshold
-+                        swipeThresholdY = inputSwipeThreshold
++                        swipeThresholdY = currentInputSwipeThreshold()
 +                        val oldOnGestureListener = onGestureListener ?: OnGestureListener.Empty
 +                        var armedDir = 0
 +                        onGestureListener = OnGestureListener { view, event ->
@@ -2871,7 +3053,7 @@ index 84a2144..4b0c88c 100644
                      is KeyDef.Behavior.DoubleTap -> {
                          doubleTapEnabled = true
                          onDoubleTapListener = { _ ->
-@@ -258,6 +367,7 @@ abstract class BaseKeyboard(
+@@ -258,6 +381,7 @@ abstract class BaseKeyboard(
                      is KeyDef.Popup.Menu -> {
                          setOnLongClickListener { view ->
                              view as KeyView
@@ -2879,7 +3061,7 @@ index 84a2144..4b0c88c 100644
                              onPopupAction(PopupAction.ShowMenuAction(view.id, it, view.bounds))
                              // do not consume this LongClick gesture
                              false
-@@ -267,19 +377,26 @@ abstract class BaseKeyboard(
+@@ -267,19 +391,26 @@ abstract class BaseKeyboard(
                          onGestureListener = OnGestureListener { view, event ->
                              view as KeyView
                              when (event.type) {
@@ -2908,7 +3090,7 @@ index 84a2144..4b0c88c 100644
                              onPopupAction(PopupAction.ShowKeyboardAction(view.id, it, view.bounds))
                              // do not consume this LongClick gesture
                              false
-@@ -289,13 +406,19 @@ abstract class BaseKeyboard(
+@@ -289,13 +420,19 @@ abstract class BaseKeyboard(
                          onGestureListener = OnGestureListener { view, event ->
                              view as KeyView
                              when (event.type) {
@@ -2930,7 +3112,7 @@ index 84a2144..4b0c88c 100644
                              } || oldOnGestureListener.onGesture(view, event)
                          }
                      }
-@@ -384,17 +507,101 @@ abstract class BaseKeyboard(
+@@ -384,17 +521,101 @@ abstract class BaseKeyboard(
          )
      }
  
@@ -3037,7 +3219,7 @@ index 84a2144..4b0c88c 100644
                      touchTarget[event.getPointerId(0)] = target
                      target.dispatchTouchEvent(
                          transformMotionEventToChild(target, event, MotionEvent.ACTION_DOWN, 0)
-@@ -403,7 +610,7 @@ abstract class BaseKeyboard(
+@@ -403,7 +624,7 @@ abstract class BaseKeyboard(
                  }
                  MotionEvent.ACTION_POINTER_DOWN -> {
                      val i = event.actionIndex
@@ -3046,7 +3228,7 @@ index 84a2144..4b0c88c 100644
                      touchTarget[event.getPointerId(i)] = target
                      target.dispatchTouchEvent(
                          transformMotionEventToChild(target, event, MotionEvent.ACTION_DOWN, i)
-@@ -427,6 +634,7 @@ abstract class BaseKeyboard(
+@@ -427,6 +648,7 @@ abstract class BaseKeyboard(
                          transformMotionEventToChild(target, event, MotionEvent.ACTION_UP, i)
                      )
                      touchTarget.remove(pid)
@@ -3054,7 +3236,7 @@ index 84a2144..4b0c88c 100644
                      return true
                  }
                  MotionEvent.ACTION_POINTER_UP -> {
-@@ -447,6 +655,7 @@ abstract class BaseKeyboard(
+@@ -447,6 +669,7 @@ abstract class BaseKeyboard(
                          transformMotionEventToChild(target, event, MotionEvent.ACTION_CANCEL, i)
                      )
                      touchTarget.remove(pid)
@@ -3062,7 +3244,7 @@ index 84a2144..4b0c88c 100644
                      return true
                  }
              }
-@@ -499,6 +708,10 @@ abstract class BaseKeyboard(
+@@ -499,6 +722,10 @@ abstract class BaseKeyboard(
          // do nothing by default
      }
  
@@ -3446,7 +3628,7 @@ index 57f4619..686f3f9 100644
              val action: KeyAction
          ) : Behavior()
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt
-index c331341..9a14031 100644
+index c331341..a259e23 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt
 @@ -49,14 +49,14 @@ class AlphabetKey(
@@ -3610,10 +3792,34 @@ index c331341..9a14031 100644
                  )
              )
          )
-@@ -329,3 +387,26 @@ class NumPadKey(
+@@ -329,3 +387,50 @@ class NumPadKey(
          Behavior.Press(KeyAction.SymAction(KeySym(sym), NumLockState))
      )
  )
++
++class NumOpKey(
++    displayText: String,
++    altText: String,
++    val sym: Int,
++    textSize: Float = 23f,
++    percentWidth: Float = 0.15f,
++    variant: Variant = Variant.Alternative
++) : KeyDef(
++    Appearance.AltText(
++        displayText = displayText,
++        altText = altText,
++        textSize = textSize,
++        percentWidth = percentWidth,
++        variant = variant
++    ),
++    setOf(
++        Behavior.Press(KeyAction.SymAction(KeySym(sym), NumLockState)),
++        Behavior.Swipe(KeyAction.CommitAction(altText))
++    ),
++    arrayOf(
++        Popup.AltPreview(displayText, altText)
++    )
++)
 +
 +class NumPeriodKey(
 +    percentWidth: Float = 0.1f,
@@ -4050,10 +4256,15 @@ index 26dcded..8810ea7 100644
          currentKeyboard?.onPunctuationUpdate(mapping)
      }
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NumberKeyboard.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NumberKeyboard.kt
-index 89dff00..d0c52fd 100644
+index 89dff00..c68cf74 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NumberKeyboard.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NumberKeyboard.kt
-@@ -27,7 +27,7 @@ class NumberKeyboard(
+@@ -23,40 +23,40 @@ class NumberKeyboard(
+ 
+         val Layout: List<List<KeyDef>> = listOf(
+             listOf(
+-                NumPadKey("+", 0xffab, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
++                NumOpKey("+", "±", 0xffab, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
                  NumPadKey("1", 0xffb1, 30f, 0f),
                  NumPadKey("2", 0xffb2, 30f, 0f),
                  NumPadKey("3", 0xffb3, 30f, 0f),
@@ -4061,25 +4272,42 @@ index 89dff00..d0c52fd 100644
 +                BackspaceKey(),
              ),
              listOf(
-                 NumPadKey("-", 0xffad, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
-@@ -41,7 +41,7 @@ class NumberKeyboard(
+-                NumPadKey("-", 0xffad, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
++                NumOpKey("-", "—", 0xffad, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
+                 NumPadKey("4", 0xffb4, 30f, 0f),
+                 NumPadKey("5", 0xffb5, 30f, 0f),
+                 NumPadKey("6", 0xffb6, 30f, 0f),
+                 MiniSpaceKey()
+             ),
+             listOf(
+-                NumPadKey("*", 0xffaa, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
++                NumOpKey("*", "×", 0xffaa, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
                  NumPadKey("7", 0xffb7, 30f, 0f),
                  NumPadKey("8", 0xffb8, 30f, 0f),
                  NumPadKey("9", 0xffb9, 30f, 0f),
 -                BackspaceKey()
-+                NumPadKey("/", 0xffaf, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
++                NumOpKey("/", "÷", 0xffaf, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
              ),
              listOf(
                  LayoutSwitchKey("ABC", TextKeyboard.Name),
-@@ -49,7 +49,7 @@ class NumberKeyboard(
+                 NumPadKey(",", 0xffac, 23f, 0.1f, KeyDef.Appearance.Variant.Alternative),
                  LayoutSwitchKey("!?#", PickerWindow.Key.Symbol.name, 0.13333f, KeyDef.Appearance.Variant.AltForeground),
                  NumPadKey("0", 0xffb0, 30f, 0.23334f),
-                 NumPadKey("=", 0xffbd, 23f, 0.13333f, KeyDef.Appearance.Variant.AltForeground),
+-                NumPadKey("=", 0xffbd, 23f, 0.13333f, KeyDef.Appearance.Variant.AltForeground),
 -                NumPadKey(".", 0xffae, 23f, 0.1f, KeyDef.Appearance.Variant.Alternative),
++                NumOpKey("=", "≈", 0xffbd, 23f, 0.13333f, KeyDef.Appearance.Variant.AltForeground),
 +                NumPeriodKey(0.1f, KeyDef.Appearance.Variant.Alternative),
                  ReturnKey()
              )
          )
+     }
+ 
+     val backspace: ImageKeyView by lazy { findViewById(R.id.button_backspace) }
+-    val space: TextKeyView by lazy { findViewById(R.id.button_mini_space) }
++    val space: ImageKeyView by lazy { findViewById(R.id.button_mini_space) }
+     val `return`: ImageKeyView by lazy { findViewById(R.id.button_return) }
+ 
+     override fun onReturnDrawableUpdate(returnDrawable: Int) {
 @@ -65,7 +65,7 @@ class NumberKeyboard(
  
      @SuppressLint("MissingSuperCall")
@@ -4603,10 +4831,10 @@ index 7c7a8b4..b1f3c23 100644
      }
  
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntry.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntry.kt
-index 464cde9..21a0bba 100644
+index 464cde9..078637e 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntry.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntry.kt
-@@ -20,7 +20,12 @@ sealed class StatusAreaEntry(
+@@ -20,7 +20,13 @@ sealed class StatusAreaEntry(
              InputMethod,
              ReloadConfig,
              Keyboard,
@@ -4616,12 +4844,63 @@ index 464cde9..21a0bba 100644
 +            CloudSync,
 +            GlassBlur,
 +            VoiceInput,
-+            AiAssist
++            AiAssist,
++            KeyGestures
          }
      }
  
+@@ -55,9 +61,21 @@ sealed class StatusAreaEntry(
+             }
+         }
+ 
++        private fun sanitizeActionLabel(raw: String): String {
++            var s = raw.trim()
++            if (s.startsWith("鹤·") || s.startsWith("鹤 · ")) {
++                s = s.removePrefix("鹤·").removePrefix("鹤 · ").ifEmpty { "小鹤双拼" }
++            }
++            return when (s) {
++                "联想开 → 联想关" -> "联想：开"
++                "联想关 → 联想开" -> "联想：关"
++                else -> s
++            }
++        }
++
+         fun fromAction(it: Action): Fcitx {
+             val active = it.icon.endsWith("-active") || it.isChecked
+-            return Fcitx(it, it.shortText, drawableFromIconName(it.icon), active)
++            return Fcitx(it, sanitizeActionLabel(it.shortText), drawableFromIconName(it.icon), active)
+         }
+     }
+ }
+\ No newline at end of file
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntryUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntryUi.kt
+index 2c0bd71..3d165ac 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntryUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntryUi.kt
+@@ -62,8 +62,11 @@ class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : U
+     }
+ 
+     val label = textView {
+-        textSize = 12f
++        textSize = 11.5f
++        maxLines = 1
++        ellipsize = android.text.TextUtils.TruncateAt.END
+         gravity = gravityCenter
++        setPadding(dp(2), 0, dp(2), 0)
+         setTextColor(theme.keyTextColor)
+     }
+ 
+@@ -80,7 +83,7 @@ class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : U
+             add(textIcon, lParams(wrapContent, wrapContent) {
+                 centerOn(bkg)
+             })
+-            add(label, lParams(wrapContent, wrapContent) {
++            add(label, lParams(0, wrapContent) {
+                 below(bkg, dp(6))
+                 centerHorizontally()
+             })
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt
-index 5e0c372..27a5e2c 100644
+index 5e0c372..249a2ed 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt
 @@ -18,6 +18,7 @@ import org.fcitx.fcitx5.android.core.SubtypeManager
@@ -4632,7 +4911,7 @@ index 5e0c372..27a5e2c 100644
  import org.fcitx.fcitx5.android.data.theme.ThemeManager
  import org.fcitx.fcitx5.android.input.FcitxInputMethodService
  import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
-@@ -26,10 +27,17 @@ import org.fcitx.fcitx5.android.input.dependency.fcitx
+@@ -26,10 +27,18 @@ import org.fcitx.fcitx5.android.input.dependency.fcitx
  import org.fcitx.fcitx5.android.input.dependency.inputMethodService
  import org.fcitx.fcitx5.android.input.dependency.theme
  import org.fcitx.fcitx5.android.input.editorinfo.EditorInfoWindow
@@ -4641,6 +4920,7 @@ index 5e0c372..27a5e2c 100644
 +import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.CloudSync
 +import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.GlassBlur
  import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.InputMethod
++import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.KeyGestures
  import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.Keyboard
 +import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.OneHanded
  import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.ReloadConfig
@@ -4650,7 +4930,7 @@ index 5e0c372..27a5e2c 100644
  import org.fcitx.fcitx5.android.input.wm.InputWindow
  import org.fcitx.fcitx5.android.input.wm.InputWindowManager
  import org.fcitx.fcitx5.android.utils.AppUtil
-@@ -52,6 +60,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
+@@ -52,6 +61,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
      private val fcitx: FcitxConnection by manager.fcitx()
      private val theme by manager.theme()
      private val windowManager: InputWindowManager by manager.must()
@@ -4658,7 +4938,7 @@ index 5e0c372..27a5e2c 100644
  
      private val editorInfoInspector by AppPrefs.getInstance().internal.editorInfoInspector
  
-@@ -76,6 +85,31 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
+@@ -76,6 +86,36 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                  context.getString(R.string.virtual_keyboard),
                  R.drawable.ic_baseline_keyboard_24,
                  Keyboard
@@ -4687,10 +4967,15 @@ index 5e0c372..27a5e2c 100644
 +                "AI 润色",
 +                R.drawable.ic_baseline_auto_awesome_24,
 +                AiAssist
++            ),
++            StatusAreaEntry.Android(
++                "26键手势",
++                R.drawable.ic_baseline_lightbulb_24,
++                KeyGestures
              )
          )
      }
-@@ -152,6 +186,45 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
+@@ -152,6 +192,48 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                          }
                          Keyboard -> AppUtil.launchMainToKeyboard(context)
                          ThemeList -> AppUtil.launchMainToThemeList(context)
@@ -4732,6 +5017,9 @@ index 5e0c372..27a5e2c 100644
 +                        }
 +                        AiAssist -> {
 +                            bar.showAiMenu(view)
++                        }
++                        KeyGestures -> {
++                            bar.showGestureHelpDialog()
 +                        }
                      }
                  }
@@ -4978,10 +5266,10 @@ index a425df0..0798767 100644
          exitProcess(0)
      }
 diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
-index 40ef2c9..d287eee 100644
+index 40ef2c9..4defd9a 100644
 --- a/app/src/main/res/values-zh-rCN/strings.xml
 +++ b/app/src/main/res/values-zh-rCN/strings.xml
-@@ -321,4 +321,38 @@
+@@ -321,4 +321,39 @@
      <string name="keyboard_height_percent_base">键盘高度百分比</string>
      <string name="display_metrics">显示指标 (Resources.getDisplayMetrics)</string>
      <string name="real_size">真实尺寸 (Display.getRealSize)</string>
@@ -5016,6 +5304,7 @@ index 40ef2c9..d287eee 100644
 +    <string name="swipe_down_hint_text">清晰短词（如 翻译 / 全选 / 传图）</string>
 +    <string name="swipe_down_hint_icon">极简语义矢量图标（推荐）</string>
 +    <string name="swipe_down_hint_hidden">隐藏左下标注（手势仍可用）</string>
++    <string name="gesture_swipe_threshold">上下滑手势触发距离（灵敏度）</string>
 +    <string name="key_gestures_and_help">26 键手势映射与帮助</string>
 +    <string name="key_gestures_and_help_summary">查看完整键位映射说明，并逐键自定义上滑 / 下滑功能</string>
 +    <string name="auto_sync_screenshots">截屏后自动同步到电脑剪贴板</string>
@@ -5034,10 +5323,10 @@ index e296d9f..35291fb 100644
  </resources>
 \ No newline at end of file
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index fe1fd3a..09012c2 100644
+index fe1fd3a..200ba28 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
-@@ -321,4 +321,38 @@
+@@ -321,4 +321,39 @@
      <string name="keyboard_height_percent_base">Keyboard height percent base</string>
      <string name="display_metrics">Display metrics (Resources.getDisplayMetrics)</string>
      <string name="real_size">Real size (Display.getRealSize)</string>
@@ -5072,10 +5361,29 @@ index fe1fd3a..09012c2 100644
 +    <string name="swipe_down_hint_text">Short text (e.g. 翻译/全选/传图)</string>
 +    <string name="swipe_down_hint_icon">Semantic vector icons (Recommended)</string>
 +    <string name="swipe_down_hint_hidden">Hidden (gestures stay active)</string>
++    <string name="gesture_swipe_threshold">Swipe gesture sensitivity</string>
 +    <string name="key_gestures_and_help">26-Key Gestures &amp; Help</string>
 +    <string name="key_gestures_and_help_summary">View &amp; customize swipe-up/down actions for all 26 keys</string>
 +    <string name="auto_sync_screenshots">Auto-sync new screenshots to Mac</string>
  </resources>
+diff --git a/build-logic/settings.gradle.kts b/build-logic/settings.gradle.kts
+index 9eae254..a667c4e 100644
+--- a/build-logic/settings.gradle.kts
++++ b/build-logic/settings.gradle.kts
+@@ -1,8 +1,13 @@
+ dependencyResolutionManagement {
+     @Suppress("UnstableApiUsage")
+     repositories {
++        maven { url = uri("https://maven.aliyun.com/repository/google") }
++        maven { url = uri("https://maven.aliyun.com/repository/public") }
+         google()
+         mavenCentral()
++        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
++        maven { url = uri("https://maven.aliyun.com/repository/google") }
++        maven { url = uri("https://maven.aliyun.com/repository/public") }
+         gradlePluginPortal()
+     }
+     versionCatalogs {
 diff --git a/plugin/clipboard-filter/src/main/java/org/fcitx/fcitx5/android/plugin/clipboard_filter/MainService.kt b/plugin/clipboard-filter/src/main/java/org/fcitx/fcitx5/android/plugin/clipboard_filter/MainService.kt
 index d901903..41c60bf 100644
 --- a/plugin/clipboard-filter/src/main/java/org/fcitx/fcitx5/android/plugin/clipboard_filter/MainService.kt
@@ -5189,16 +5497,47 @@ index d901903..41c60bf 100644
 -}
 \ No newline at end of file
 +}
-diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 53f1eb8..a16ece0 100644
---- a/app/build.gradle.kts
-+++ b/app/build.gradle.kts
-@@ -77,6 +77,8 @@ ksp {
- }
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 7744dd6..7ff6633 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -1,6 +1,9 @@
+ pluginManagement {
+     includeBuild("build-logic")
+     repositories {
++        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
++        maven { url = uri("https://maven.aliyun.com/repository/google") }
++        maven { url = uri("https://maven.aliyun.com/repository/public") }
+         gradlePluginPortal()
+         google()
+         mavenCentral()
+@@ -11,6 +14,8 @@ pluginManagement {
+ dependencyResolutionManagement {
+     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+     repositories {
++        maven { url = uri("https://maven.aliyun.com/repository/google") }
++        maven { url = uri("https://maven.aliyun.com/repository/public") }
+         google()
+         mavenCentral()
+     }
+@@ -19,19 +24,7 @@ dependencyResolutionManagement {
+ rootProject.name = "fcitx5-android"
  
- dependencies {
-+    // Optional offline SenseVoice ASR (download sherpa-onnx AAR into app/libs/)
-+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
-     ksp(project(":codegen"))
-     implementation(project(":lib:fcitx5"))
-     implementation(project(":lib:fcitx5-lua"))
+ include(":lib:common")
+-include(":lib:fcitx5")
+-include(":lib:fcitx5-lua")
+-include(":lib:libime")
+-include(":lib:fcitx5-chinese-addons")
++include(":lib:plugin-base")
+ include(":codegen")
+ include(":app")
+-include(":lib:plugin-base")
+-include(":plugin:anthy")
+ include(":plugin:clipboard-filter")
+-include(":plugin:unikey")
+-include(":plugin:rime")
+-include(":plugin:hangul")
+-include(":plugin:chewing")
+-include(":plugin:sayura")
+-include(":plugin:jyutping")
+-include(":plugin:thai")
