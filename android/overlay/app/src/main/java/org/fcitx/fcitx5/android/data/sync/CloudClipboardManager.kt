@@ -1,10 +1,10 @@
 /*
- * Real-Time Cross-Device Cloud Clipboard Manager v3 (Text + Image) powered by self-hosted clip-hub.
- * - Primary: optional LAN/VPN `clipHubLanUrl` in config/nas-webdav.properties (900ms probe)
- * - Fallback: HTTPS `clipHubWanUrl` (defaults to `<url>/clip-api`)
+ * Real-Time Cross-Device Cloud Clipboard Manager v3 (Text + Image) powered by PVE clip-hub.
+ * - Primary: http://<your-lan-hub>:18924 (via home LAN or optional LAN/VPN routing, 900ms probe)
+ * - Fallback: https://your-domain.example/RimeSync/clip-api (also routed via HTTPS fallback)
  * - Monotonic `seq` replaces ETag/32-SHA blacklist -> repeat copies always sync, zero reverse-overwrite
  * - Real-time background push from ClipboardManager.onPrimaryClipChanged() (no need to open keyboard!)
- * - Foreground-safe apply on Dispatchers.Main + FileProvider image URI (immune to OEM WRITE_MEDIA_IMAGES/WRITE_CLIPBOARD denials)
+ * - Foreground-safe apply on Dispatchers.Main + FileProvider image URI (immune to ColorOS WRITE_MEDIA_IMAGES/WRITE_CLIPBOARD denials)
  * - seq is ONLY acknowledged AFTER foreground apply succeeds
  */
 package org.fcitx.fcitx5.android.data.sync
@@ -22,13 +22,19 @@ import android.util.Base64
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import timber.log.Timber
+import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -86,7 +92,12 @@ object CloudClipboardManager {
         val size: Int,
         val inlineText: String? = null
     ) {
-        fun deviceLabel(): String = device.ifEmpty { "Peer" }
+        fun deviceLabel(): String = when (device) {
+            "mac-primary" -> "Mac"
+            "mac-secondary" -> "Desktop Mac"
+            "android" -> "Phone"
+            else -> device.ifEmpty { "设备" }
+        }
     }
 
     data class SyncEvent(
@@ -242,7 +253,7 @@ object CloudClipboardManager {
 
     /**
      * Real-time background push triggered immediately from ClipboardManager.onPrimaryClipChanged().
-     * No need to open the keyboard — copied text reaches peer devices via SSE in <500ms!
+     * No need to open the keyboard on OPPO — copied text reaches Macs via SSE in <500ms!
      */
     fun pushLocalTextAsync(context: Context, text: String) {
         val trimmed = text.trim()
@@ -267,6 +278,96 @@ object CloudClipboardManager {
                 }
             }.onFailure {
                 Timber.w(it, "CloudClip: pushLocalTextAsync failed")
+            }
+        }
+    }
+
+    /**
+     * Real-time SSE event stream while keyboard is visible (`GET /v1/events`).
+     * Delivers remote copies in 50-150ms with zero polling; immediately disconnects on coroutine cancel.
+     */
+    suspend fun observeLiveEvents(context: Context, onEvent: suspend (SyncEvent) -> Unit) {
+        withContext(Dispatchers.IO) {
+            // Immediate catch-up pull in case something arrived while keyboard was hidden
+            runCatching {
+                syncOnKeyboardOpen(context, force = false)?.let { onEvent(it) }
+            }
+
+            var backoffMs = 1000L
+            while (currentCoroutineContext().isActive) {
+                val cfg = loadConfig(context)
+                if (cfg == null) {
+                    delay(3000L)
+                    continue
+                }
+                val endpoints = activeEndpoints(cfg)
+                var connectedOnce = false
+                for ((base, isLan) in endpoints) {
+                    if (!currentCoroutineContext().isActive) return@withContext
+                    val since = getLastSeq(context)
+                    val devEnc = URLEncoder.encode(cfg.deviceId, "UTF-8")
+                    val fullUrl = "${base.trimEnd('/')}/v1/events?since=$since&device=$devEnc"
+                    var conn: HttpURLConnection? = null
+                    var cancelHandle: kotlinx.coroutines.DisposableHandle? = null
+                    try {
+                        val c = (URL(fullUrl).openConnection() as HttpURLConnection)
+                        conn = c
+                        c.requestMethod = "GET"
+                        c.connectTimeout = if (isLan) 2000 else 4000
+                        c.readTimeout = 35_000
+                        c.useCaches = false
+                        c.setRequestProperty("Authorization", cfg.authHeader)
+                        c.setRequestProperty("Accept", "text/event-stream")
+                        c.setRequestProperty("Cache-Control", "no-cache")
+                        cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion {
+                            runCatching { c.disconnect() }
+                        }
+                        val code = c.responseCode
+                        if (code != 200) {
+                            Timber.w("CloudClip SSE HTTP %d from %s", code, fullUrl)
+                            continue
+                        }
+                        connectedOnce = true
+                        backoffMs = 1000L
+                        BufferedReader(InputStreamReader(c.inputStream, Charsets.UTF_8)).use { reader ->
+                            while (currentCoroutineContext().isActive) {
+                                val line = reader.readLine() ?: break
+                                val trimmed = line.trim()
+                                if (trimmed.isEmpty() || trimmed.startsWith(":")) continue
+                                if (trimmed.startsWith("data:")) {
+                                    val payload = trimmed.removePrefix("data:").trim()
+                                    runCatching {
+                                        val item = parseItem(JSONObject(payload)) ?: return@runCatching
+                                        val curSeq = getLastSeq(context)
+                                        if (item.seq > curSeq && item.device != cfg.deviceId) {
+                                            hydrateItemNetwork(cfg, item)?.let { ev ->
+                                                onEvent(ev)
+                                            }
+                                        }
+                                    }.onFailure {
+                                        Timber.w(it, "CloudClip SSE event parse/hydrate failed")
+                                    }
+                                }
+                            }
+                        }
+                        break
+                    } catch (e: Exception) {
+                        if (!currentCoroutineContext().isActive) return@withContext
+                        if (isLan) {
+                            lanReachableCache = false
+                            lanProbeTs = System.currentTimeMillis()
+                        }
+                        Timber.d(e, "CloudClip SSE disconnected (%s)", fullUrl)
+                    } finally {
+                        cancelHandle?.dispose()
+                        runCatching { conn?.disconnect() }
+                    }
+                }
+                if (!currentCoroutineContext().isActive) return@withContext
+                delay(if (connectedOnce) 800L else backoffMs)
+                if (!connectedOnce) {
+                    backoffMs = (backoffMs * 2L).coerceAtMost(6000L)
+                }
             }
         }
     }
@@ -328,7 +429,7 @@ object CloudClipboardManager {
     }
 
     /**
-     * Save image into app-private cache + FileProvider URI (100% immune to OEM WRITE_MEDIA_IMAGES denials!),
+     * Save image into app-private cache + FileProvider URI (100% immune to ColorOS WRITE_MEDIA_IMAGES deny!),
      * and best-effort also mirror to Pictures/Fcitx5Sync if system allows.
      */
     private fun materializeImageUri(context: Context, id: String, pngBytes: ByteArray): Uri? {
@@ -349,7 +450,7 @@ object CloudClipboardManager {
             Timber.w(it, "CloudClip: FileProvider cache write failed")
         }
 
-        // 2. Best-effort mirror to system Gallery Pictures/Fcitx5Sync (ignored if OEM OS denies WRITE_MEDIA_IMAGES)
+        // 2. Best-effort mirror to system Gallery Pictures/Fcitx5Sync (ignored if ColorOS denies WRITE_MEDIA_IMAGES)
         runCatching {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
@@ -484,7 +585,7 @@ object CloudClipboardManager {
             if (code != 200) error("上传失败 (HTTP $code)")
             val seq = runCatching { JSONObject(String(respBytes, Charsets.UTF_8)).optInt("seq", 0) }.getOrDefault(0)
             if (seq > 0) ackSeq(context, seq)
-            "已传「$displayName」(${pngBytes.size / 1024} KB) 到云剪贴板"
+            "已传「$displayName」(${pngBytes.size / 1024} KB) 到 Mac"
         }
     }
 }

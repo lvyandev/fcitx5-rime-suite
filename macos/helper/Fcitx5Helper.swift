@@ -179,7 +179,7 @@ final class InputHudPanel {
     }
 
     func show(isChinese: Bool) {
-        let title = isChinese ? "鹤 · 小鹤双拼" : "EN · ABC"
+        let title = isChinese ? "小鹤双拼" : "EN · ABC"
         let dotColor = isChinese
             ? NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0) // #2F6BFF
             : NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0) // #10B981
