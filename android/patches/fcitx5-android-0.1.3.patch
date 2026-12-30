@@ -1945,7 +1945,7 @@ index 261d815..fd5d366 100644
      fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
          return kawaiiBar.handleInlineSuggestions(response)
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
-index fe90eda..48ae44e 100644
+index fe90eda..7ed8505 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 @@ -4,8 +4,17 @@
@@ -2077,7 +2077,7 @@ index fe90eda..48ae44e 100644
                      }
                      isClipboardFresh = true
                      launchClipboardTimeoutJob()
-@@ -168,8 +235,79 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -168,8 +235,91 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
          if (timeout < 0L) return
          clipboardTimeoutJob = service.lifecycleScope.launch {
              delay(timeout)
@@ -2124,6 +2124,18 @@ index fe90eda..48ae44e 100644
 +        }
 +    }
 +
++    fun dismissTransientPrompt() {
++        val hadTransient = pendingUndoClearText != null || pendingReselect != null
++        pendingUndoClearText = null
++        pendingReselect = null
++        if (hadTransient) {
++            clipboardTimeoutJob?.cancel()
++            clipboardTimeoutJob = null
++            isClipboardFresh = false
++            evalIdleUiState()
++        }
++    }
++
 +    fun showUndoClear(clearedText: String) {
 +        pendingUndoClearText = clearedText
 +        pendingOtpCode = null
@@ -2157,7 +2169,7 @@ index fe90eda..48ae44e 100644
          }
      }
  
-@@ -209,7 +347,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -209,7 +359,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      // - If vertical is dominant and down, hide keyboard.
      private val swipeHideKeyboardCallback = CustomGestureView.OnGestureListener { v, e ->
          require(v is ToolButton)
@@ -2166,7 +2178,7 @@ index fe90eda..48ae44e 100644
          if (numberRowAvailable) {
              val dir = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1 else -1
              // `e.x` and `e.y` are relative to the view's top-left corner
-@@ -257,8 +395,653 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -257,8 +407,653 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
  
      private val switchToVoiceInputCallback = View.OnClickListener {
@@ -2822,7 +2834,7 @@ index fe90eda..48ae44e 100644
      }
  
      private val idleUi: IdleUi by lazy {
-@@ -291,26 +1074,77 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -291,26 +1086,77 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  onGestureListener = swipeHideKeyboardCallback
              }
              buttonsUi.apply {
@@ -2910,7 +2922,7 @@ index fe90eda..48ae44e 100644
                      }
                      clipboardTimeoutJob?.cancel()
                      clipboardTimeoutJob = null
-@@ -318,6 +1152,29 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -318,6 +1164,29 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                      evalIdleUiState()
                  }
                  setOnLongClickListener {
@@ -2940,7 +2952,7 @@ index fe90eda..48ae44e 100644
                      ClipboardManager.lastEntry?.let {
                          AppUtil.launchClipboardEdit(context, it.id, true)
                      }
-@@ -340,6 +1197,118 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -340,6 +1209,118 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  swipeThresholdY = dp(HEIGHT.toFloat())
                  onGestureListener = swipeDownExpandCallback
              }
@@ -3059,7 +3071,7 @@ index fe90eda..48ae44e 100644
          }
      }
  
-@@ -432,6 +1401,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -432,6 +1413,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
@@ -3073,7 +3085,7 @@ index fe90eda..48ae44e 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
              idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
          }
-@@ -442,21 +1418,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -442,21 +1430,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
              idleUi.inlineSuggestionsBar.clear()
          }
          voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
@@ -3123,7 +3135,7 @@ index fe90eda..48ae44e 100644
      }
  
      override fun onWindowAttached(window: InputWindow) {
-@@ -537,7 +1535,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -537,7 +1547,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      companion object {
@@ -3895,7 +3907,7 @@ index 84a2144..e6df842 100644
          // do nothing by default
      }
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
-index 3847b97..7ae1c90 100644
+index 3847b97..9378dd1 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 @@ -9,21 +9,30 @@ import androidx.core.content.ContextCompat
@@ -4052,7 +4064,7 @@ index 3847b97..7ae1c90 100644
                  }
                  is QuickPhraseAction -> service.postFcitxJob {
                      commitAndReset()
-@@ -182,6 +272,114 @@ class CommonKeyActionListener :
+@@ -182,6 +272,112 @@ class CommonKeyActionListener :
                          SpaceLongPressBehavior.ShowPicker -> showInputMethodPicker()
                      }
                  }
@@ -4069,11 +4081,9 @@ index 3847b97..7ae1c90 100644
 +                    if (!preeditState.isEmpty || horizontalCandidate.adapter.total > 0) {
 +                        service.postFcitxJob { reset() }
 +                    } else {
-+                        val cleared = service.clearCurrentInput()
-+                        if (!cleared.isNullOrEmpty()) {
-+                            kawaiiBar.showUndoClear(cleared)
-+                        }
++                        service.clearCurrentInput()
 +                    }
++                    kawaiiBar.dismissTransientPrompt()
 +                }
 +                is VoiceInputAction -> {
 +                    kawaiiBar.triggerOfflineVoiceInput()

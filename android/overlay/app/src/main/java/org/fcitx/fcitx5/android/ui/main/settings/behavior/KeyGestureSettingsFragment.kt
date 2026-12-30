@@ -66,7 +66,7 @@ class KeyGestureSettingsFragment : PaddingPreferenceFragment() {
                     summary = "↗ 键帽右上角标 = 手指上滑触发（数字/标点）\n" +
                         "↙ 键帽左下角图标 = 手指下滑触发（气泡实时预览，拖回中间取消）\n" +
                         "• 蓝底 Enter 键（右上角麦克风标）：上滑直接离线语音，长按选语音/单手/数字行\n" +
-                        "• 删除键 Backspace：上滑一键清空（带撤销），左滑连续删词\n" +
+                        "• 删除键 Backspace：上滑一键清空，左滑连续删词\n" +
                         "• 空格键：左右滑移动光标，长按切换输入法",
                     icon = R.drawable.ic_baseline_info_24
                 ) {

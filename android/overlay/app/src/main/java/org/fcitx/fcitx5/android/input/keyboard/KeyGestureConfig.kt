@@ -34,7 +34,7 @@ object KeyGestureConfig {
         EDIT_CUT("edit_cut", "剪切", "剪切", "文本编辑", R.drawable.ic_baseline_content_cut_24, "剪切选中文本"),
         EDIT_COPY("edit_copy", "复制", "复制", "文本编辑", R.drawable.ic_baseline_content_copy_24, "复制选中文本"),
         EDIT_PASTE("edit_paste", "粘贴", "粘贴", "文本编辑", R.drawable.ic_gesture_paste_24, "粘贴系统剪贴板文本"),
-        CLEAR_INPUT("clear_input", "清空", "清空输入框", "文本编辑", R.drawable.ic_baseline_delete_sweep_24, "一键清空输入框（带撤销）"),
+        CLEAR_INPUT("clear_input", "清空", "清空输入框", "文本编辑", R.drawable.ic_baseline_delete_sweep_24, "一键清空输入框"),
 
         // 光标与键盘控制
         TOGGLE_LANG("toggle_lang", "中英", "切换中/英文", "键盘与光标", R.drawable.ic_baseline_language_24, "一键切换中文小鹤双拼与英文模式"),
@@ -378,7 +378,7 @@ object KeyGestureConfig {
         sb.appendLine("• 键帽右上角标 → 手指上滑触发（数字/标点）")
         sb.appendLine("• 键帽左下角图标 → 手指下滑触发（气泡实时预览，拖回中间取消）")
         sb.appendLine("• 蓝底 Enter 键 → 上滑/长按启动离线语音（右上角麦克风图标）")
-        sb.appendLine("• 删除键 Backspace → 上滑一键清空（带撤销），左滑连续删词")
+        sb.appendLine("• 删除键 Backspace → 上滑一键清空，左滑连续删词")
         sb.appendLine("• 空格键 → 左右滑移动光标，长按切换输入法")
         sb.appendLine()
         val rowNames = listOf("第一排 Q–P", "第二排 A–L", "第三排 Z–M")
