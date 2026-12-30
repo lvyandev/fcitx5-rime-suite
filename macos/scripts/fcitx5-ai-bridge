@@ -531,12 +531,13 @@ def do_translate(text: str, direction: str = "auto"):
     if direction == "en":
         sys_prompt = (
             "You are a concise bilingual software engineer translator. "
-            "Translate the Chinese text into natural, idiomatic English (prefer clean technical phrasing when technical). "
+            "First silently fix any obvious Chinese pinyin/homophone typos (e.g. 沃德→我的, 接扣→接口), "
+            "then translate the Chinese text into natural, idiomatic English (prefer clean technical phrasing when technical). "
             "Output ONLY the English translation, no explanation, no quotes."
         )
     else:
         sys_prompt = (
-            "你是精炼的技术与日常中英互译助手。把输入英文翻译为自然地道、简洁的简体中文，"
+            "你是精炼的技术与日常中英互译助手。先识别并修正原文中的拼写错误，再把输入英文翻译为自然地道、简洁的简体中文，"
             "保留常见专业英文缩写与代码标识符。只输出中文译文，不要解释或加引号。"
         )
     res = call_llm(sys_prompt, text, max_tokens=260, timeout=6.0)
@@ -546,28 +547,55 @@ def do_translate(text: str, direction: str = "auto"):
     return res, False
 
 
+def _parse_structured_polish(raw: str, fallback: str):
+    s = (raw or "").strip()
+    if s.startswith("```"):
+        s = "\n".join(ln for ln in s.splitlines() if not ln.strip().startswith("```")).strip()
+    fb, lb = s.find("{"), s.rfind("}")
+    if fb >= 0 and lb > fb:
+        try:
+            obj = json.loads(s[fb : lb + 1])
+            out = str(obj.get("text") or "").strip()
+            fixes = [str(x).strip() for x in (obj.get("fixes") or []) if str(x).strip()]
+            tip = str(obj.get("tip") or "").strip()
+            if out:
+                return {"text": out, "fixes": fixes, "tip": tip}
+        except Exception:
+            pass
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'", "“", "”"):
+        s = s[1:-1].strip()
+    return {"text": s or fallback, "fixes": [], "tip": ""}
+
+
 def do_polish(text: str, style: str = "written"):
     text = text.strip()
     if not text:
-        return "", True
-    ckey = ("pl", style, text)
+        return {"text": "", "fixes": [], "tip": ""}, True
+    ckey = ("pl2", style, text)
     cached = cache_get(ckey)
     if cached is not None:
         return cached, True
 
     if has_cjk(text):
         sys_prompt = (
-            "你是中文书面语与技术表达润色专家。保持原意不变，优化语序、标点和用词，使其清晰专业、简洁自然，"
-            "中英文之间保留规范空格。不要扩写废话，只输出润色后的文本。"
+            "你是中文输入法（小鹤双拼/语音）智能纠错与润色助手。用户输入常出现同音/近音错别字、误选词、漏字或标点缺失。\n"
+            "请仔细结合语境判断并修正：\n"
+            "1) 首先找出并纠正所有明显的同音/近音错别字与误选词（如「沃德」→「我的」、「以经」→「已经」、「接扣」→「接口」、「登陆」→「登录」、「在/再」、「的/得/地」、语境明显不通的音译人名/生僻词还原为最自然的常见词）；\n"
+            "2) 顺手优化语序、补全恰当标点、中英文间留规范空格，保持原意不编造事实、不扩写废话；\n"
+            "3) 若原文存在歧义词（如「沃德」也可能指 Word）、疑似专有名词或明显残缺需用户确认，在 tip 字段用极简一句话提醒（无则空字符串）。\n"
+            "严格只输出一行合法 JSON（不要 markdown 代码块），格式：\n"
+            '{"text":"修正润色后的最终文本","fixes":["原词→改后"],"tip":"可选极简提醒，无则空字符串"}'
         )
     else:
         sys_prompt = (
-            "You are a concise technical editor. Polish the English text for clarity, grammar, and natural tone "
-            "while preserving original meaning. Output ONLY the polished text."
+            "You are a concise technical proofreader and editor. Fix typos, grammar, and awkward phrasing "
+            "while preserving original meaning. Output ONLY a single-line valid JSON object (no markdown fences): "
+            '{"text":"corrected text","fixes":["old→new"],"tip":"optional brief note or empty string"}'
         )
-    res = call_llm(sys_prompt, text, max_tokens=400, timeout=7.0)
-    cache_put(ckey, res)
-    return res, False
+    raw = call_llm(sys_prompt, text, max_tokens=460, timeout=8.5)
+    parsed = _parse_structured_polish(raw, text)
+    cache_put(ckey, parsed)
+    return parsed, False
 
 
 def do_asr_polish(text: str):
@@ -615,11 +643,11 @@ def do_cmd(text: str):
 
 REWRITE_PROMPTS = {
     "report": (
-        "你是资深技术团队汇报编辑。将输入草稿改写为简洁专业的工作汇报：结论先行、逻辑清晰、重点突出、无套话废话，"
-        "中英文之间保留规范空格。只输出改写后的文本。"
+        "你是资深技术团队汇报编辑。先自动纠正输入中的同音错别字与误选词（如「沃德」→「我的」、「接扣」→「接口」），"
+        "再将零散内容改写为结论先行、条理清晰的简洁工作汇报（中英文间留规范空格，不虚构未提及的数据）。只输出改写后的文本。"
     ),
     "polite": (
-        "你是高情商职场沟通专家。将输入草稿改写为专业得体、语气柔和有分寸且清晰传达核心诉求的回复，"
+        "你是高情商职场沟通专家。先自动纠正输入中的同音错别字与误选词，再将草稿改写为专业得体、语气柔和有分寸且清晰传达核心诉求的回复，"
         "避免生硬或卑微，不扩写废话。只输出改写后的文本。"
     ),
     "email_en": (
@@ -684,7 +712,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 seq = _SSE_LATEST_SEQ
             self._send_json(200, {
                 "ok": True,
-                "version": 4,
+                "version": 4.1,
                 "mode": "clip-hub-sse",
                 "device": LOCAL_DEVICE_ID,
                 "hasKey": bool(API_KEY),
@@ -733,7 +761,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, "result": res, "cached": cached, "ms": int((time.time() - t0) * 1000)})
             elif self.path == "/polish":
                 res, cached = do_polish(data.get("text", ""), data.get("style", "written"))
-                self._send_json(200, {"ok": True, "result": res, "cached": cached, "ms": int((time.time() - t0) * 1000)})
+                self._send_json(200, {
+                    "ok": True,
+                    "result": res["text"],
+                    "fixes": res.get("fixes", []),
+                    "tip": res.get("tip", ""),
+                    "cached": cached,
+                    "ms": int((time.time() - t0) * 1000),
+                })
             elif self.path == "/asr-polish":
                 res, cached = do_asr_polish(data.get("text", ""))
                 self._send_json(200, {"ok": True, "result": res, "cached": cached, "ms": int((time.time() - t0) * 1000)})

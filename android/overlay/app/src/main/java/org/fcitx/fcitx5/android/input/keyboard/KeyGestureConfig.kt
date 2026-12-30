@@ -47,10 +47,10 @@ object KeyGestureConfig {
         UPPERCASE_SELF("uppercase_self", "大写", "输出当前大写字母", "键盘与光标", R.drawable.ic_capslock_once, "直接输出该键的大写字母"),
 
         // AI 助手
-        AI_TRANSLATE("ai_translate", "翻译", "AI 中英互译", "AI 助手", R.drawable.ic_baseline_translate_24, "一键翻译当前输入或选中文本"),
-        AI_POLISH("ai_polish", "润色", "AI 书面润色", "AI 助手", R.drawable.ic_gesture_polish_24, "优化当前文本语序、标点与专业度"),
-        AI_POLITE("ai_polite", "委婉", "AI 委婉回复", "AI 助手", R.drawable.ic_gesture_polite_24, "高情商委婉改写当前输入或选中文本"),
-        AI_REPORT("ai_report", "汇报", "AI 工作汇报", "AI 助手", R.drawable.ic_gesture_report_24, "改写为结论先行的简洁工作汇报"),
+        AI_TRANSLATE("ai_translate", "翻译", "AI 中英互译", "AI 助手", R.drawable.ic_baseline_translate_24, "先纠错再一键翻译当前输入或选中文本"),
+        AI_POLISH("ai_polish", "纠错", "AI 智能纠错与润色", "AI 助手", R.drawable.ic_gesture_polish_24, "自动识别同音错别字/语病并润色，标注修改项与歧义提醒"),
+        AI_POLITE("ai_polite", "委婉", "AI 委婉回复", "AI 助手", R.drawable.ic_gesture_polite_24, "先纠错再高情商委婉改写当前输入或选中文本"),
+        AI_REPORT("ai_report", "改汇报", "AI 改写为工作汇报", "AI 助手", R.drawable.ic_gesture_report_24, "先纠错再将零散内容改写为结论先行的工作汇报"),
 
         // 跨端云剪贴板
         CLOUD_UPLOAD_IMG("cloud_upload_img", "传图", "传手机最新截图→Mac", "跨端云剪贴板", R.drawable.ic_gesture_upload_img_24, "将相册最新图片秒传到双 Mac 剪贴板"),
@@ -63,6 +63,7 @@ object KeyGestureConfig {
         RIME_SYM("rime_sym", "符号", "搜超级符号 (/sym/)", "Rime 快捷工具", R.drawable.ic_gesture_symbols_24, "触发 /sym/ 搜索箭头/数学/单位等符号"),
         RIME_CALC("rime_calc", "计算", "即时计算器 (/=)", "Rime 快捷工具", R.drawable.ic_gesture_calc_24, "触发 /= 输入算式实时出结果"),
         RIME_DT("rime_dt", "日期", "日期/时间戳 (dT)", "Rime 快捷工具", R.drawable.ic_gesture_calendar_24, "触发 dT 开发者日期/时间戳/UUID"),
+        RIME_STATS("rime_stats", "战报", "近期打字统计", "Rime 快捷工具", R.drawable.ic_gesture_report_24, "一键弹出今日/本月/历史打字字数与语速统计"),
         RIME_CMDS("rime_cmds", "命令", "快捷命令面板 (/)", "Rime 快捷工具", R.drawable.ic_baseline_lightbulb_24, "输入 / 弹出全部快捷命令提示"),
         RIME_PASSWORD("rime_password", "密码", "随机密码 (/mima)", "Rime 快捷工具", R.drawable.ic_gesture_key_24, "触发 /mima 一键生成安全随机密码"),
         RIME_RMB("rime_rmb", "大写", "人民币大写 (R)", "Rime 快捷工具", R.drawable.ic_gesture_yuan_24, "触发 R 将数字转为中文大写金额"),
@@ -169,11 +170,11 @@ object KeyGestureConfig {
     )
 
     val DEFAULT_DOWN: Map<String, Binding> = mapOf(
-        // Row 1: Language + AI suite + Cloud clipboard + Commands
+        // Row 1: Language + AI suite + Typing Stats + Cloud clipboard + Commands
         "Q" to Binding.Action(BuiltinAction.TOGGLE_LANG),
         "W" to Binding.Action(BuiltinAction.AI_POLITE),
         "E" to Binding.Action(BuiltinAction.RIME_EMOJI),
-        "R" to Binding.Action(BuiltinAction.AI_REPORT),
+        "R" to Binding.Action(BuiltinAction.RIME_STATS),
         "T" to Binding.Action(BuiltinAction.AI_TRANSLATE),
         "Y" to Binding.Action(BuiltinAction.EDIT_REDO),
         "U" to Binding.Action(BuiltinAction.CLOUD_UPLOAD_IMG),

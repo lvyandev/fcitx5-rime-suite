@@ -37,12 +37,18 @@ object AiAssistManager {
     )
 
     enum class Mode(val label: String) {
-        Polish("✨ 一键润色"),
+        Polish("✨ 智能纠错与润色"),
         Translate("🌐 译成地道英文 / 中文"),
         Polite("💬 高情商委婉回复"),
-        Report("📊 简洁专业汇报"),
+        Report("📝 AI 改写为工作汇报"),
         AsrPolish("🎙️ 语音标点纠错")
     }
+
+    data class AiResult(
+        val text: String,
+        val fixes: List<String> = emptyList(),
+        val tip: String = ""
+    )
 
     private fun privateConfigFile(context: Context): File {
         val dir = File(context.filesDir, "ai")
@@ -102,36 +108,81 @@ object AiAssistManager {
 
     private fun systemPromptFor(mode: Mode, text: String, hotwords: String): String = when (mode) {
         Mode.Polish -> if (hasCjk(text)) {
-            "你是中文书面语与技术表达润色专家。保持原意不变，优化语序、标点和用词，使其清晰专业、简洁自然，" +
-                "中英文之间保留规范空格。不要扩写废话，只输出润色后的文本。"
+            "你是中文输入法（小鹤双拼/语音）智能纠错与润色助手。用户输入常出现同音/近音错别字、误选词、漏字或标点缺失。\n" +
+                "请仔细结合语境判断并修正：\n" +
+                "1) 首先找出并纠正所有明显的同音/近音错别字与误选词（如「沃德」→「我的」、「以经」→「已经」、「接扣」→「接口」、「登陆」→「登录」、「在/再」、「的/得/地」、语境明显不通的音译人名/生僻词还原为最自然的常见词）；\n" +
+                "2) 顺手优化语序、补全恰当标点、中英文间留规范空格，保持原意不编造事实、不扩写废话；\n" +
+                "3) 若原文存在歧义词（如「沃德」也可能指 Word）、疑似专有名词或明显残缺需用户确认，在 tip 字段用极简一句话提醒（无则空字符串）。\n" +
+                "严格只输出一行合法 JSON（不要 markdown 代码块），格式：\n" +
+                "{\"text\":\"修正润色后的最终文本\",\"fixes\":[\"原词→改后\"],\"tip\":\"可选极简提醒，无则空字符串\"}"
         } else {
-            "You are a concise technical editor. Polish the English text for clarity, grammar, and natural tone " +
-                "while preserving original meaning. Output ONLY the polished text."
+            "You are a concise technical proofreader and editor. Fix typos, grammar, and awkward phrasing " +
+                "while preserving original meaning. Output ONLY a single-line valid JSON object (no markdown fences): " +
+                "{\"text\":\"corrected text\",\"fixes\":[\"old→new\"],\"tip\":\"optional brief note or empty string\"}"
         }
         Mode.Translate -> if (hasCjk(text)) {
-            "You are a concise bilingual software engineer translator. Translate the Chinese text into natural, " +
-                "idiomatic English. Output ONLY the English translation, no explanation, no quotes."
+            "You are a concise bilingual software engineer translator. First silently fix any obvious Chinese pinyin/homophone typos " +
+                "(e.g. 沃德→我的, 接扣→接口), then translate into natural, idiomatic English. Output ONLY the English translation, no explanation, no quotes."
         } else {
-            "你是精炼的中英互译助手。把输入英文翻译为自然地道、简洁的简体中文，保留常见专业英文缩写。只输出中文译文，不要解释。"
+            "你是精炼的中英互译助手。先识别并修正原文中的拼写错误，再翻译为自然地道、简洁的简体中文，保留常见专业英文缩写。只输出中文译文，不要解释。"
         }
         Mode.Polite ->
-            "你是高情商职场与日常沟通专家。将输入草稿改写为得体、礼貌、语气柔和有分寸且直达核心诉求的回复，" +
-                "不生硬不卑微，不扩写废话。只输出改写后的最终文本。"
+            "你是高情商职场与日常沟通专家。先自动纠正输入中的同音错别字/误选词（如「沃德」→「我的」），" +
+                "再将草稿改写为得体、礼貌、语气柔和有分寸且直达核心诉求的回复，不生硬不卑微，不扩写废话。只输出改写后的最终文本。"
         Mode.Report ->
-            "你是资深技术团队汇报编辑。将输入草稿改写为简洁专业的工作汇报：结论先行、逻辑清晰、重点突出、" +
-                "中英文间保留规范空格。只输出改写后的最终文本。"
+            "你是资深技术团队汇报编辑。先自动纠正输入中的同音错别字与误选词，再将零散内容改写为结论先行、条理清晰的简洁工作汇报" +
+                "（包含结论/进展与后续动作，中英文间留规范空格，不虚构未提及的数据）。只输出改写后的最终文本。"
         Mode.AsrPolish ->
             "你是语音转写后处理助手。请对口述文本做轻量清理：1) 补全准确的中文/英文标点；" +
-                "2) 去掉无意义口头禅（嗯、啊、那个）；3) 按发音纠正常见热词写法：$hotwords；" +
+                "2) 去掉无意义口头禅（嗯、啊、那个）；3) 按发音纠正常见同音错别字与热词写法：$hotwords；" +
                 "4) 严格忠实原意，绝不擅自改写或扩写。只输出修正后的最终文本。"
     }
 
-    suspend fun run(
+    private fun stripQuotes(s: String): String {
+        val t = s.trim()
+        return if (t.length >= 2 && t.first() == t.last() && t.first() in charArrayOf('"', '\'', '“', '”')) {
+            t.substring(1, t.length - 1).trim()
+        } else {
+            t
+        }
+    }
+
+    private fun parseStructuredResult(raw: String, fallbackInput: String): AiResult {
+        var s = raw.trim()
+        if (s.startsWith("```")) {
+            s = s.lines().filterNot { it.trim().startsWith("```") }.joinToString("\n").trim()
+        }
+        val firstBrace = s.indexOf('{')
+        val lastBrace = s.lastIndexOf('}')
+        if (firstBrace >= 0 && lastBrace > firstBrace) {
+            val slice = s.substring(firstBrace, lastBrace + 1)
+            runCatching {
+                val obj = JSONObject(slice)
+                val outText = obj.optString("text", "").trim()
+                val fixesArr = obj.optJSONArray("fixes")
+                val fixes = mutableListOf<String>()
+                if (fixesArr != null) {
+                    for (i in 0 until fixesArr.length()) {
+                        val f = fixesArr.optString(i, "").trim()
+                        if (f.isNotEmpty()) fixes.add(f)
+                    }
+                }
+                val tip = obj.optString("tip", "").trim()
+                if (outText.isNotEmpty()) {
+                    return AiResult(text = outText, fixes = fixes, tip = tip)
+                }
+            }
+        }
+        val cleaned = stripQuotes(s)
+        return AiResult(text = cleaned.ifEmpty { fallbackInput })
+    }
+
+    suspend fun runDetailed(
         context: Context,
         mode: Mode,
         input: String,
-        timeoutMs: Int = 7000
-    ): Result<String> = withContext(Dispatchers.IO) {
+        timeoutMs: Int = 9500
+    ): Result<AiResult> = withContext(Dispatchers.IO) {
         val text = input.trim()
         if (text.isEmpty()) return@withContext Result.failure(IllegalArgumentException("empty input"))
         val cfg = loadConfig(context)
@@ -145,17 +196,17 @@ object AiAssistManager {
             try {
                 conn = (URL(cfg.apiUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = timeoutMs.coerceAtMost(4000)
+                    connectTimeout = timeoutMs.coerceAtMost(4500)
                     readTimeout = timeoutMs
                     doOutput = true
                     setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("User-Agent", "fcitx5-android-ai/1.0")
+                    setRequestProperty("User-Agent", "fcitx5-android-ai/1.1")
                 }
                 val body = JSONObject().apply {
                     put("model", model)
-                    put("max_tokens", if (mode == Mode.AsrPolish) 300 else 420)
-                    put("temperature", 0.15)
+                    put("max_tokens", if (mode == Mode.AsrPolish) 300 else 460)
+                    put("temperature", 0.12)
                     put(
                         "messages",
                         JSONArray().apply {
@@ -177,15 +228,12 @@ object AiAssistManager {
                         ?.trim()
                         .orEmpty()
                     if (content.isNotEmpty()) {
-                        val cleaned = if (content.length >= 2 &&
-                            content.first() == content.last() &&
-                            content.first() in charArrayOf('"', '\'', '“', '”')
-                        ) {
-                            content.substring(1, content.length - 1).trim()
+                        val parsed = if (mode == Mode.Polish) {
+                            parseStructuredResult(content, text)
                         } else {
-                            content
+                            AiResult(text = stripQuotes(content))
                         }
-                        return@withContext Result.success(cleaned)
+                        return@withContext Result.success(parsed)
                     }
                 }
                 lastError = RuntimeException("HTTP $code")
@@ -198,4 +246,11 @@ object AiAssistManager {
         }
         Result.failure(lastError ?: RuntimeException("AI 请求超时"))
     }
+
+    suspend fun run(
+        context: Context,
+        mode: Mode,
+        input: String,
+        timeoutMs: Int = 9500
+    ): Result<String> = runDetailed(context, mode, input, timeoutMs).map { it.text }
 }

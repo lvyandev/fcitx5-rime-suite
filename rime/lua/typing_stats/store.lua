@@ -43,6 +43,7 @@ function M.load()
             elseif k == "month_chars" then state.month_chars = tonumber(v) or 0
             elseif k == "total_chars" then state.total_chars = tonumber(v) or 0
             elseif k == "total_commits" then state.total_commits = tonumber(v) or 0
+            elseif k == "last_cpm" then state.last_cpm = tonumber(v) or 0
             end
         end
         f:close()
@@ -57,10 +58,11 @@ function M.save()
         local f = io.open(p, "w")
         if not f then return end
         f:write(string.format(
-            "day=%s\nday_chars=%d\nday_commits=%d\nmonth=%s\nmonth_chars=%d\ntotal_chars=%d\ntotal_commits=%d\n",
+            "day=%s\nday_chars=%d\nday_commits=%d\nmonth=%s\nmonth_chars=%d\ntotal_chars=%d\ntotal_commits=%d\nlast_cpm=%d\n",
             state.day, state.day_chars, state.day_commits,
             state.month, state.month_chars,
-            state.total_chars, state.total_commits
+            state.total_chars, state.total_commits,
+            state.last_cpm or 0
         ))
         f:close()
         state.dirty = 0
@@ -115,7 +117,7 @@ function M.record_commit(text)
     state.last_ts = now
 
     state.dirty = state.dirty + 1
-    if state.dirty >= 8 then
+    if state.dirty >= 2 then
         M.save()
     end
 end

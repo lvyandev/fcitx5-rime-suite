@@ -824,7 +824,7 @@ final class Fcitx5Helper: NSObject {
         startCloudClipboardSync()
 
         NSLog(
-            "[Fcitx5Helper] v2.9 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
+            "[Fcitx5Helper] v2.10 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
             deviceId,
             rules.count,
             enableHud ? "on" : "off",
@@ -1116,11 +1116,39 @@ final class Fcitx5Helper: NSObject {
                 return
             }
             self.hud.showMessage(loadingLabel, dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
-            self.callBridge(endpoint: endpoint, payload: ["text": grabbed], timeout: 8.5) { res in
+            self.callBridge(endpoint: endpoint, payload: ["text": grabbed], timeout: 9.5) { res in
                 self.aiBusy = false
                 if let out = res?["result"] as? String, !out.isEmpty {
-                    let cardTitle = (endpoint == "/translate") ? "🌐 AI 译文" : "✨ AI 润色结果"
-                    self.deliverAiResult(out, cardTitle: cardTitle, replacedHudLabel: doneLabel, isEditable: isEditable)
+                    let fixes = res?["fixes"] as? [String] ?? []
+                    let tip = (res?["tip"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let trimmedIn = grabbed.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let trimmedOut = out.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmedOut == trimmedIn {
+                        if !tip.isEmpty {
+                            self.hud.showMessage("💡 \(tip)", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 3.2)
+                        } else {
+                            self.hud.showMessage("✅ 语句通顺，未发现错别字", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.6)
+                        }
+                        return
+                    }
+                    let cardTitle: String
+                    let hudLabel: String
+                    if endpoint == "/translate" {
+                        cardTitle = "🌐 AI 译文"
+                        hudLabel = doneLabel
+                    } else if !fixes.isEmpty {
+                        let fStr = fixes.prefix(2).joined(separator: "、")
+                        cardTitle = "✨ 纠错：\(fStr)"
+                        hudLabel = tip.isEmpty ? "✨ 已纠错：\(fStr)" : "✨ 纠错：\(fStr) · \(tip)"
+                    } else {
+                        cardTitle = "✨ AI 纠错润色"
+                        hudLabel = tip.isEmpty ? doneLabel : "✨ 已润色 · \(tip)"
+                    }
+                    let cardBody = (!isEditable && !tip.isEmpty) ? "\(out)\n\n💡 \(tip)" : out
+                    self.deliverAiResult(isEditable ? out : cardBody, cardTitle: cardTitle, replacedHudLabel: hudLabel, isEditable: isEditable)
+                    if isEditable && (!fixes.isEmpty || !tip.isEmpty) {
+                        self.hud.showMessage(hudLabel, dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 2.6)
+                    }
                 } else {
                     if let s = savedText {
                         self.suppressClipPushUntil = Date().addingTimeInterval(1.5)

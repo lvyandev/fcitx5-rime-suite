@@ -1867,7 +1867,7 @@ index 261d815..c34d297 100644
      fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
          return kawaiiBar.handleInlineSuggestions(response)
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
-index fe90eda..241f015 100644
+index fe90eda..b145e6a 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 @@ -4,8 +4,17 @@
@@ -2038,7 +2038,7 @@ index fe90eda..241f015 100644
          if (numberRowAvailable) {
              val dir = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1 else -1
              // `e.x` and `e.y` are relative to the view's top-left corner
-@@ -257,8 +346,373 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -257,8 +346,482 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
  
      private val switchToVoiceInputCallback = View.OnClickListener {
@@ -2134,6 +2134,62 @@ index fe90eda..241f015 100644
 +                .create()
 +            service.showDialog(dlg)
 +        }
++    }
++
++    fun showTypingStatsDialog() {
++        val ext = service.getExternalFilesDir(null)
++        val file = if (ext != null) java.io.File(ext, "data/rime/typing_stats.dat") else null
++        val map = mutableMapOf<String, String>()
++        if (file != null && file.isFile) {
++            runCatching {
++                file.readLines(Charsets.UTF_8).forEach { line ->
++                    val idx = line.indexOf('=')
++                    if (idx > 0) {
++                        map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
++                    }
++                }
++            }
++        }
++        val now = java.util.Date()
++        val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(now)
++        val monthStr = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.getDefault()).format(now)
++        val storedDay = map["day"].orEmpty()
++        val storedMonth = map["month"].orEmpty()
++        val dayChars = if (storedDay == todayStr) map["day_chars"]?.toLongOrNull() ?: 0L else 0L
++        val dayCommits = if (storedDay == todayStr) map["day_commits"]?.toLongOrNull() ?: 0L else 0L
++        val monthChars = if (storedMonth == monthStr) map["month_chars"]?.toLongOrNull() ?: 0L else 0L
++        val totalChars = map["total_chars"]?.toLongOrNull() ?: 0L
++        val totalCommits = map["total_commits"]?.toLongOrNull() ?: 0L
++        val lastCpm = map["last_cpm"]?.toIntOrNull() ?: 0
++
++        val avgPerCommit = if (totalCommits > 0L) String.format(java.util.Locale.getDefault(), "%.1f", totalChars.toDouble() / totalCommits) else "0.0"
++        val speedLine = if (lastCpm > 0) "\n• 近期打字均速：$lastCpm 字/分" else ""
++        val msg = buildString {
++            append("📅 今日（$todayStr）\n")
++            append("• 已输入：$dayChars 字（$dayCommits 次上屏）\n\n")
++            append("📈 累计统计（本机 Rime）\n")
++            append("• 本月（$monthStr）：$monthChars 字\n")
++            append("• 历史总计：$totalChars 字（$totalCommits 次上屏）\n")
++            append("• 平均单次上屏：$avgPerCommit 字")
++            append(speedLine)
++        }
++        val insertSummary = if (lastCpm > 0) {
++            "今日已输入 $dayChars 字（$dayCommits 次，均速 $lastCpm 字/分）｜本月累计 $monthChars 字"
++        } else {
++            "今日已输入 $dayChars 字（$dayCommits 次）｜本月累计 $monthChars 字"
++        }
++        val dlg = AlertDialog.Builder(context)
++            .setTitle("📊 近期打字统计")
++            .setMessage(msg)
++            .setPositiveButton("📋 插入今日战报") { _, _ ->
++                service.commitText(insertSummary)
++            }
++            .setNeutralButton("刷新 (dTstat)") { _, _ ->
++                injectRimeChars("dTstat")
++            }
++            .setNegativeButton("关闭", null)
++            .create()
++        service.showDialog(dlg)
 +    }
 +
 +    fun showGestureHelpDialog() {
@@ -2240,6 +2296,10 @@ index fe90eda..241f015 100644
 +            AppUtil.launchMainToKeyGestures(service)
 +            true
 +        }
++        menu.add(0, 102, 2, "📊 近期打字统计 (dTstat)").setOnMenuItemClickListener {
++            showTypingStatsDialog()
++            true
++        }
 +        val quickCmds = listOf(
 +            "😀 搜 Emoji 表情 (/em/)" to "/em/",
 +            "✨ 搜超级符号 (/sym/)" to "/sym/",
@@ -2251,7 +2311,7 @@ index fe90eda..241f015 100644
 +            "❓ 全部命令列表 (/?)" to "/?"
 +        )
 +        quickCmds.forEachIndexed { i, (label, prefix) ->
-+            menu.add(0, 110 + i, i + 2, label).setOnMenuItemClickListener {
++            menu.add(0, 110 + i, i + 3, label).setOnMenuItemClickListener {
 +                injectRimeChars(prefix)
 +                true
 +            }
@@ -2348,20 +2408,69 @@ index fe90eda..241f015 100644
 +        evalIdleUiState(fromUser = true)
 +
 +        service.lifecycleScope.launch {
-+            val res = AiAssistManager.run(service, mode, srcText, timeoutMs = 8000)
++            val res = AiAssistManager.runDetailed(service, mode, srcText, timeoutMs = 9500)
 +            aiBusy = false
-+            res.onSuccess { out ->
-+                service.replaceCurrentEditableText(out, isSelection)
++            res.onSuccess { aiRes ->
++                val outText = aiRes.text.trim()
++                val sameAsInput = outText == srcText.trim()
++                if (sameAsInput) {
++                    pendingUndoClearText = null
++                    if (aiRes.tip.isNotEmpty()) {
++                        val tipBar = "💡 ${aiRes.tip}"
++                        idleUi.clipboardUi.text.text = SpannableStringBuilder(tipBar).apply {
++                            setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                            setSpan(StyleSpan(Typeface.BOLD), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                        }
++                        Toast.makeText(service, tipBar, Toast.LENGTH_LONG).show()
++                        clipboardTimeoutJob?.cancel()
++                        clipboardTimeoutJob = service.lifecycleScope.launch {
++                            delay(6500L)
++                            isClipboardFresh = false
++                            evalIdleUiState()
++                        }
++                    } else {
++                        idleUi.clipboardUi.text.text = "✅ 语句通顺，未发现错别字"
++                        clipboardTimeoutJob?.cancel()
++                        clipboardTimeoutJob = service.lifecycleScope.launch {
++                            delay(2400L)
++                            isClipboardFresh = false
++                            evalIdleUiState()
++                        }
++                    }
++                    return@onSuccess
++                }
++
++                service.replaceCurrentEditableText(outText, isSelection)
 +                showUndoClear(srcText)
-+                idleUi.clipboardUi.text.text = SpannableStringBuilder("✨ 已替换 · 点此撤销原文").apply {
-+                    setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-+                    setSpan(StyleSpan(Typeface.BOLD), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                val barLabel = if (aiRes.fixes.isNotEmpty()) {
++                    val fixSummary = aiRes.fixes.take(2).joinToString("、")
++                    "✨ 纠错 $fixSummary · 点此撤销"
++                } else {
++                    "✨ 已优化 · 点此撤销原文"
++                }
++                val boldLen = barLabel.indexOf(" · ").let { if (it > 0) it else 5 }.coerceAtMost(barLabel.length)
++                idleUi.clipboardUi.text.text = SpannableStringBuilder(barLabel).apply {
++                    setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, boldLen, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                    setSpan(StyleSpan(Typeface.BOLD), 0, boldLen, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                }
++                if (aiRes.tip.isNotEmpty()) {
++                    Toast.makeText(service, "💡 ${aiRes.tip}", Toast.LENGTH_LONG).show()
++                }
++                clipboardTimeoutJob?.cancel()
++                clipboardTimeoutJob = service.lifecycleScope.launch {
++                    delay(8500L)
++                    if (pendingUndoClearText === srcText) {
++                        pendingUndoClearText = null
++                        isClipboardFresh = false
++                        clipboardTimeoutJob = null
++                        evalIdleUiState()
++                    }
 +                }
 +            }.onFailure { err ->
 +                idleUi.clipboardUi.text.text = "AI 失败：${err.message?.take(20) ?: "网络不可用"}"
 +                clipboardTimeoutJob?.cancel()
 +                clipboardTimeoutJob = service.lifecycleScope.launch {
-+                    delay(2000L)
++                    delay(2400L)
 +                    isClipboardFresh = false
 +                    evalIdleUiState()
 +                }
@@ -2414,7 +2523,7 @@ index fe90eda..241f015 100644
      }
  
      private val idleUi: IdleUi by lazy {
-@@ -291,26 +745,65 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -291,26 +854,65 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  onGestureListener = swipeHideKeyboardCallback
              }
              buttonsUi.apply {
@@ -2490,7 +2599,7 @@ index fe90eda..241f015 100644
                      }
                      clipboardTimeoutJob?.cancel()
                      clipboardTimeoutJob = null
-@@ -318,6 +811,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -318,6 +920,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                      evalIdleUiState()
                  }
                  setOnLongClickListener {
@@ -2505,7 +2614,7 @@ index fe90eda..241f015 100644
                      ClipboardManager.lastEntry?.let {
                          AppUtil.launchClipboardEdit(context, it.id, true)
                      }
-@@ -432,6 +933,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -432,6 +1042,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
@@ -2518,7 +2627,7 @@ index fe90eda..241f015 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
              idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
          }
-@@ -442,15 +949,19 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -442,15 +1058,19 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
              idleUi.inlineSuggestionsBar.clear()
          }
          voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
@@ -2544,7 +2653,7 @@ index fe90eda..241f015 100644
      override fun onPreeditEmptyStateUpdate(empty: Boolean) {
          barStateMachine.push(PreeditUpdated, PreeditEmpty to empty)
      }
-@@ -537,7 +1048,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -537,7 +1157,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      companion object {
@@ -3256,7 +3365,7 @@ index 84a2144..e6df842 100644
          // do nothing by default
      }
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
-index 3847b97..74fe89a 100644
+index 3847b97..99f46e6 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 @@ -9,21 +9,30 @@ import androidx.core.content.ContextCompat
@@ -3413,7 +3522,7 @@ index 3847b97..74fe89a 100644
                  }
                  is QuickPhraseAction -> service.postFcitxJob {
                      commitAndReset()
-@@ -182,6 +272,110 @@ class CommonKeyActionListener :
+@@ -182,6 +272,112 @@ class CommonKeyActionListener :
                          SpaceLongPressBehavior.ShowPicker -> showInputMethodPicker()
                      }
                  }
@@ -3508,6 +3617,8 @@ index 3847b97..74fe89a 100644
 +                            kawaiiBar.triggerRimePrefix("/=")
 +                        KeyGestureConfig.BuiltinAction.RIME_DT ->
 +                            kawaiiBar.triggerRimePrefix("dT")
++                        KeyGestureConfig.BuiltinAction.RIME_STATS ->
++                            kawaiiBar.showTypingStatsDialog()
 +                        KeyGestureConfig.BuiltinAction.RIME_CMDS ->
 +                            kawaiiBar.triggerRimePrefix("/")
 +                        KeyGestureConfig.BuiltinAction.RIME_PASSWORD ->
