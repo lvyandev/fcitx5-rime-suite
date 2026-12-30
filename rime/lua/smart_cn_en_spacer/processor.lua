@@ -1,0 +1,150 @@
+-- 智能中英混输原始上屏空格处理器：
+-- 1) 补齐中文后按 Enter / Shift+Enter 上屏原始英文（如 mac / docker / agy / AI / fcitx）的前导空格
+-- 2) 补齐中文后词库外无候选英文（如 agy）按 Space 或常用标点（, . ? ! ; :）上屏时的前导空格
+-- 3) 支持单次组词已确认中文段 + 尾部原始英文（如 woysmac 选「我用」后按 Enter -> 我用 mac）
+-- 4) 空闲态数字/空格/回车/退格/方向键/修饰键快捷键自动失效旧前文，避免误插空格或拆断 3D/5G
+local shared = require("smart_cn_en_spacer.shared")
+
+local processor = {}
+
+local MODIFIER_KEYS = {
+    ["Shift_L"] = true, ["Shift_R"] = true,
+    ["Control_L"] = true, ["Control_R"] = true,
+    ["Alt_L"] = true, ["Alt_R"] = true,
+    ["Super_L"] = true, ["Super_R"] = true,
+    ["Meta_L"] = true, ["Meta_R"] = true,
+    ["Caps_Lock"] = true,
+}
+
+local IDLE_INVALIDATE_KEYS = {
+    ["0"] = true, ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true,
+    ["5"] = true, ["6"] = true, ["7"] = true, ["8"] = true, ["9"] = true,
+    ["KP_0"] = true, ["KP_1"] = true, ["KP_2"] = true, ["KP_3"] = true, ["KP_4"] = true,
+    ["KP_5"] = true, ["KP_6"] = true, ["KP_7"] = true, ["KP_8"] = true, ["KP_9"] = true,
+    ["space"] = true, ["Return"] = true, ["KP_Enter"] = true,
+    ["BackSpace"] = true, ["Delete"] = true, ["Tab"] = true, ["ISO_Left_Tab"] = true,
+    ["Left"] = true, ["Right"] = true, ["Up"] = true, ["Down"] = true,
+    ["Home"] = true, ["End"] = true, ["Page_Up"] = true, ["Page_Down"] = true,
+}
+
+local SKIP_SEG_TAGS = {
+    "prediction", "ai_cmd", "ai_translate", "cmd_palette",
+    "quick_calc", "calculator", "emoji_search", "super_symbols",
+    "random_tools", "dev_helper", "radical_lookup", "unicode",
+    "number", "punct",
+}
+
+local PUNCT_COMMIT_KEYS = {
+    ["comma"] = true, [","] = true,
+    ["period"] = true, ["."] = true,
+    ["question"] = true, ["Shift+question"] = true, ["?"] = true,
+    ["exclam"] = true, ["Shift+exclam"] = true, ["!"] = true,
+    ["semicolon"] = true, [";"] = true,
+    ["colon"] = true, ["Shift+colon"] = true, [":"] = true,
+}
+
+local function is_enter_key(repr)
+    return repr == "Return" or repr == "KP_Enter"
+        or repr == "Shift+Return" or repr == "Shift+KP_Enter"
+end
+
+local function is_skipped_segment(ctx)
+    local comp = ctx and ctx.composition
+    if not comp or comp:empty() then return false end
+    local seg = comp:back()
+    if not seg then return false end
+    for _, tag in ipairs(SKIP_SEG_TAGS) do
+        if seg:has_tag(tag) then
+            return true
+        end
+    end
+    return false
+end
+
+function processor.init(env)
+    env._spacer_commit_conn = env.engine.context.commit_notifier:connect(function(ctx)
+        shared.clear_dirty(ctx)
+    end)
+end
+
+function processor.fini(env)
+    if env._spacer_commit_conn then
+        pcall(function() env._spacer_commit_conn:disconnect() end)
+        env._spacer_commit_conn = nil
+    end
+end
+
+function processor.func(key, env)
+    if key:release() then return 2 end
+    local ctx = env.engine.context
+    local repr = key:repr()
+
+    if MODIFIER_KEYS[repr] then
+        return 2
+    end
+
+    if key:ctrl() or key:alt() or key:super() then
+        if not ctx:is_composing() then
+            shared.set_dirty(ctx)
+        end
+        return 2
+    end
+
+    -- 1. 空闲态：数字/光标移动/空格/回车/退格使旧前文失效，防止错位插空格或拆断 3D
+    if not ctx:is_composing() then
+        if IDLE_INVALIDATE_KEYS[repr] then
+            shared.set_dirty(ctx)
+        end
+        return 2
+    end
+
+    -- 2. 组词态：跳过所有工具/命令/联想分段
+    local inp = ctx.input or ""
+    if #inp == 0 or is_skipped_segment(ctx) then
+        return 2
+    end
+
+    local confirmed, tail_start = shared.confirmed_prefix_and_end(ctx)
+    local raw_tail = inp:sub(tail_start + 1)
+    if #raw_tail == 0 then
+        return 2
+    end
+
+    local prev = (#confirmed > 0) and confirmed or shared.get_history_prev(ctx)
+
+    -- 2a. Enter / Shift+Enter 原始上屏（最常见：中文后敲 mac/docker/agy/AI 按回车）
+    if is_enter_key(repr) then
+        local spaced_tail = shared.need_space(prev, raw_tail) and (" " .. raw_tail) or raw_tail
+        if #confirmed > 0 or spaced_tail ~= raw_tail then
+            env.engine:commit_text(confirmed .. spaced_tail)
+            ctx:clear()
+            return 1
+        end
+        return 2
+    end
+
+    -- 2b. 无候选词库外英文（如 agy）：按 Space 上屏时自动补前导空格
+    if repr == "space" and not ctx:has_menu() then
+        local spaced_tail = shared.need_space(prev, raw_tail) and (" " .. raw_tail) or raw_tail
+        if #confirmed > 0 or spaced_tail ~= raw_tail then
+            env.engine:commit_text(confirmed .. spaced_tail)
+            ctx:clear()
+            return 1
+        end
+        return 2
+    end
+
+    -- 2c. 无候选词库外英文直接接句读标点（如 我用 agy，/ 我用 agy。）：先带空格上屏英文再放行标点给 punctuator
+    if PUNCT_COMMIT_KEYS[repr] and not ctx:has_menu() then
+        local spaced_tail = shared.need_space(prev, raw_tail) and (" " .. raw_tail) or raw_tail
+        if #confirmed > 0 or spaced_tail ~= raw_tail then
+            env.engine:commit_text(confirmed .. spaced_tail)
+            ctx:clear()
+            return 2 -- kNoop：让紧随其后的 punctuator 继续输出全角标点
+        end
+    end
+
+    return 2
+end
+
+return processor

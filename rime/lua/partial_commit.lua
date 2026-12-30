@@ -75,7 +75,8 @@ function M.func(key, env)
         return 2
     end
 
-    local cand_len = utf8.len(cand.text) or 0
+    local lead, body = cand.text:match("^(%s*)(.*)$")
+    local cand_len = utf8.len(body or "") or 0
     if cand_len <= 1 then return 2 end
 
     local prefix, base = confirmed_prefix(ctx)
@@ -119,7 +120,7 @@ function M.func(key, env)
         cut_byte = math.min(pos, #ctx.input)
     end
 
-    local head = utf8_head(cand.text, n)
+    local head = (lead or "") .. utf8_head(body, n)
     local rest = ctx.input:sub(cut_byte + 1)
     if rest:sub(1, 1) == "'" or rest:sub(1, 1) == " " then
         rest = rest:sub(2)

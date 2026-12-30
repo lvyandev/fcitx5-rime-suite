@@ -59,6 +59,7 @@ patch:
     - recognizer
     - key_binder
     - speller
+    - lua_processor@*smart_cn_en_spacer.processor
     - punctuator
     - selector
     - navigator

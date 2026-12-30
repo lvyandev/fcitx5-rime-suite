@@ -1,0 +1,182 @@
+-- 智能中英混输空格共享逻辑（filter + processor 共用）
+-- 覆盖全部真实混输场景：
+-- 1) 候选词内部：汉字 ⇄ ASCII 英文/字母数字自动补空格（用Docker -> 用 Docker、5G网络 -> 5G 网络）
+-- 2) 跨次上屏 中文 -> 英文/纯ASCII数字词：含选词上屏、Enter 原始英文上屏、词库外无候选 Space/标点上屏、单字母英文（B/C/A）与日期（2026-12-30）
+-- 3) 跨次上屏 英文/数字 -> 中文：自动补前导空格
+-- 4) 跨次上屏 英文 -> 英文：连续英文词自动补空格（严格区分字母与数字结尾，绝不拆断 3D / 5G / 2FA / 100ms）
+-- 5) 同一次组词内分段混输（如 woysdocker 先选「我用」再选 Docker）：读取 ctx.composition 已确认段作为前文，前后端均对称补空格
+-- 6) 空闲态数字/换行/空格/退格/方向键/修饰键快捷键自动失效旧前文，绝不误插空格或拆断 3D
+local M = {}
+
+local PROP_DIRTY = "smart_spacer_dirty"
+
+function M.set_dirty(ctx)
+    if not ctx then return end
+    pcall(function() ctx:set_property(PROP_DIRTY, "1") end)
+end
+
+function M.clear_dirty(ctx)
+    if not ctx then return end
+    pcall(function() ctx:set_property(PROP_DIRTY, "") end)
+end
+
+function M.is_dirty(ctx)
+    if not ctx then return false end
+    local ok, val = pcall(function() return ctx:get_property(PROP_DIRTY) end)
+    return ok and val == "1"
+end
+
+function M.add_intra_spaces(s)
+    s = s:gsub("([\228-\233][\128-\191][\128-\191])([A-Za-z0-9])", "%1 %2")
+    s = s:gsub("([A-Za-z0-9])([\228-\233][\128-\191][\128-\191])", "%1 %2")
+    return s
+end
+
+function M.has_cn(s)
+    return s ~= nil and s:find("[\228-\233][\128-\191][\128-\191]") ~= nil
+end
+
+function M.starts_with_cn(s)
+    return s ~= nil and s:find("^[\228-\233][\128-\191][\128-\191]") ~= nil
+end
+
+function M.ends_with_cn(s)
+    return s ~= nil and s:find("[\228-\233][\128-\191][\128-\191]$") ~= nil
+end
+
+function M.ends_with_ascii_alnum(s)
+    if not s or #s == 0 then return false end
+    if s:find("[/:@._%-~%s%(%[%{<\"'`]$") then return false end
+    return s:find("[A-Za-z0-9]$") ~= nil
+end
+
+function M.ends_with_en_letter(s)
+    if not s or #s == 0 then return false end
+    if s:find("[/:@._%-~%s%(%[%{<\"'`]$") then return false end
+    return s:find("[A-Za-z]$") ~= nil
+end
+
+function M.starts_with_ascii_word(s)
+    if not s or #s == 0 then return false end
+    local c1 = s:sub(1, 1)
+    -- 任意英文字母开头（含单字母 B/C/A 与 https://、foo@bar.com 等）
+    if c1:find("[A-Za-z]") ~= nil then
+        return true
+    end
+    -- 数字开头：仅限纯 ASCII（如 2026-12-30 / 12:30 / 3D / 5G / 2FA）或数字+英文字母混排（如 5G 网络 / 3D 打印）
+    if c1:find("[0-9]") ~= nil then
+        if not M.has_cn(s) or s:find("^[0-9]+[A-Za-z]") ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
+function M.is_pure_english_word(s)
+    if not s or #s == 0 then return false end
+    if s:sub(1, 1):find("[A-Za-z]") == nil then return false end
+    if s:find("[\128-\255]") then return false end
+    if s:find("://") or s:find("@") or s:find("/") then return false end
+    return true
+end
+
+function M.need_space(prev, out)
+    if not prev or #prev == 0 or not out or #out == 0 then
+        return false
+    end
+    if out:sub(1, 1) == " " then
+        return false
+    end
+    if M.ends_with_ascii_alnum(prev) and M.starts_with_cn(out) then
+        return true
+    end
+    if M.ends_with_cn(prev) and M.starts_with_ascii_word(out) then
+        return true
+    end
+    if M.ends_with_en_letter(prev) and M.is_pure_english_word(out) then
+        return true
+    end
+    return false
+end
+
+function M.get_history_prev(ctx)
+    if not ctx or M.is_dirty(ctx) then
+        return ""
+    end
+    local ok, latest = pcall(function()
+        return ctx.commit_history:latest_text()
+    end)
+    if ok and latest then
+        return latest
+    end
+    return ""
+end
+
+-- 提取当前 composition 中位于 byte_pos 之前的已确认段文本
+function M.confirmed_prefix_before(ctx, byte_pos)
+    if not ctx or not byte_pos or byte_pos <= 0 then
+        return ""
+    end
+    local ok, text = pcall(function()
+        local comp = ctx.composition
+        if not comp or comp:empty() then return "" end
+        local segs = comp:toSegmentation():get_segments()
+        if not segs or #segs == 0 then return "" end
+        local parts = {}
+        local inp = ctx.input or ""
+        for i = 1, #segs do
+            local s = segs[i]
+            if s._end <= byte_pos then
+                local sc = s:get_selected_candidate()
+                if sc and sc.text then
+                    parts[#parts + 1] = sc.text
+                elseif not s:has_tag("phony") then
+                    parts[#parts + 1] = inp:sub(s._start + 1, s._end)
+                end
+            end
+        end
+        return table.concat(parts)
+    end)
+    return (ok and text) or ""
+end
+
+-- 提取当前 composition 最后一个未确认段之前的已确认前缀与起始字节位置
+function M.confirmed_prefix_and_end(ctx)
+    local ok, confirmed, tail_start = pcall(function()
+        local comp = ctx.composition
+        if not comp or comp:empty() then return "", 0 end
+        local segs = comp:toSegmentation():get_segments()
+        if not segs or #segs <= 1 then return "", 0 end
+        local parts = {}
+        local inp = ctx.input or ""
+        local last_end = 0
+        for i = 1, #segs - 1 do
+            local s = segs[i]
+            local sc = s:get_selected_candidate()
+            if sc and sc.text then
+                parts[#parts + 1] = sc.text
+                last_end = s._end
+            elseif not s:has_tag("phony") then
+                parts[#parts + 1] = inp:sub(s._start + 1, s._end)
+                last_end = s._end
+            end
+        end
+        return table.concat(parts), last_end
+    end)
+    if ok then
+        return confirmed or "", tail_start or 0
+    end
+    return "", 0
+end
+
+function M.get_prev_for_pos(ctx, start_pos)
+    if start_pos and start_pos > 0 then
+        local confirmed = M.confirmed_prefix_before(ctx, start_pos)
+        if #confirmed > 0 then
+            return confirmed
+        end
+    end
+    return M.get_history_prev(ctx)
+end
+
+return M

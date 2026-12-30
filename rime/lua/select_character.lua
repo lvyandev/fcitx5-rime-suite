@@ -44,8 +44,11 @@ function select.func(key, env)
         return 2
     end
 
-    local chosen = take_first and first_utf8_char(cand.text) or last_utf8_char(cand.text)
-    if #chosen == 0 then return 2 end
+    local lead, body = cand.text:match("^(%s*)(.*)$")
+    if not body or #body == 0 then return 2 end
+    local picked = take_first and first_utf8_char(body) or last_utf8_char(body)
+    if #picked == 0 then return 2 end
+    local chosen = (lead or "") .. picked
 
     local input = ctx.input or ""
     local cand_end = cand._end or #input
