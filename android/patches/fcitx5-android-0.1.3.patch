@@ -179,7 +179,7 @@ index cf55dad..5f505a3 100644
      suspend fun find(text: String, sensitive: Boolean = false): ClipboardEntry?
  
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
-index bed1cbf..3999b3a 100644
+index bed1cbf..cccbc41 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
 @@ -18,7 +18,9 @@ import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesOrie
@@ -269,7 +269,7 @@ index bed1cbf..3999b3a 100644
 +        val swipeDownHintStyle = enumList(
 +            R.string.swipe_down_hint_style,
 +            "swipe_down_hint_style",
-+            SwipeDownHintStyle.Text
++            SwipeDownHintStyle.Icon
          )
          val longPressDelay = int(
              R.string.keyboard_long_press_delay,
@@ -350,7 +350,7 @@ index bed1cbf..3999b3a 100644
                  advanced.ignoreSystemCursor,
                  advanced.disableAnimation,
                  advanced.vivoKeypressWorkaround
-@@ -437,6 +458,29 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -437,6 +458,33 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
              if (instance != null)
                  return
              instance = AppPrefs(sharedPreferences)
@@ -376,6 +376,10 @@ index bed1cbf..3999b3a 100644
 +                instance!!.keyboard.xiaoheHitboxAssist.setValue(true)
 +                instance!!.keyboard.showVoiceInputButton.setValue(true)
 +                sharedPreferences.edit().putBoolean("suite_ux_v4_migrated", true).apply()
++            }
++            if (!sharedPreferences.getBoolean("suite_ux_v5_migrated", false)) {
++                instance!!.keyboard.swipeDownHintStyle.setValue(SwipeDownHintStyle.Icon)
++                sharedPreferences.edit().putBoolean("suite_ux_v5_migrated", true).apply()
 +            }
              sharedPreferences.registerOnSharedPreferenceChangeListener(getInstance().onSharedPreferenceChangeListener)
          }
@@ -3463,7 +3467,7 @@ index 7bb9476..8b01f46 100644
 +    }
 +}
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
-index 9bfc478..2f8cdb2 100644
+index 9bfc478..c02587f 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
 @@ -25,6 +25,7 @@ import androidx.annotation.FloatRange
@@ -3525,7 +3529,7 @@ index 9bfc478..2f8cdb2 100644
 +        val baseKeySize = ThemeManager.prefs.keyTextSize.getValue().toFloat()
 +        val resolvedSize = when {
 +            def.viewId == R.id.button_space -> 12f
-+            def is KeyDef.Appearance.AltText && def.isDualSwipe -> (baseKeySize * 0.90f).coerceIn(15.5f, 19.5f)
++            def is KeyDef.Appearance.AltText && def.isDualSwipe -> (baseKeySize * 0.96f).coerceIn(17f, 21f)
 +            def.textSize >= 28f -> (baseKeySize * 1.26f).coerceIn(18f, 32f)
 +            def.textSize >= 20f -> baseKeySize
 +            def.textSize >= 15f -> (baseKeySize * 0.72f).coerceIn(11f, 17f)
@@ -3596,7 +3600,7 @@ index 9bfc478..2f8cdb2 100644
 +    val downIcon = imageView {
 +        isClickable = false
 +        isFocusable = false
-+        alpha = 0.52f
++        alpha = 0.56f
 +        scaleType = ImageView.ScaleType.FIT_CENTER
 +        imageTintList = ColorStateList.valueOf(
 +            when (def.variant) {
@@ -3612,7 +3616,7 @@ index 9bfc478..2f8cdb2 100644
              add(altText, lParams(wrapContent, wrapContent))
 +            if (def.isDualSwipe) {
 +                add(downText, lParams(wrapContent, wrapContent))
-+                add(downIcon, lParams(dp(10), dp(10)))
++                add(downIcon, lParams(dp(11), dp(11)))
 +            }
          }
          applyLayout(resources.configuration.orientation)
@@ -3662,26 +3666,26 @@ index 9bfc478..2f8cdb2 100644
 +            leftToLeft = parentId
 +            rightToRight = parentId
 +        }
++        // Top-Right: swipe-up symbol/digit
 +        altText.updateLayoutParams<ConstraintLayout.LayoutParams> {
 +            bottomToBottom = unset; bottomMargin = 0
-+            rightMargin = 0; leftMargin = 0
-+            topToTop = parentId; topMargin = vMargin + dp(1)
-+            leftToLeft = parentId
-+            rightToRight = parentId
++            leftToLeft = unset; leftMargin = 0
++            topToTop = parentId; topMargin = vMargin + dp(2)
++            rightToRight = parentId; rightMargin = hMargin + dp(4)
 +        }
++        // Bottom-Left: swipe-down micro-text (optional mode)
 +        downText.updateLayoutParams<ConstraintLayout.LayoutParams> {
 +            topToTop = unset; topMargin = 0
-+            rightMargin = 0; leftMargin = 0
-+            bottomToBottom = parentId; bottomMargin = vMargin + dp(1)
-+            leftToLeft = parentId
-+            rightToRight = parentId
++            rightToRight = unset; rightMargin = 0
++            bottomToBottom = parentId; bottomMargin = vMargin + dp(2)
++            leftToLeft = parentId; leftMargin = hMargin + dp(3)
 +        }
++        // Bottom-Left: swipe-down semantic vector icon (default mode)
 +        downIcon.updateLayoutParams<ConstraintLayout.LayoutParams> {
 +            topToTop = unset; topMargin = 0
-+            rightMargin = 0; leftMargin = 0
-+            bottomToBottom = parentId; bottomMargin = vMargin + dp(1)
-+            leftToLeft = parentId
-+            rightToRight = parentId
++            rightToRight = unset; rightMargin = 0
++            bottomToBottom = parentId; bottomMargin = vMargin + dp(2)
++            leftToLeft = parentId; leftMargin = hMargin + dp(3)
 +        }
 +    }
 +
@@ -4656,7 +4660,7 @@ index a425df0..0798767 100644
          exitProcess(0)
      }
 diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
-index 40ef2c9..b268b7e 100644
+index 40ef2c9..960ae89 100644
 --- a/app/src/main/res/values-zh-rCN/strings.xml
 +++ b/app/src/main/res/values-zh-rCN/strings.xml
 @@ -321,4 +321,37 @@
@@ -4690,10 +4694,10 @@ index 40ef2c9..b268b7e 100644
 +    <string name="pinned_snippets">常用收藏短语</string>
 +    <string name="add_snippet">新增收藏短语</string>
 +    <string name="offline_voice_input">离线语音输入</string>
-+    <string name="swipe_down_hint_style">26 键下滑底部标注样式</string>
++    <string name="swipe_down_hint_style">26 键左下角（下滑）标注样式</string>
 +    <string name="swipe_down_hint_text">清晰短词（如 翻译 / 全选 / 传图）</string>
-+    <string name="swipe_down_hint_icon">极简矢量图标</string>
-+    <string name="swipe_down_hint_hidden">隐藏底部标注（手势仍可用）</string>
++    <string name="swipe_down_hint_icon">极简语义矢量图标（推荐）</string>
++    <string name="swipe_down_hint_hidden">隐藏左下标注（手势仍可用）</string>
 +    <string name="key_gestures_and_help">26 键手势映射与帮助</string>
 +    <string name="key_gestures_and_help_summary">查看完整键位映射说明，并逐键自定义上滑 / 下滑功能</string>
  </resources>
@@ -4711,7 +4715,7 @@ index e296d9f..35291fb 100644
  </resources>
 \ No newline at end of file
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index fe1fd3a..d6942bf 100644
+index fe1fd3a..13b346f 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -321,4 +321,37 @@
@@ -4745,9 +4749,9 @@ index fe1fd3a..d6942bf 100644
 +    <string name="pinned_snippets">Pinned snippets</string>
 +    <string name="add_snippet">Add pinned snippet</string>
 +    <string name="offline_voice_input">Offline voice input</string>
-+    <string name="swipe_down_hint_style">26-key swipe-down hint style</string>
++    <string name="swipe_down_hint_style">26-key bottom-left swipe-down hint</string>
 +    <string name="swipe_down_hint_text">Short text (e.g. 翻译/全选/传图)</string>
-+    <string name="swipe_down_hint_icon">Minimal vector icons</string>
++    <string name="swipe_down_hint_icon">Semantic vector icons (Recommended)</string>
 +    <string name="swipe_down_hint_hidden">Hidden (gestures stay active)</string>
 +    <string name="key_gestures_and_help">26-Key Gestures &amp; Help</string>
 +    <string name="key_gestures_and_help_summary">View &amp; customize swipe-up/down actions for all 26 keys</string>

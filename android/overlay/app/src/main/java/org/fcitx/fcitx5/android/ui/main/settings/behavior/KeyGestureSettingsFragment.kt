@@ -61,9 +61,9 @@ class KeyGestureSettingsFragment : PaddingPreferenceFragment() {
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx).apply {
             addCategory("手势与底排操作说明") {
                 addPreference(
-                    title = "📖 键帽布局与快捷操作速查",
-                    summary = "↑ 键帽上方标注 = 手指上滑触发\n" +
-                        "↓ 键帽下方标注 = 手指下滑触发（滑出时气泡实时预览，拖回中间取消）\n" +
+                    title = "📖 键帽布局与快捷操作速查（右上 · 左下）",
+                    summary = "↗ 键帽右上角标 = 手指上滑触发（数字/标点）\n" +
+                        "↙ 键帽左下角图标 = 手指下滑触发（气泡实时预览，拖回中间取消）\n" +
                         "• 蓝底 Enter 键（右上角麦克风标）：上滑直接离线语音，长按选语音/单手/数字行\n" +
                         "• 删除键 Backspace：上滑一键清空（带撤销），左滑连续删词\n" +
                         "• 空格键：左右滑移动光标，长按切换输入法",
@@ -72,8 +72,8 @@ class KeyGestureSettingsFragment : PaddingPreferenceFragment() {
                     showFullMappingSheet()
                 }
                 addPreference(
-                    title = "键帽底部（下滑）标注样式",
-                    summary = "当前：$curStyleTitle（点此切换短词 / 矢量图标 / 隐藏）",
+                    title = "键帽左下角（下滑）标注样式",
+                    summary = "当前：$curStyleTitle（点此切换矢量图标 / 短词 / 隐藏）",
                     icon = R.drawable.ic_baseline_palette_24
                 ) {
                     showHintStylePicker()
@@ -137,8 +137,8 @@ class KeyGestureSettingsFragment : PaddingPreferenceFragment() {
         val up = KeyGestureConfig.getUp(letter)
         val down = KeyGestureConfig.getDown(letter)
         val items = arrayOf(
-            "编辑 ↑ 上滑（当前：${up.summaryLabel()}）",
-            "编辑 ↓ 下滑（当前：${down.summaryLabel()}）",
+            "编辑 ↗ 上滑（右上角标，当前：${up.summaryLabel()}）",
+            "编辑 ↙ 下滑（左下图标，当前：${down.summaryLabel()}）",
             "恢复 $letter 键为默认配置"
         )
         AlertDialog.Builder(ctx)

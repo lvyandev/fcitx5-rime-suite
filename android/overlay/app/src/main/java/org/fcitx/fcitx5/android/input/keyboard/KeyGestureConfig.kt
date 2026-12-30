@@ -41,32 +41,32 @@ object KeyGestureConfig {
         CURSOR_HOME("cursor_home", "行首", "光标移到开头", "键盘与光标", R.drawable.ic_baseline_first_page_24, "光标瞬间跳至输入框最前面"),
         CURSOR_END("cursor_end", "行尾", "光标移到末尾", "键盘与光标", R.drawable.ic_baseline_last_page_24, "光标瞬间跳至输入框最末尾"),
         OPEN_EDITING("open_editing", "编辑", "精准编辑面板", "键盘与光标", R.drawable.ic_cursor_move, "打开方向键与选区精准编辑面板"),
-        TOGGLE_ONE_HANDED("toggle_one_handed", "单手", "单手模式", "键盘与光标", R.drawable.ic_baseline_keyboard_24, "切换正常模式与单手模式"),
-        TOGGLE_NUM_ROW("toggle_num_row", "数行", "顶部数字行", "键盘与光标", R.drawable.ic_number_pad, "显/隐键盘顶部独立数字行"),
+        TOGGLE_ONE_HANDED("toggle_one_handed", "单手", "单手模式", "键盘与光标", R.drawable.ic_gesture_one_handed_24, "切换正常模式与单手模式"),
+        TOGGLE_NUM_ROW("toggle_num_row", "数行", "顶部数字行", "键盘与光标", R.drawable.ic_gesture_num123_24, "显/隐键盘顶部独立数字行"),
         VOICE_INPUT("voice_input", "语音", "离线语音输入", "键盘与光标", R.drawable.ic_baseline_keyboard_voice_24, "启动离线语音转写"),
         UPPERCASE_SELF("uppercase_self", "大写", "输出当前大写字母", "键盘与光标", R.drawable.ic_capslock_once, "直接输出该键的大写字母"),
 
         // AI 助手
         AI_TRANSLATE("ai_translate", "翻译", "AI 中英互译", "AI 助手", R.drawable.ic_baseline_translate_24, "一键翻译当前输入或选中文本"),
-        AI_POLISH("ai_polish", "润色", "AI 书面润色", "AI 助手", R.drawable.ic_baseline_auto_awesome_24, "优化当前文本语序、标点与专业度"),
-        AI_POLITE("ai_polite", "得体", "AI 礼貌回复", "AI 助手", R.drawable.ic_baseline_spellcheck_24, "改写为高情商、柔和得体的职场沟通"),
-        AI_REPORT("ai_report", "汇报", "AI 工作汇报", "AI 助手", R.drawable.ic_baseline_text_format_24, "改写为结论先行的简洁工作汇报"),
+        AI_POLISH("ai_polish", "润色", "AI 书面润色", "AI 助手", R.drawable.ic_gesture_polish_24, "优化当前文本语序、标点与专业度"),
+        AI_POLITE("ai_polite", "得体", "AI 礼貌回复", "AI 助手", R.drawable.ic_gesture_polite_24, "改写为高情商、柔和得体的职场沟通"),
+        AI_REPORT("ai_report", "汇报", "AI 工作汇报", "AI 助手", R.drawable.ic_gesture_report_24, "改写为结论先行的简洁工作汇报"),
 
         // 跨端云剪贴板
-        CLOUD_UPLOAD_IMG("cloud_upload_img", "传图", "传手机最新截图→Mac", "跨端云剪贴板", R.drawable.ic_baseline_share_24, "将相册最新图片秒传到双 Mac 剪贴板"),
-        CLOUD_PULL("cloud_pull", "拉云", "立即同步 Mac 剪贴板", "跨端云剪贴板", R.drawable.ic_baseline_cloud_sync_24, "强制拉取最新 Mac 文本/图片并弹窗"),
-        CLOUD_HISTORY("cloud_history", "跨端", "跨端云剪贴板历史", "跨端云剪贴板", R.drawable.ic_baseline_list_alt_24, "浏览最近 15 条三端图文历史并粘贴"),
-        OPEN_CLIPBOARD("open_clipboard", "剪板", "本地剪贴板面板", "跨端云剪贴板", R.drawable.ic_clipboard, "打开 Fcitx5 本地剪贴板历史网格"),
+        CLOUD_UPLOAD_IMG("cloud_upload_img", "传图", "传手机最新截图→Mac", "跨端云剪贴板", R.drawable.ic_gesture_upload_img_24, "将相册最新图片秒传到双 Mac 剪贴板"),
+        CLOUD_PULL("cloud_pull", "拉云", "立即同步 Mac 剪贴板", "跨端云剪贴板", R.drawable.ic_gesture_cloud_down_24, "强制拉取最新 Mac 文本/图片并弹窗"),
+        CLOUD_HISTORY("cloud_history", "跨端", "跨端云剪贴板历史", "跨端云剪贴板", R.drawable.ic_gesture_history_24, "浏览最近 15 条三端图文历史并粘贴"),
+        OPEN_CLIPBOARD("open_clipboard", "剪板", "本地剪贴板面板", "跨端云剪贴板", R.drawable.ic_gesture_clip_list_24, "打开 Fcitx5 本地剪贴板历史网格"),
 
         // Rime 超级工具与符号
         RIME_EMOJI("rime_emoji", "表情", "搜 Emoji (/em/)", "Rime 快捷工具", R.drawable.ic_baseline_tag_faces_24, "触发 /em/ 用拼音快搜 Emoji"),
         RIME_SYM("rime_sym", "符号", "搜超级符号 (/sym/)", "Rime 快捷工具", R.drawable.ic_baseline_emoji_symbols_24, "触发 /sym/ 搜索箭头/数学/单位等符号"),
-        RIME_CALC("rime_calc", "计算", "即时计算器 (/=)", "Rime 快捷工具", R.drawable.symbol_math, "触发 /= 输入算式实时出结果"),
-        RIME_DT("rime_dt", "日期", "日期/时间戳 (dT)", "Rime 快捷工具", R.drawable.ic_baseline_access_time_24, "触发 dT 开发者日期/时间戳/UUID"),
+        RIME_CALC("rime_calc", "计算", "即时计算器 (/=)", "Rime 快捷工具", R.drawable.ic_gesture_calc_24, "触发 /= 输入算式实时出结果"),
+        RIME_DT("rime_dt", "日期", "日期/时间戳 (dT)", "Rime 快捷工具", R.drawable.ic_gesture_calendar_24, "触发 dT 开发者日期/时间戳/UUID"),
         RIME_CMDS("rime_cmds", "命令", "快捷命令面板 (/)", "Rime 快捷工具", R.drawable.ic_baseline_lightbulb_24, "输入 / 弹出全部快捷命令提示"),
-        RIME_PASSWORD("rime_password", "密码", "随机密码 (/mima)", "Rime 快捷工具", R.drawable.ic_baseline_lock_24, "触发 /mima 一键生成安全随机密码"),
-        RIME_RMB("rime_rmb", "大写", "人民币大写 (R)", "Rime 快捷工具", R.drawable.symbol_number_punctuation, "触发 R 将数字转为中文大写金额"),
-        RIME_HOLIDAY("rime_holiday", "节日", "节假日倒计时 (djr)", "Rime 快捷工具", R.drawable.ic_baseline_flag_24, "触发 djr 查看近期节假日倒计时"),
+        RIME_PASSWORD("rime_password", "密码", "随机密码 (/mima)", "Rime 快捷工具", R.drawable.ic_gesture_key_24, "触发 /mima 一键生成安全随机密码"),
+        RIME_RMB("rime_rmb", "大写", "人民币大写 (R)", "Rime 快捷工具", R.drawable.ic_gesture_yuan_24, "触发 R 将数字转为中文大写金额"),
+        RIME_HOLIDAY("rime_holiday", "节日", "节假日倒计时 (djr)", "Rime 快捷工具", R.drawable.ic_gesture_holiday_24, "触发 djr 查看近期节假日倒计时"),
         OPEN_EMOJI_PICKER("open_emoji_picker", "颜表", "Emoji 选择器面板", "Rime 快捷工具", R.drawable.ic_baseline_emoji_people_24, "打开系统 Emoji 分类选择面板"),
         OPEN_SYMBOL_PICKER("open_symbol_picker", "全符", "完整符号面板", "Rime 快捷工具", R.drawable.symbol_other, "打开完整符号分类面板"),
         QUICK_PHRASE("quick_phrase", "短语", "快捷短语", "Rime 快捷工具", R.drawable.ic_baseline_format_quote_24, "触发 Fcitx5 QuickPhrase 快捷短语"),
@@ -303,9 +303,9 @@ object KeyGestureConfig {
 
     fun buildLiveHelpSummary(): String {
         val sb = StringBuilder()
-        sb.appendLine("【手势规则】")
-        sb.appendLine("• 键帽上方标注 → 手指上滑触发")
-        sb.appendLine("• 键帽下方标注 → 手指下滑触发（实时预览，拖回中间取消）")
+        sb.appendLine("【手势规则（右上上滑 · 左下下滑）】")
+        sb.appendLine("• 键帽右上角标 → 手指上滑触发（数字/标点）")
+        sb.appendLine("• 键帽左下角图标 → 手指下滑触发（气泡实时预览，拖回中间取消）")
         sb.appendLine("• 蓝底 Enter 键 → 上滑/长按启动离线语音（右上角麦克风图标）")
         sb.appendLine("• 删除键 Backspace → 上滑一键清空（带撤销），左滑连续删词")
         sb.appendLine("• 空格键 → 左右滑移动光标，长按切换输入法")
