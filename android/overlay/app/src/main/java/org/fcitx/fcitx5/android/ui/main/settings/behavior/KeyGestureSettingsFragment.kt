@@ -88,7 +88,7 @@ class KeyGestureSettingsFragment : PaddingPreferenceFragment() {
                 }
                 addPreference(
                     title = "一键切换手势方案预设",
-                    summary = "快速在「全能 52 槽 / 精简高效流 / 极净单层」之间切换",
+                    summary = "快速在「左手全能 52 槽 / 左手精简流 / 经典双手 / 极净单层」之间切换",
                     icon = R.drawable.ic_baseline_keyboard_24
                 ) {
                     showPresetPicker()
@@ -96,9 +96,9 @@ class KeyGestureSettingsFragment : PaddingPreferenceFragment() {
             }
 
             val rowHeaders = listOf(
-                "第一排 Q–P（默认：↑ 数字 1–0 ｜ ↓ 中英 / AI / 跨端云）",
-                "第二排 A–L（默认：↑ 高频标点 ｜ ↓ 全选 / 光标 / 超级工具）",
-                "第三排 Z–M（默认：↑ 高频标点 ｜ ↓ 撤销剪切复制粘贴 / 面板）"
+                "第一排 Q–P（左手默认：↑ 数字 1–0 ｜ ↓ 中英 / AI三联 / 跨端历史 / 工具）",
+                "第二排 A–L（左手默认：↑ @ / () - 、 * + = # ｜ ↓ 全选 / 表情 / 传图拉云 / 光标）",
+                "第三排 Z–M（左手默认：↑ ' : \"\" ? ! _ % ｜ ↓ 撤销剪切复制粘贴 / 剪板密码）"
             )
             KeyGestureConfig.QWERTY_ROWS.forEachIndexed { idx, row ->
                 addCategory(rowHeaders[idx]) {

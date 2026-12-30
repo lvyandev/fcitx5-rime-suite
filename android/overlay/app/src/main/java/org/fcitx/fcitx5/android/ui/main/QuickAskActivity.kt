@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: LGPL-2.1-or-later
  * Floating Quick Ask Dialog Activity (full native Xiaohe + Spacebar + Voice input).
- * Launches above the current app, queries Dev-Brain / Magpie Web Search / Command Gen / Notes,
+ * Launches above the current app, queries Knowledge Hub / Web Search / Command Gen / Notes,
  * and hands back text cleanly to FcitxInputMethodService when the user taps "上屏".
  */
 package org.fcitx.fcitx5.android.ui.main
@@ -390,7 +390,7 @@ class QuickAskActivity : Activity() {
         currentHasInternalIp = false
         resultContainer.visibility = View.VISIBLE
         badgeView.text = "⏳ 正在查询（${selectedDomain.label} · ${selectedMode.label}）…"
-        answerView.text = "正在连接 Dev-Brain / Magpie，请稍候…"
+        answerView.text = "正在连接 知识中枢 / 联网搜索，请稍候…"
         primaryActionBtn.isEnabled = false
         secondaryActionBtn.isEnabled = false
         sendButton.isEnabled = false

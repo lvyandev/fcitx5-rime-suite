@@ -47,7 +47,7 @@ object KeyGestureConfig {
         UPPERCASE_SELF("uppercase_self", "大写", "输出当前大写字母", "键盘与光标", R.drawable.ic_capslock_once, "直接输出该键的大写字母"),
 
         // AI 助手
-        AI_QUICK_ASK("ai_quick_ask", "随手查", "随手查（大脑/联网/命令/记待办）", "AI 助手", R.drawable.ic_baseline_search_24, "弹出悬浮框正常按空格打字：查 Dev-Brain、联网搜索、生成命令或记待办"),
+        AI_QUICK_ASK("ai_quick_ask", "随手查", "随手查（大脑/联网/命令/记待办）", "AI 助手", R.drawable.ic_baseline_search_24, "弹出悬浮框正常按空格打字：查 知识中枢、联网搜索、生成命令或记待办"),
         AI_TRANSLATE("ai_translate", "翻译", "AI 中英互译", "AI 助手", R.drawable.ic_baseline_translate_24, "先纠错再一键翻译当前输入或选中文本"),
         AI_POLISH("ai_polish", "纠错", "AI 智能纠错与润色", "AI 助手", R.drawable.ic_gesture_polish_24, "自动识别同音错别字/语病并润色，标注修改项与歧义提醒"),
         AI_POLITE("ai_polite", "委婉", "AI 委婉回复", "AI 助手", R.drawable.ic_gesture_polite_24, "先纠错再高情商委婉改写当前输入或选中文本"),
@@ -150,16 +150,16 @@ object KeyGestureConfig {
         "I" to Binding.Symbol("8"),
         "O" to Binding.Symbol("9"),
         "P" to Binding.Symbol("0"),
-        // Row 2: High-frequency symbols + auto-pair () + smart dunhao 、/;
+        // Row 2 (Left-Hand Ergonomic): @ / () - 、 in left-thumb golden zone; * + = # on right
         "A" to Binding.Symbol("@"),
-        "S" to Binding.Symbol("*"),
-        "D" to Binding.Symbol("+"),
+        "S" to Binding.Symbol("/"),
+        "D" to Binding.Action(BuiltinAction.PAIR_PAREN),
         "F" to Binding.Symbol("-"),
-        "G" to Binding.Symbol("="),
-        "H" to Binding.Symbol("/"),
-        "J" to Binding.Symbol("#"),
-        "K" to Binding.Action(BuiltinAction.PAIR_PAREN),
-        "L" to Binding.Action(BuiltinAction.SMART_DUNHAO),
+        "G" to Binding.Action(BuiltinAction.SMART_DUNHAO),
+        "H" to Binding.Symbol("*"),
+        "J" to Binding.Symbol("+"),
+        "K" to Binding.Symbol("="),
+        "L" to Binding.Symbol("#"),
         // Row 3: High-frequency symbols + auto-pair "" + _ & %
         "Z" to Binding.Symbol("'"),
         "X" to Binding.Symbol(":"),
@@ -171,26 +171,26 @@ object KeyGestureConfig {
     )
 
     val DEFAULT_DOWN: Map<String, Binding> = mapOf(
-        // Row 1: Language + AI suite + Typing Stats + Cloud clipboard + Commands
+        // Row 1 (Left-Hand Ergonomic): Lang + AI suite + Cloud History in left-thumb zone; low-freq tools on right
         "Q" to Binding.Action(BuiltinAction.TOGGLE_LANG),
-        "W" to Binding.Action(BuiltinAction.AI_POLITE),
-        "E" to Binding.Action(BuiltinAction.RIME_EMOJI),
-        "R" to Binding.Action(BuiltinAction.RIME_STATS),
-        "T" to Binding.Action(BuiltinAction.AI_TRANSLATE),
+        "W" to Binding.Action(BuiltinAction.AI_QUICK_ASK),
+        "E" to Binding.Action(BuiltinAction.AI_POLISH),
+        "R" to Binding.Action(BuiltinAction.AI_TRANSLATE),
+        "T" to Binding.Action(BuiltinAction.CLOUD_HISTORY),
         "Y" to Binding.Action(BuiltinAction.EDIT_REDO),
-        "U" to Binding.Action(BuiltinAction.CLOUD_UPLOAD_IMG),
-        "I" to Binding.Action(BuiltinAction.CLOUD_PULL),
-        "O" to Binding.Action(BuiltinAction.AI_QUICK_ASK),
-        "P" to Binding.Action(BuiltinAction.AI_POLISH),
-        // Row 2: Select All + Tools + Cursor Jump + Cloud History
+        "U" to Binding.Action(BuiltinAction.AI_POLITE),
+        "I" to Binding.Action(BuiltinAction.RIME_STATS),
+        "O" to Binding.Action(BuiltinAction.RIME_SYM),
+        "P" to Binding.Action(BuiltinAction.RIME_CALC),
+        // Row 2 (Left-Hand Ergonomic): Select All + Emoji + Cloud Upload/Pull + Date on left; Cursor/Edit/OneHand on right
         "A" to Binding.Action(BuiltinAction.EDIT_SELECT_ALL),
-        "S" to Binding.Action(BuiltinAction.RIME_SYM),
-        "D" to Binding.Action(BuiltinAction.RIME_DT),
-        "F" to Binding.Action(BuiltinAction.TOGGLE_ONE_HANDED),
-        "G" to Binding.Action(BuiltinAction.RIME_CALC),
+        "S" to Binding.Action(BuiltinAction.RIME_EMOJI),
+        "D" to Binding.Action(BuiltinAction.CLOUD_UPLOAD_IMG),
+        "F" to Binding.Action(BuiltinAction.CLOUD_PULL),
+        "G" to Binding.Action(BuiltinAction.RIME_DT),
         "H" to Binding.Action(BuiltinAction.CURSOR_HOME),
         "J" to Binding.Action(BuiltinAction.OPEN_EDITING),
-        "K" to Binding.Action(BuiltinAction.CLOUD_HISTORY),
+        "K" to Binding.Action(BuiltinAction.TOGGLE_ONE_HANDED),
         "L" to Binding.Action(BuiltinAction.CURSOR_END),
         // Row 3: Desktop Edit 4-pack + Local Clipboard + NumberRow + Password
         "Z" to Binding.Action(BuiltinAction.EDIT_UNDO),
@@ -200,6 +200,32 @@ object KeyGestureConfig {
         "B" to Binding.Action(BuiltinAction.OPEN_CLIPBOARD),
         "N" to Binding.Action(BuiltinAction.TOGGLE_NUM_ROW),
         "M" to Binding.Action(BuiltinAction.RIME_PASSWORD)
+    )
+
+    private val CLASSIC_UP: Map<String, Binding> = mapOf(
+        "S" to Binding.Symbol("*"),
+        "D" to Binding.Symbol("+"),
+        "G" to Binding.Symbol("="),
+        "H" to Binding.Symbol("/"),
+        "J" to Binding.Symbol("#"),
+        "K" to Binding.Action(BuiltinAction.PAIR_PAREN),
+        "L" to Binding.Action(BuiltinAction.SMART_DUNHAO)
+    )
+
+    private val CLASSIC_DOWN: Map<String, Binding> = mapOf(
+        "W" to Binding.Action(BuiltinAction.AI_POLITE),
+        "E" to Binding.Action(BuiltinAction.RIME_EMOJI),
+        "R" to Binding.Action(BuiltinAction.RIME_STATS),
+        "T" to Binding.Action(BuiltinAction.AI_TRANSLATE),
+        "U" to Binding.Action(BuiltinAction.CLOUD_UPLOAD_IMG),
+        "I" to Binding.Action(BuiltinAction.CLOUD_PULL),
+        "O" to Binding.Action(BuiltinAction.AI_QUICK_ASK),
+        "P" to Binding.Action(BuiltinAction.AI_POLISH),
+        "S" to Binding.Action(BuiltinAction.RIME_SYM),
+        "D" to Binding.Action(BuiltinAction.RIME_DT),
+        "F" to Binding.Action(BuiltinAction.TOGGLE_ONE_HANDED),
+        "G" to Binding.Action(BuiltinAction.RIME_CALC),
+        "K" to Binding.Action(BuiltinAction.CLOUD_HISTORY)
     )
 
     @Volatile
@@ -272,8 +298,9 @@ object KeyGestureConfig {
     }
 
     enum class GesturePreset(val title: String, val summary: String) {
-        FULL_DEFAULT("全能 52 槽默认（推荐）", "全部 26 键上下滑均绑定数字/标点、AI、编辑与跨端同步"),
-        MINIMAL_FLOW("精简高效流（12 个核心下滑）", "保留 26 键上滑；下滑仅留中英(Q)、AI(T/P)、传图/拉云/历史(U/I/K)、命令(O)、编辑五件套(A/Z/X/C/V)"),
+        FULL_DEFAULT("左手全能 52 槽（默认推荐）", "全部 26 键上下滑均绑定；高频标点(/ () 、)、AI(W/E/R) 与跨端同步(T/D/F) 全部落位左手黄金区"),
+        MINIMAL_FLOW("左手精简流（12 个核心下滑）", "保留 26 键上滑；下滑仅留左手高频：中英(Q)、随手查/纠错/翻译/跨端历史(W/E/R/T)、传图/拉云(D/F)、编辑五件套(A/Z/X/C/V)"),
+        CLASSIC_BALANCED("经典双手预设（原 v15 布局）", "恢复早期双手分布（S=*、H=/、K=()、L=、、O=随手查、P=纠错）"),
         SYMBOLS_ONLY("极净单层（仅保留上滑）", "保留全部 26 键上滑数字/标点，清空所有下滑槽位防误触")
     }
 
@@ -281,12 +308,23 @@ object KeyGestureConfig {
         when (preset) {
             GesturePreset.FULL_DEFAULT -> resetAll()
             GesturePreset.MINIMAL_FLOW -> {
-                val keepDown = setOf("Q", "T", "P", "U", "I", "O", "A", "K", "Z", "X", "C", "V")
+                val keepDown = setOf("Q", "W", "E", "R", "T", "A", "D", "F", "Z", "X", "C", "V")
                 val root = JSONObject()
                 ALL_KEYS.forEach { k ->
                     if (k !in keepDown) {
                         root.put(k, JSONObject().put("down", Binding.None.encode()))
                     }
+                }
+                cachedRaw = null
+                AppPrefs.getInstance().internal.customKeyGestures.setValue(root.toString())
+            }
+            GesturePreset.CLASSIC_BALANCED -> {
+                val root = JSONObject()
+                ALL_KEYS.forEach { k ->
+                    val obj = JSONObject()
+                    CLASSIC_UP[k]?.let { obj.put("up", it.encode()) }
+                    CLASSIC_DOWN[k]?.let { obj.put("down", it.encode()) }
+                    if (obj.length() > 0) root.put(k, obj)
                 }
                 cachedRaw = null
                 AppPrefs.getInstance().internal.customKeyGestures.setValue(root.toString())
