@@ -527,6 +527,415 @@ final class AiResultPanel: NSObject {
     }
 }
 
+// 随手查 / 随手记 Spotlight 液态玻璃浮窗（⌃⌥A 唤起，支持正常 Fcitx5 中文按空格选词，直连知识中枢 + 联网搜索 + 命令生成 + 记待办）
+final class AskKeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+final class QuickAskPanel: NSObject, NSTextFieldDelegate {
+    private var panel: AskKeyPanel?
+    private var rootView: NSView?
+    private var bgView: NSView?
+    private var borderLayer: CALayer?
+    private var modeButtons: [(String, NSButton)] = []
+    private var domainButton: NSButton?
+    private var inputField: NSTextField?
+    private var submitButton: NSButton?
+    private var resultContainer: NSView?
+    private var badgeLabel: NSTextField?
+    private var answerScroll: NSScrollView?
+    private var answerTextView: NSTextView?
+    private var primaryBtn: NSButton?
+    private var secondaryBtn: NSButton?
+    private var clearBtn: NSButton?
+    private var closeBtn: NSButton?
+    private var outsideMonitor: Any?
+
+    private var selectedMode: String = "auto"
+    private var selectedDomain: String = "personal"
+    private var currentAnswer: String = ""
+    private var currentHasInternalIp: Bool = false
+    private var isBusy: Bool = false
+    private var previousApp: NSRunningApplication?
+    private var onAsk: ((String, String, String, @escaping ([String: Any]?) -> Void) -> Void)?
+    private var onCommitToPrevApp: ((String, NSRunningApplication?) -> Void)?
+
+    private let panelW: CGFloat = 580
+    private let compactH: CGFloat = 104
+    private let expandedH: CGFloat = 336
+
+    func toggle(
+        initialQuery: String?,
+        previousApp: NSRunningApplication?,
+        onAsk: @escaping (String, String, String, @escaping ([String: Any]?) -> Void) -> Void,
+        onCommit: @escaping (String, NSRunningApplication?) -> Void
+    ) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if let p = self.panel, p.isVisible {
+                self.dismiss(restorePrevApp: true)
+                return
+            }
+            self.previousApp = previousApp
+            self.onAsk = onAsk
+            self.onCommitToPrevApp = onCommit
+            self.selectedMode = "auto"
+            self.selectedDomain = "personal"
+            self.currentAnswer = ""
+            self.currentHasInternalIp = false
+            self.isBusy = false
+            self.buildAndShow(initialQuery: initialQuery)
+        }
+    }
+
+    private func buildAndShow(initialQuery: String?) {
+        dismiss(restorePrevApp: false)
+
+        let p = AskKeyPanel(
+            contentRect: NSRect(x: 0, y: 0, width: panelW, height: compactH),
+            styleMask: [.borderless, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        p.level = NSWindow.Level(rawValue: max(Int(CGShieldingWindowLevel()), Int(CGWindowLevelForKey(.popUpMenuWindow))) + 3)
+        p.hidesOnDeactivate = false
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .moveToActiveSpace]
+
+        let bounds = NSRect(x: 0, y: 0, width: panelW, height: compactH)
+        let root = NSView(frame: bounds)
+        root.wantsLayer = true
+        root.layer?.cornerRadius = 16
+        root.layer?.masksToBounds = true
+        self.rootView = root
+
+        let effect = NSVisualEffectView(frame: bounds)
+        effect.material = .popover
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.autoresizingMask = [.width, .height]
+        root.addSubview(effect)
+        self.bgView = effect
+
+        let isDark = p.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let border = CALayer()
+        border.frame = bounds
+        border.cornerRadius = 16
+        border.borderWidth = 1.0
+        border.borderColor = isDark
+            ? NSColor.white.withAlphaComponent(0.22).cgColor
+            : NSColor(srgbRed: 0.06, green: 0.09, blue: 0.16, alpha: 0.14).cgColor
+        root.layer?.addSublayer(border)
+        self.borderLayer = border
+
+        let modes: [(String, String)] = [
+            ("auto", "⚡ 智能"),
+            ("brain", "🧠 大脑"),
+            ("web", "🌐 联网"),
+            ("cmd", "🤖 命令"),
+            ("note", "📌 记待办"),
+        ]
+        modeButtons.removeAll()
+        var mx: CGFloat = 14
+        for (mid, label) in modes {
+            let btn = NSButton(title: label, target: self, action: #selector(onModeClicked(_:)))
+            btn.bezelStyle = .rounded
+            btn.controlSize = .small
+            btn.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+            btn.identifier = NSUserInterfaceItemIdentifier(mid)
+            let w: CGFloat = (mid == "note") ? 74 : 66
+            btn.frame = NSRect(x: mx, y: compactH - 34, width: w, height: 24)
+            btn.autoresizingMask = [.minYMargin]
+            root.addSubview(btn)
+            modeButtons.append((mid, btn))
+            mx += w + 6
+        }
+
+        let domBtn = NSButton(title: "🏠 个人域", target: self, action: #selector(onDomainToggle(_:)))
+        domBtn.bezelStyle = .rounded
+        domBtn.controlSize = .small
+        domBtn.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        domBtn.frame = NSRect(x: panelW - 96, y: compactH - 34, width: 82, height: 24)
+        domBtn.autoresizingMask = [.minYMargin]
+        root.addSubview(domBtn)
+        self.domainButton = domBtn
+
+        let tf = NSTextField(frame: NSRect(x: 14, y: compactH - 82, width: panelW - 108, height: 34))
+        tf.font = NSFont.systemFont(ofSize: 15.5, weight: .regular)
+        tf.placeholderString = "随手查大脑、联网搜、写命令或记待办（正常按空格打字 · 回车发送 · Esc关闭）"
+        tf.bezelStyle = .roundedBezel
+        tf.focusRingType = .none
+        tf.delegate = self
+        tf.autoresizingMask = [.minYMargin]
+        if let initQ = initialQuery?.trimmingCharacters(in: .whitespacesAndNewlines), !initQ.isEmpty, initQ.count <= 220 {
+            tf.stringValue = initQ
+        }
+        root.addSubview(tf)
+        self.inputField = tf
+
+        let goBtn = NSButton(title: "发送 ↵", target: self, action: #selector(onSubmitClicked(_:)))
+        goBtn.bezelStyle = .rounded
+        goBtn.bezelColor = NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0)
+        goBtn.contentTintColor = .white
+        goBtn.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        goBtn.frame = NSRect(x: panelW - 86, y: compactH - 81, width: 72, height: 32)
+        goBtn.autoresizingMask = [.minYMargin]
+        root.addSubview(goBtn)
+        self.submitButton = goBtn
+
+        let rcH = expandedH - compactH
+        let rc = NSView(frame: NSRect(x: 0, y: 0, width: panelW, height: rcH))
+        rc.isHidden = true
+
+        let div = NSView(frame: NSRect(x: 14, y: rcH - 1, width: panelW - 28, height: 0.5))
+        div.wantsLayer = true
+        div.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.45).cgColor
+        rc.addSubview(div)
+
+        let badge = NSTextField(labelWithString: "")
+        badge.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        badge.textColor = .secondaryLabelColor
+        badge.frame = NSRect(x: 16, y: rcH - 26, width: panelW - 32, height: 18)
+        rc.addSubview(badge)
+        self.badgeLabel = badge
+
+        let scrollFrame = NSRect(x: 14, y: 44, width: panelW - 28, height: rcH - 76)
+        let scroll = NSScrollView(frame: scrollFrame)
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: scrollFrame.width, height: scrollFrame.height))
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.drawsBackground = false
+        tv.font = NSFont.systemFont(ofSize: 13.5, weight: .regular)
+        tv.textColor = .labelColor
+        tv.textContainerInset = NSSize(width: 4, height: 4)
+        scroll.documentView = tv
+        rc.addSubview(scroll)
+        self.answerScroll = scroll
+        self.answerTextView = tv
+
+        let pBtn = NSButton(title: "↵ 上屏到原窗口", target: self, action: #selector(onPrimaryAction(_:)))
+        pBtn.bezelStyle = .rounded
+        pBtn.bezelColor = NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0)
+        pBtn.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+        pBtn.frame = NSRect(x: 14, y: 10, width: 132, height: 26)
+        rc.addSubview(pBtn)
+        self.primaryBtn = pBtn
+
+        let sBtn = NSButton(title: "📋 复制", target: self, action: #selector(onSecondaryAction(_:)))
+        sBtn.bezelStyle = .rounded
+        sBtn.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        sBtn.frame = NSRect(x: 154, y: 10, width: 92, height: 26)
+        rc.addSubview(sBtn)
+        self.secondaryBtn = sBtn
+
+        let cBtn = NSButton(title: "清空再问", target: self, action: #selector(onClearClicked(_:)))
+        cBtn.bezelStyle = .rounded
+        cBtn.font = NSFont.systemFont(ofSize: 12, weight: .regular)
+        cBtn.frame = NSRect(x: 254, y: 10, width: 78, height: 26)
+        rc.addSubview(cBtn)
+        self.clearBtn = cBtn
+
+        let xBtn = NSButton(title: "关闭 (Esc)", target: self, action: #selector(onCloseClicked(_:)))
+        xBtn.bezelStyle = .rounded
+        xBtn.font = NSFont.systemFont(ofSize: 12, weight: .regular)
+        xBtn.frame = NSRect(x: panelW - 96, y: 10, width: 82, height: 26)
+        rc.addSubview(xBtn)
+        self.closeBtn = xBtn
+
+        root.addSubview(rc)
+        self.resultContainer = rc
+
+        p.contentView = root
+        refreshModeAndDomainUI()
+
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
+        if let vf = screen?.visibleFrame {
+            let x = round(vf.midX - panelW / 2)
+            let y = round(vf.maxY - vf.height * 0.24 - compactH)
+            p.setFrame(NSRect(x: x, y: y, width: panelW, height: compactH), display: true)
+        }
+
+        self.panel = p
+        NSApp.activate(ignoringOtherApps: true)
+        p.makeKeyAndOrderFront(nil)
+        p.makeFirstResponder(tf)
+
+        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self = self, let p = self.panel else { return }
+            if !p.frame.contains(NSEvent.mouseLocation) {
+                self.dismiss(restorePrevApp: false)
+            }
+        }
+    }
+
+    private func refreshModeAndDomainUI() {
+        let accent = NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0)
+        for (mid, btn) in modeButtons {
+            let active = (mid == selectedMode)
+            btn.bezelColor = active ? accent : nil
+            btn.contentTintColor = active ? .white : .labelColor
+        }
+        if let dom = domainButton {
+            if selectedDomain == "work" {
+                dom.title = "💼 工作域"
+                dom.bezelColor = NSColor.systemOrange
+                dom.contentTintColor = .white
+            } else {
+                dom.title = "🏠 个人域"
+                dom.bezelColor = nil
+                dom.contentTintColor = .labelColor
+            }
+        }
+    }
+
+    private func setExpanded(_ expanded: Bool) {
+        guard let p = panel, let rc = resultContainer else { return }
+        let targetH = expanded ? expandedH : compactH
+        let cur = p.frame
+        if abs(cur.height - targetH) < 1 {
+            rc.isHidden = !expanded
+            return
+        }
+        let newY = cur.maxY - targetH
+        p.setFrame(NSRect(x: cur.origin.x, y: newY, width: panelW, height: targetH), display: true, animate: true)
+        borderLayer?.frame = NSRect(x: 0, y: 0, width: panelW, height: targetH)
+        rc.isHidden = !expanded
+    }
+
+    @objc private func onModeClicked(_ sender: NSButton) {
+        if let id = sender.identifier?.rawValue {
+            selectedMode = id
+            refreshModeAndDomainUI()
+        }
+    }
+
+    @objc private func onDomainToggle(_ sender: NSButton) {
+        selectedDomain = (selectedDomain == "personal") ? "work" : "personal"
+        refreshModeAndDomainUI()
+    }
+
+    @objc private func onSubmitClicked(_ sender: Any?) { submitQuery() }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            submitQuery()
+            return true
+        }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            dismiss(restorePrevApp: true)
+            return true
+        }
+        return false
+    }
+
+    private func submitQuery() {
+        guard !isBusy, let tf = inputField else { return }
+        let q = tf.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return }
+        isBusy = true
+        submitButton?.isEnabled = false
+        setExpanded(true)
+        let domLabel = (selectedDomain == "work") ? "工作域" : "个人域"
+        badgeLabel?.stringValue = "⏳ 正在查询（\(domLabel) · \(selectedMode)）…"
+        answerTextView?.string = "正在查询，请稍候…"
+        primaryBtn?.isEnabled = false
+        secondaryBtn?.isEnabled = false
+
+        onAsk?(q, selectedMode, selectedDomain) { [weak self] res in
+            guard let self = self else { return }
+            self.isBusy = false
+            self.submitButton?.isEnabled = true
+            guard let res = res, res["ok"] as? Bool == true,
+                  let ans = res["answer"] as? String, !ans.isEmpty else {
+                let err = res?["error"] as? String ?? "请求超时或服务不可达"
+                self.badgeLabel?.stringValue = "⚠️ 查询失败"
+                self.answerTextView?.string = err
+                return
+            }
+            self.currentAnswer = ans
+            self.currentHasInternalIp = (res["has_internal_ip"] as? Bool) ?? false
+            let badge = res["badge"] as? String ?? "✨ 结果"
+            let ms = res["ms"] as? Int ?? 0
+            let ipWarn = self.currentHasInternalIp ? "  ·  ⚠️ 含内网地址（防误发）" : ""
+            self.badgeLabel?.stringValue = "\(badge)（\(ms)ms）\(ipWarn)"
+
+            let sources = res["sources"] as? [String] ?? []
+            var display = ans
+            if !sources.isEmpty {
+                display += "\n\n来源：\n" + sources.map { "• " + $0 }.joined(separator: "\n")
+            }
+            self.answerTextView?.string = display
+            self.answerTextView?.scrollToBeginningOfDocument(nil)
+
+            self.primaryBtn?.isEnabled = true
+            self.secondaryBtn?.isEnabled = true
+            if self.currentHasInternalIp {
+                self.primaryBtn?.title = "⚠️ 含内网 · 复制"
+                self.primaryBtn?.bezelColor = .systemOrange
+                self.secondaryBtn?.title = "仍要上屏"
+            } else {
+                self.primaryBtn?.title = "↵ 上屏到原窗口"
+                self.primaryBtn?.bezelColor = NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0)
+                self.secondaryBtn?.title = "📋 复制"
+            }
+        }
+    }
+
+    @objc private func onPrimaryAction(_ sender: Any?) {
+        guard !currentAnswer.isEmpty else { return }
+        if currentHasInternalIp { copyCurrentAnswer() } else { commitCurrentAnswer() }
+    }
+
+    @objc private func onSecondaryAction(_ sender: Any?) {
+        guard !currentAnswer.isEmpty else { return }
+        if currentHasInternalIp { commitCurrentAnswer() } else { copyCurrentAnswer() }
+    }
+
+    private func copyCurrentAnswer() {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(currentAnswer, forType: .string)
+        let targetBtn = currentHasInternalIp ? primaryBtn : secondaryBtn
+        let old = targetBtn?.title
+        targetBtn?.title = "✅ 已复制"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+            if let old = old { targetBtn?.title = old }
+            self?.dismiss(restorePrevApp: true)
+        }
+    }
+
+    private func commitCurrentAnswer() {
+        let ans = currentAnswer
+        let prev = previousApp
+        let cb = onCommitToPrevApp
+        dismiss(restorePrevApp: false)
+        cb?(ans, prev)
+    }
+
+    @objc private func onClearClicked(_ sender: Any?) {
+        currentAnswer = ""
+        currentHasInternalIp = false
+        inputField?.stringValue = ""
+        setExpanded(false)
+        if let tf = inputField { panel?.makeFirstResponder(tf) }
+    }
+
+    @objc private func onCloseClicked(_ sender: Any?) { dismiss(restorePrevApp: true) }
+
+    func dismiss(restorePrevApp: Bool) {
+        if let m = outsideMonitor { NSEvent.removeMonitor(m); outsideMonitor = nil }
+        if let p = panel { p.orderOut(nil); panel = nil }
+        if restorePrevApp, let prev = previousApp { prev.activate(options: []) }
+    }
+}
+
 // 原生 macOS Apple Speech 实时语音识别 + 静音自动收尾
 final class VoiceDictationController {
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
@@ -692,6 +1101,7 @@ final class Fcitx5Helper: NSObject {
     ]
     private let hud = InputHudPanel()
     private let aiResultPanel = AiResultPanel()
+    private let quickAskPanel = QuickAskPanel()
     private lazy var voiceController = VoiceDictationController(hud: hud) { [weak self] rawText in
         self?.polishAndCommitVoice(rawText)
     }
@@ -824,7 +1234,7 @@ final class Fcitx5Helper: NSObject {
         startCloudClipboardSync()
 
         NSLog(
-            "[Fcitx5Helper] v2.11 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
+            "[Fcitx5Helper] v3.0 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, quickAsk=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
             deviceId,
             rules.count,
             enableHud ? "on" : "off",
@@ -923,6 +1333,7 @@ final class Fcitx5Helper: NSObject {
         reg(6, 13, ctrlOpt, "Ctrl+Opt+W") // AI Multi-tone Rewrite menu
         reg(7, 11, ctrlOpt, "Ctrl+Opt+B") // Wrap selection in paired brackets/quotes
         reg(8, 4, ctrlOpt, "Ctrl+Opt+H")  // Cross-device cloud clipboard history menu
+        reg(9, 0, ctrlOpt, "Ctrl+Opt+A")  // Spotlight Quick Ask (Knowledge MCP + Web Search + Cmd + Note)
     }
 
     // 当本机前台正在用 RustDesk 等远控另一台设备时，动态注销本机 Ctrl+Opt+Space，确保热键 100% 透传给远端（兼容 map 与 Translate 模式）；切出远控立刻恢复注册以接收另一台设备的远控切换
@@ -969,9 +1380,31 @@ final class Fcitx5Helper: NSObject {
             showWrapSelectionMenu()
         case 8:
             showCloudClipboardMenu()
+        case 9:
+            showQuickAskPanel()
         default:
             break
         }
+    }
+
+    private func showQuickAskPanel() {
+        let prevApp = NSWorkspace.shared.frontmostApplication
+        let prefill = readAXSelectedText()
+        quickAskPanel.toggle(
+            initialQuery: prefill,
+            previousApp: prevApp,
+            onAsk: { [weak self] query, mode, domain, done in
+                self?.callBridge(endpoint: "/ask", payload: ["query": query, "mode": mode, "domain": domain], timeout: 22.0, completion: done)
+            },
+            onCommit: { [weak self] answer, prev in
+                guard let self = self else { return }
+                prev?.activate(options: [])
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                    self.pasteTextRestoringClipboard(answer, cancelPreeditFirst: false)
+                    self.hud.showMessage("🧠 已上屏到原窗口", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.2)
+                }
+            }
+        )
     }
 
     // MARK: - AI Bridge & Clipboard Injection
@@ -1211,6 +1644,7 @@ final class Fcitx5Helper: NSObject {
             self.pendingSavedClipboard = saved
             let menu = NSMenu(title: "AI 语气改写与命令生成")
             let styles: [(String, String)] = [
+                ("🧠 随手查大脑 / 联网搜 / 记待办 (⌃⌥A)", "quick_ask"),
                 ("🤖 生成 Shell / SQL / 正则命令", "cmd"),
                 ("💬 高情商委婉沟通", "polite"),
                 ("📊 专业简洁工作汇报", "report"),
@@ -1229,6 +1663,27 @@ final class Fcitx5Helper: NSObject {
 
     @objc private func onRewriteMenuSelected(_ sender: NSMenuItem) {
         guard let mode = sender.representedObject as? String, !pendingMenuText.isEmpty else { return }
+        if mode == "quick_ask" {
+            let txt = pendingMenuText
+            pendingMenuText = ""
+            pendingSavedClipboard = nil
+            let prevApp = NSWorkspace.shared.frontmostApplication
+            quickAskPanel.toggle(
+                initialQuery: txt,
+                previousApp: prevApp,
+                onAsk: { [weak self] query, m, domain, done in
+                    self?.callBridge(endpoint: "/ask", payload: ["query": query, "mode": m, "domain": domain], timeout: 22.0, completion: done)
+                },
+                onCommit: { [weak self] answer, prev in
+                    guard let self = self else { return }
+                    prev?.activate(options: [])
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                        self.pasteTextRestoringClipboard(answer, cancelPreeditFirst: false)
+                    }
+                }
+            )
+            return
+        }
         let text = pendingMenuText
         let isEditable = pendingMenuEditable
         let savedText = pendingSavedClipboard

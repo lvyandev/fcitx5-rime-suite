@@ -94,7 +94,7 @@ index 52e8071..49a3c83 100644
      public <init>(...);
  }
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
-index fcc089b..52784ef 100644
+index fcc089b..4f50091 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
 @@ -13,6 +13,9 @@
@@ -115,7 +115,25 @@ index fcc089b..52784ef 100644
          android:roundIcon="@mipmap/app_icon_round"
          android:supportsRtl="true"
          android:theme="@style/Theme.FcitxAppTheme"
-@@ -157,6 +161,16 @@
+@@ -121,6 +125,17 @@
+             android:theme="@style/Theme.DialogTheme"
+             android:windowSoftInputMode="stateAlwaysVisible|adjustPan" />
+ 
++        <activity
++            android:name=".ui.main.QuickAskActivity"
++            android:autoRemoveFromRecents="true"
++            android:directBootAware="true"
++            android:excludeFromRecents="true"
++            android:label="随手查"
++            android:launchMode="singleInstance"
++            android:taskAffinity=".ui.main.QuickAskActivity"
++            android:theme="@style/Theme.DialogTheme"
++            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
++
+         <service
+             android:name=".input.FcitxInputMethodService"
+             android:directBootAware="true"
+@@ -157,6 +172,16 @@
              </intent-filter>
          </provider>
  
@@ -882,7 +900,7 @@ index a533be6..ac9cd63 100644
  
      protected fun getNavBarBottomInset(windowInsets: WindowInsets): Int {
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-index 277f0c4..b93120f 100644
+index 277f0c4..d46dd36 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 @@ -7,14 +7,22 @@ package org.fcitx.fcitx5.android.input
@@ -1461,7 +1479,7 @@ index 277f0c4..b93120f 100644
          // wait until InputContext created/activated
          postFcitxJob {
              if (restarting) {
-@@ -754,14 +1127,32 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -754,14 +1127,38 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
              if (!isNullType) {
                  focus(true)
              }
@@ -1477,6 +1495,12 @@ index 277f0c4..b93120f 100644
  
      override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
          Timber.d("onStartInputView: restarting=$restarting")
++        if (info.packageName != packageName) {
++            org.fcitx.fcitx5.android.data.ai.QuickAskBridge.consumePendingCommit()?.let { pending ->
++                commitText(pending)
++                Toast.makeText(this, "✅ 已上屏", Toast.LENGTH_SHORT).show()
++            }
++        }
 +        val ensureChinese = pendingEnsureChineseOnView
 +        pendingEnsureChineseOnView = false
          postFcitxJob {
@@ -1494,7 +1518,7 @@ index 277f0c4..b93120f 100644
          if (inputDeviceMgr.evaluateOnStartInputView(info, this)) {
              // because onStartInputView will always be called after onStartInput,
              // editorInfo and capFlags should be up-to-date
-@@ -791,6 +1182,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -791,6 +1188,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          cursorUpdateIndex += 1
          Timber.d("onUpdateSelection: old=[$oldSelStart,$oldSelEnd] new=[$newSelStart,$newSelEnd] cand=[$candidatesStart,$candidatesEnd]")
          handleCursorUpdate(
@@ -1503,7 +1527,7 @@ index 277f0c4..b93120f 100644
              newSelStart,
              newSelEnd,
              candidatesStart,
-@@ -856,6 +1249,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -856,6 +1255,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private fun handleCursorUpdate(
@@ -1512,7 +1536,7 @@ index 277f0c4..b93120f 100644
          newSelStart: Int,
          newSelEnd: Int,
          newComposingStart: Int,
-@@ -880,6 +1275,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -880,6 +1281,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          if (newSelStart != newSelEnd) return
          // do reset if composing is empty && input panel is not empty
          if (composing.isEmpty()) {
@@ -1526,7 +1550,7 @@ index 277f0c4..b93120f 100644
              postFcitxJob {
                  if (!isEmpty()) {
                      Timber.d("handleCursorUpdate: reset")
-@@ -1049,7 +1451,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1049,7 +1457,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          return inputView?.handleInlineSuggestions(response) == true
      }
  
@@ -1632,7 +1656,7 @@ index 277f0c4..b93120f 100644
          Timber.d("onFinishInputView: finishingInput=$finishingInput")
          decorLocationUpdated = false
          inputDeviceMgr.onFinishInputView()
-@@ -1086,6 +1586,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1086,6 +1592,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      override fun onDestroy() {
@@ -1867,7 +1891,7 @@ index 261d815..c34d297 100644
      fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
          return kawaiiBar.handleInlineSuggestions(response)
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
-index fe90eda..bb4520b 100644
+index fe90eda..010a1da 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 @@ -4,8 +4,17 @@
@@ -2048,7 +2072,7 @@ index fe90eda..bb4520b 100644
          if (numberRowAvailable) {
              val dir = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1 else -1
              // `e.x` and `e.y` are relative to the view's top-left corner
-@@ -257,8 +355,485 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -257,8 +355,494 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
  
      private val switchToVoiceInputCallback = View.OnClickListener {
@@ -2068,6 +2092,11 @@ index fe90eda..bb4520b 100644
 +
 +    fun triggerAiMode(mode: AiAssistManager.Mode) {
 +        runAiOnEditor(mode)
++    }
++
++    fun triggerQuickAsk() {
++        val prefill = service.getCurrentEditableText()?.first?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 }
++        AppUtil.launchQuickAsk(service, initialQuery = prefill, autoRun = false)
 +    }
 +
 +    fun triggerCloudUploadLatestImage() {
@@ -2372,6 +2401,10 @@ index fe90eda..bb4520b 100644
 +        aiPopupMenu?.dismiss()
 +        val popup = PopupMenu(context, anchor)
 +        val menu = popup.menu
++        menu.add(0, 900, 0, "🧠 随手查（大脑 / 联网 / 命令 / 记待办）").setOnMenuItemClickListener {
++            triggerQuickAsk()
++            true
++        }
 +        val modes = listOf(
 +            AiAssistManager.Mode.Polish,
 +            AiAssistManager.Mode.Translate,
@@ -2380,7 +2413,7 @@ index fe90eda..bb4520b 100644
 +            AiAssistManager.Mode.Report
 +        )
 +        modes.forEachIndexed { idx, mode ->
-+            menu.add(0, idx, idx, mode.label).setOnMenuItemClickListener {
++            menu.add(0, idx + 1, idx + 1, mode.label).setOnMenuItemClickListener {
 +                runAiOnEditor(mode)
 +                true
 +            }
@@ -2536,7 +2569,7 @@ index fe90eda..bb4520b 100644
      }
  
      private val idleUi: IdleUi by lazy {
-@@ -291,26 +866,65 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -291,26 +875,71 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  onGestureListener = swipeHideKeyboardCallback
              }
              buttonsUi.apply {
@@ -2547,8 +2580,14 @@ index fe90eda..bb4520b 100644
                  }
 -                redoButton.setOnClickListener {
 -                    service.sendCombinationKeyEvents(KeyEvent.KEYCODE_Z, ctrl = true, shift = true)
-+                aiButton.setOnClickListener { v ->
-+                    showAiMenu(v)
++                aiButton.apply {
++                    setOnClickListener { v ->
++                        showAiMenu(v)
++                    }
++                    setOnLongClickListener {
++                        triggerQuickAsk()
++                        true
++                    }
                  }
 -                cursorMoveButton.setOnClickListener {
 -                    windowManager.attachWindow(TextEditingWindow())
@@ -2612,7 +2651,7 @@ index fe90eda..bb4520b 100644
                      }
                      clipboardTimeoutJob?.cancel()
                      clipboardTimeoutJob = null
-@@ -318,6 +932,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -318,6 +947,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                      evalIdleUiState()
                  }
                  setOnLongClickListener {
@@ -2630,7 +2669,7 @@ index fe90eda..bb4520b 100644
                      ClipboardManager.lastEntry?.let {
                          AppUtil.launchClipboardEdit(context, it.id, true)
                      }
-@@ -340,6 +965,118 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -340,6 +980,118 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  swipeThresholdY = dp(HEIGHT.toFloat())
                  onGestureListener = swipeDownExpandCallback
              }
@@ -2749,7 +2788,7 @@ index fe90eda..bb4520b 100644
          }
      }
  
-@@ -432,6 +1169,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -432,6 +1184,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
@@ -2763,7 +2802,7 @@ index fe90eda..bb4520b 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
              idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
          }
-@@ -442,21 +1186,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -442,21 +1201,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
              idleUi.inlineSuggestionsBar.clear()
          }
          voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
@@ -2813,7 +2852,7 @@ index fe90eda..bb4520b 100644
      }
  
      override fun onWindowAttached(window: InputWindow) {
-@@ -537,7 +1303,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -537,7 +1318,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      companion object {
@@ -3585,7 +3624,7 @@ index 84a2144..e6df842 100644
          // do nothing by default
      }
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
-index 3847b97..99f46e6 100644
+index 3847b97..9d58d99 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 @@ -9,21 +9,30 @@ import androidx.core.content.ContextCompat
@@ -3742,7 +3781,7 @@ index 3847b97..99f46e6 100644
                  }
                  is QuickPhraseAction -> service.postFcitxJob {
                      commitAndReset()
-@@ -182,6 +272,112 @@ class CommonKeyActionListener :
+@@ -182,6 +272,114 @@ class CommonKeyActionListener :
                          SpaceLongPressBehavior.ShowPicker -> showInputMethodPicker()
                      }
                  }
@@ -3815,6 +3854,8 @@ index 3847b97..99f46e6 100644
 +                                windowManager.attachWindow(PickerWindow.Key.Symbol)
 +                            }
 +                        }
++                        KeyGestureConfig.BuiltinAction.AI_QUICK_ASK ->
++                            kawaiiBar.triggerQuickAsk()
 +                        KeyGestureConfig.BuiltinAction.AI_TRANSLATE ->
 +                            kawaiiBar.triggerAiMode(AiAssistManager.Mode.Translate)
 +                        KeyGestureConfig.BuiltinAction.AI_POLISH ->
@@ -5569,10 +5610,18 @@ index f8f2778..f728b16 100644
 +    }
 +}
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/utils/AppUtil.kt b/app/src/main/java/org/fcitx/fcitx5/android/utils/AppUtil.kt
-index a425df0..0798767 100644
+index a425df0..48c26ee 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/utils/AppUtil.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/utils/AppUtil.kt
-@@ -36,6 +36,9 @@ object AppUtil {
+@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
+ import org.fcitx.fcitx5.android.R
+ import org.fcitx.fcitx5.android.ui.main.ClipboardEditActivity
+ import org.fcitx.fcitx5.android.ui.main.MainActivity
++import org.fcitx.fcitx5.android.ui.main.QuickAskActivity
+ import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
+ import kotlin.system.exitProcess
+ 
+@@ -36,6 +37,9 @@ object AppUtil {
      fun launchMainToKeyboard(context: Context) =
          launchMainToDest(context, SettingsRoute.VirtualKeyboard)
  
@@ -5582,7 +5631,7 @@ index a425df0..0798767 100644
      fun launchMainToInputMethodList(context: Context) =
          launchMainToDest(context, SettingsRoute.InputMethodList)
  
-@@ -53,6 +56,13 @@ object AppUtil {
+@@ -53,6 +57,23 @@ object AppUtil {
          }
      }
  
@@ -5590,6 +5639,16 @@ index a425df0..0798767 100644
 +        context.startActivity<ClipboardEditActivity> {
 +            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 +            putExtra(ClipboardEditActivity.CREATE_PINNED, true)
++        }
++    }
++
++    fun launchQuickAsk(context: Context, initialQuery: String? = null, autoRun: Boolean = false) {
++        context.startActivity<QuickAskActivity> {
++            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
++            if (!initialQuery.isNullOrBlank()) {
++                putExtra(QuickAskActivity.EXTRA_INITIAL_QUERY, initialQuery)
++                putExtra(QuickAskActivity.EXTRA_AUTO_RUN, autoRun)
++            }
 +        }
 +    }
 +

@@ -14,11 +14,13 @@ Configuration (~/.config/fcitx5-suite/suite.env, mode 0600, or environment varia
 """
 import base64
 import collections
+import concurrent.futures
 import ctypes
 import http.client
 import http.server
 import json
 import os
+import re
 import socket
 import socketserver
 import ssl
@@ -85,6 +87,8 @@ def load_device_id() -> str:
 HOST = cfg("FCITX5_BRIDGE_HOST", "127.0.0.1")
 PORT = int(cfg("FCITX5_BRIDGE_PORT", "19876"))
 API_URL = cfg("AI_API_URL", "https://api.openai.com/v1/chat/completions")
+DEV_BRAIN_MCP_URL = cfg("DEV_BRAIN_MCP_URL", "")
+WEB_SEARCH_MCP_URL = cfg("WEB_SEARCH_MCP_URL", "")
 MODELS = [m.strip() for m in cfg("AI_MODELS", "gpt-4o-mini,deepseek-chat").split(",") if m.strip()]
 HOTWORDS = cfg(
     "AI_HOTWORDS",
@@ -676,6 +680,265 @@ def do_rewrite(text: str, mode: str = "report"):
     return res, False
 
 
+# --- Quick Ask Hub (v5.0): Optional MCP Knowledge Base + Web Search + Smart Router ---
+
+_INTERNAL_IP_RE = re.compile(
+    r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+    r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}"
+    r"|192\.168\.\d{1,3}\.\d{1,3}"
+    r"|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b"
+)
+_CMD_INTENT_RE = re.compile(
+    r"(命令|shell|bash|zsh|sql|正则|regex|awk|sed|grep|curl|docker|git\s|find\s|chmod|chown|systemctl|"
+    r"查.{0,8}端口|找.{0,10}文件|清理.{0,8}(?:日志|缓存|容器)|怎么写.{0,8}(?:命令|脚本|正则|sql))",
+    re.IGNORECASE,
+)
+_NOTE_PREFIX_RE = re.compile(r"^(?:记待办|记一下|记一条|待办|备忘|记住|todo|note)[:：\s]+(.+)$", re.IGNORECASE | re.DOTALL)
+_NOTE_QUERY_RE = re.compile(r"(待办|todo|任务|提醒|备忘|未完成|要做的|计划|note)", re.IGNORECASE)
+_BRAIN_INTENT_RE = re.compile(
+    r"(我的|家里|公司|上次|之前|我们|待办|端口|内网|ip|服务器|工作站|路由器|电脑|手机|"
+    r"部署|服务|账号|配置|规则|规范|死锁|同步|词库|fcitx|rime|clip|rustdesk)",
+    re.IGNORECASE,
+)
+_FILLER_RE = re.compile(
+    r"(请问|帮我|查一下|查下|看看|告诉我|是什么|是多少|怎么|如何|有没有|有哪些|一下|吗|呢|呀|吧|的|了)"
+)
+
+
+def _clean_bm25_query(query: str) -> str:
+    cleaned = _FILLER_RE.sub(" ", query)
+    cleaned = re.sub(r"[？?！!，,。.\s]+", " ", cleaned).strip()
+    return cleaned if len(cleaned) >= 2 else query
+
+
+def _mcp_call(url: str, tool_name: str, arguments: dict, timeout: float = 8.0) -> str:
+    if not API_KEY or not url:
+        raise RuntimeError("MCP URL or API key missing")
+    payload = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool_name, "arguments": arguments},
+        },
+        ensure_ascii=False,
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {API_KEY}",
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "User-Agent": "fcitx5-ask-bridge/5.0",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", "replace")
+    data = json.loads(raw)
+    res = data.get("result") or {}
+    if res.get("isError"):
+        parts = [c.get("text", "") for c in (res.get("content") or []) if isinstance(c, dict)]
+        raise RuntimeError(" ".join(parts)[:180] or "MCP tool error")
+    parts = [c.get("text", "") for c in (res.get("content") or []) if isinstance(c, dict) and c.get("text")]
+    return "\n".join(parts)
+
+
+def _query_dev_brain(query: str, domain: str):
+    if not DEV_BRAIN_MCP_URL:
+        return [], [], 0
+    domain = "work" if domain == "work" else "personal"
+    want_notes = bool(_NOTE_QUERY_RE.search(query)) or len(query) <= 6
+    bm25_q = _clean_bm25_query(query)
+    tasks = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+        tasks["mem"] = ex.submit(
+            _mcp_call, DEV_BRAIN_MCP_URL, "memory_search",
+            {"query": bm25_q, "domain": domain, "cross_project": True, "limit": 6}, 6.5,
+        )
+        if domain == "personal":
+            tasks["kb"] = ex.submit(
+                _mcp_call, DEV_BRAIN_MCP_URL, "kb_search", {"query": bm25_q, "limit": 4}, 6.5,
+            )
+        if want_notes or domain == "work":
+            tasks["notes"] = ex.submit(
+                _mcp_call, DEV_BRAIN_MCP_URL, "note_list",
+                {"domain": domain, "status": "open", "limit": 10}, 6.5,
+            )
+        results = {}
+        for k, fut in tasks.items():
+            try:
+                results[k] = fut.result(timeout=7.0)
+            except Exception as e:
+                log_err(f"mcp {k} failed: {e}")
+                results[k] = ""
+
+    chunks, sources, hit_count = [], [], 0
+    try:
+        for m in (json.loads(results.get("mem") or "[]") or [])[:5]:
+            if not isinstance(m, dict):
+                continue
+            hit_count += 1
+            pid = m.get("project_id") or domain
+            mid = m.get("id", "")
+            chunks.append(f"[记忆 #{mid} | {pid}] {str(m.get('content') or '').strip()[:900]}")
+            sources.append(f"记忆 #{mid} ({pid})")
+    except Exception:
+        pass
+    try:
+        for k in (json.loads(results.get("kb") or "[]") or [])[:3]:
+            if not isinstance(k, dict):
+                continue
+            hit_count += 1
+            rel = k.get("rel_path") or k.get("title") or "KB"
+            snip = str(k.get("snippet") or k.get("content") or "").strip()[:480]
+            chunks.append(f"[知识库 {rel}] {snip}")
+            sources.append(f"知识库: {rel}")
+    except Exception:
+        pass
+    try:
+        notes = json.loads(results.get("notes") or "[]") or []
+        q_low = query.lower()
+        added = 0
+        for n in notes:
+            if added >= 6 or not isinstance(n, dict):
+                continue
+            txt = f"{n.get('title', '')} {n.get('content', '')}".lower()
+            if want_notes or any(tok in txt for tok in q_low.split() if len(tok) >= 2):
+                hit_count += 1
+                added += 1
+                nid = n.get("id", "")
+                title = str(n.get("title") or "").strip()
+                content = str(n.get("content") or "").strip()[:280]
+                chunks.append(f"[待办 #{nid} | {n.get('project_id', domain)}] {title}：{content}")
+                sources.append(f"待办 #{nid}: {title or content[:20]}")
+    except Exception:
+        pass
+    return chunks, sources, hit_count
+
+
+def _query_web_search(query: str):
+    if not WEB_SEARCH_MCP_URL:
+        return "", []
+    raw = _mcp_call(
+        WEB_SEARCH_MCP_URL, "web_search",
+        {"query": query, "count": 5, "search_context_size": "low"}, 9.0,
+    )
+    sources = []
+    for line in raw.splitlines():
+        if re.match(r"^\d+\.\s+", line) and "http" in line:
+            sources.append(line.strip()[:120])
+            if len(sources) >= 4:
+                break
+    return raw[:4500], sources
+
+
+def do_ask(query: str, mode: str = "auto", domain: str = "personal"):
+    query = (query or "").strip()
+    if not query:
+        raise ValueError("empty query")
+    mode = mode if mode in ("auto", "brain", "web", "cmd", "note") else "auto"
+    domain = "work" if domain == "work" else "personal"
+    dom_label = "工作域" if domain == "work" else "个人域"
+
+    effective_mode = mode
+    note_body = query
+    if mode == "auto":
+        m_note = _NOTE_PREFIX_RE.match(query)
+        if m_note and DEV_BRAIN_MCP_URL:
+            effective_mode = "note"
+            note_body = m_note.group(1).strip()
+        elif _CMD_INTENT_RE.search(query):
+            effective_mode = "cmd"
+        elif DEV_BRAIN_MCP_URL and (domain == "work" or _BRAIN_INTENT_RE.search(query)):
+            effective_mode = "brain"
+        else:
+            effective_mode = "web"
+
+    if effective_mode == "cmd":
+        ans, _ = do_cmd(query)
+        return {
+            "answer": ans, "mode_used": "cmd", "domain": domain,
+            "badge": "🤖 AI 命令生成", "sources": [],
+            "has_internal_ip": bool(_INTERNAL_IP_RE.search(ans)),
+        }
+
+    if effective_mode == "note":
+        if not DEV_BRAIN_MCP_URL:
+            return {
+                "answer": "尚未在 suite.env 中配置 DEV_BRAIN_MCP_URL。",
+                "mode_used": "note", "domain": domain,
+                "badge": "⚠️ 未配置知识中枢 MCP", "sources": [], "has_internal_ip": False,
+            }
+        clean_note = note_body.strip() or query
+        first_line = clean_note.splitlines()[0].strip()
+        title = first_line[:28] + ("…" if len(first_line) > 28 else "")
+        proj = "work/shared" if domain == "work" else "shared"
+        raw = _mcp_call(
+            DEV_BRAIN_MCP_URL, "note_upsert",
+            {
+                "domain": domain, "project_id": proj, "title": title,
+                "content": clean_note, "status": "pending", "source_host": LOCAL_DEVICE_ID,
+            }, 7.0,
+        )
+        note_id = ""
+        try:
+            obj = json.loads(raw)
+            note_id = f" #{obj.get('id')}" if obj.get("id") else ""
+        except Exception:
+            pass
+        return {
+            "answer": f"已写入{dom_label}云端待办{note_id}：\n{clean_note}",
+            "mode_used": "note", "domain": domain,
+            "badge": f"📌 已记入{dom_label}待办{note_id}",
+            "sources": [f"MCP {dom_label} ({proj})"], "has_internal_ip": False,
+        }
+
+    if effective_mode == "brain":
+        chunks, sources, hits = _query_dev_brain(query, domain)
+        if hits == 0 and mode == "auto" and domain == "personal" and not _NOTE_QUERY_RE.search(query):
+            effective_mode = "web"
+        elif hits == 0:
+            return {
+                "answer": f"在{dom_label}中未检索到与「{query}」直接相关的记忆或待办。可切到「🌐 联网」或换关键词重试。",
+                "mode_used": "brain", "domain": domain,
+                "badge": f"🧠 {dom_label} · 0 条命中", "sources": [], "has_internal_ip": False,
+            }
+        else:
+            ctx_blob = "\n\n".join(chunks)[:5800]
+            sys_prompt = (
+                f"你是用户的个人知识中枢助手（当前检索范围：{dom_label}）。\n"
+                "严格依据下方检索片段，用简洁纯文本中文回答（不要使用 ** 或 # 等 Markdown 符号，控制在 2–5 行、180 字以内，结论与关键数值/端口/步骤先行，绝不编造片段中不存在的信息）。"
+            )
+            ans = call_llm(sys_prompt, f"用户问题：{query}\n\n检索片段：\n{ctx_blob}", max_tokens=280, timeout=9.0)
+            return {
+                "answer": ans, "mode_used": "brain", "domain": domain,
+                "badge": f"🧠 {dom_label} · {hits} 条命中",
+                "sources": sources[:4], "has_internal_ip": bool(_INTERNAL_IP_RE.search(ans)),
+            }
+
+    web_ctx, sources = _query_web_search(query)
+    if not web_ctx.strip():
+        ans = call_llm(
+            "你是简洁高效的中文问答助手。用纯文本 2–5 行直击要点回答，不加 ** 星号 Markdown，不废话。",
+            query, max_tokens=260, timeout=8.5,
+        )
+        return {
+            "answer": ans, "mode_used": "web", "domain": domain,
+            "badge": "✨ AI 回答", "sources": [], "has_internal_ip": bool(_INTERNAL_IP_RE.search(ans)),
+        }
+    sys_prompt = (
+        "你是极速联网速查助手。结合下方最新搜索结果，用简洁纯文本中文回答（不要使用 ** 或 # 等 Markdown 符号，控制在 3–5 行、180 字以内，结论/版本/日期/核心原因先行，不废话）。"
+    )
+    ans = call_llm(sys_prompt, f"问题：{query}\n\n搜索结果：\n{web_ctx}", max_tokens=260, timeout=9.5)
+    return {
+        "answer": ans, "mode_used": "web", "domain": domain,
+        "badge": f"🌐 实时联网 · {len(sources)} 个来源",
+        "sources": sources[:3], "has_internal_ip": bool(_INTERNAL_IP_RE.search(ans)),
+    }
+
+
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -712,7 +975,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 seq = _SSE_LATEST_SEQ
             self._send_json(200, {
                 "ok": True,
-                "version": 4.1,
+                "version": 5.0,
                 "mode": "clip-hub-sse",
                 "device": LOCAL_DEVICE_ID,
                 "hasKey": bool(API_KEY),
@@ -778,6 +1041,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif self.path == "/rewrite":
                 res, cached = do_rewrite(data.get("text", ""), data.get("mode", "report"))
                 self._send_json(200, {"ok": True, "result": res, "cached": cached, "ms": int((time.time() - t0) * 1000)})
+            elif self.path == "/ask":
+                res = do_ask(
+                    str(data.get("query") or data.get("text") or ""),
+                    str(data.get("mode") or "auto"),
+                    str(data.get("domain") or "personal"),
+                )
+                self._send_json(200, {"ok": True, **res, "ms": int((time.time() - t0) * 1000)})
             elif self.path == "/clip/push":
                 res = clip_push(
                     str(data.get("device") or LOCAL_DEVICE_ID),

@@ -47,6 +47,7 @@ object KeyGestureConfig {
         UPPERCASE_SELF("uppercase_self", "大写", "输出当前大写字母", "键盘与光标", R.drawable.ic_capslock_once, "直接输出该键的大写字母"),
 
         // AI 助手
+        AI_QUICK_ASK("ai_quick_ask", "随手查", "随手查（大脑/联网/命令/记待办）", "AI 助手", R.drawable.ic_baseline_search_24, "弹出悬浮框正常按空格打字：查 Dev-Brain、联网搜索、生成命令或记待办"),
         AI_TRANSLATE("ai_translate", "翻译", "AI 中英互译", "AI 助手", R.drawable.ic_baseline_translate_24, "先纠错再一键翻译当前输入或选中文本"),
         AI_POLISH("ai_polish", "纠错", "AI 智能纠错与润色", "AI 助手", R.drawable.ic_gesture_polish_24, "自动识别同音错别字/语病并润色，标注修改项与歧义提醒"),
         AI_POLITE("ai_polite", "委婉", "AI 委婉回复", "AI 助手", R.drawable.ic_gesture_polite_24, "先纠错再高情商委婉改写当前输入或选中文本"),
@@ -179,7 +180,7 @@ object KeyGestureConfig {
         "Y" to Binding.Action(BuiltinAction.EDIT_REDO),
         "U" to Binding.Action(BuiltinAction.CLOUD_UPLOAD_IMG),
         "I" to Binding.Action(BuiltinAction.CLOUD_PULL),
-        "O" to Binding.Action(BuiltinAction.RIME_CMDS),
+        "O" to Binding.Action(BuiltinAction.AI_QUICK_ASK),
         "P" to Binding.Action(BuiltinAction.AI_POLISH),
         // Row 2: Select All + Tools + Cursor Jump + Cloud History
         "A" to Binding.Action(BuiltinAction.EDIT_SELECT_ALL),
