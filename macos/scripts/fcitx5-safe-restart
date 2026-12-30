@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Safe Fcitx5-macOS restart & deadlock recovery helper
+# Avoids SIGTERM racing with Fcitx5-macOS Beast HTTP socket worker
+set -euo pipefail
+
+# 1. Eliminate any hung socket curl clients first
+pkill -9 -f '/tmp/fcitx5\.sock' 2>/dev/null || true
+pkill -9 -f 'fcitx5-curl' 2>/dev/null || true
+
+# 2. Hard-stop Fcitx5 so SIGTERM never races with Beast HTTP worker, then remove stale socket
+killall -9 Fcitx5 2>/dev/null || true
+rm -f /tmp/fcitx5.sock
+sleep 0.3
+
+# Optional: run a command while Fcitx5 is stopped so profile edits aren't overwritten on exit
+if [[ "${1:-}" == "--exec-stopped" && -n "${2:-}" ]]; then
+  eval "$2"
+fi
+
+# 3. Wake fresh Fcitx5
+if [[ -x "$HOME/.local/bin/fcitx5-activate" ]]; then
+  "$HOME/.local/bin/fcitx5-activate" >/dev/null 2>&1 || true
+else
+  open -g "/Library/Input Methods/Fcitx5.app" >/dev/null 2>&1 || true
+fi
+
+# 4. Wait up to 4s for fresh /tmp/fcitx5.sock and verify non-blocking HTTP response
+for _ in 1 2 3 4 5 6 7 8; do
+  if [[ -S /tmp/fcitx5.sock ]]; then
+    if /usr/bin/curl -fsS --max-time 2 --unix-socket /tmp/fcitx5.sock http://fcitx/config/global >/dev/null 2>&1; then
+      echo "OK: Fcitx5 restarted cleanly (PID=$(pgrep -x Fcitx5 | head -n1))"
+      exit 0
+    fi
+  fi
+  sleep 0.5
+done
+
+echo "WARN: Fcitx5 restarted but /tmp/fcitx5.sock did not respond within 4s" >&2
+exit 1

@@ -1,0 +1,10 @@
+name: rime_curator
+display_name: Rime AI 词库管家
+short_desc: 仅限主人私聊管理 Rime 多端 AI 词库整理、审批与撤回。
+desc: 对接自建 rime-curator 服务，仅在主人私聊响应 /词库 指令并按模式 B 投递词库整理简报与高风险审批清单，群聊完全静默，并与其他私聊插件零冲突退让。
+author: lvyandev
+version: 0.1.0
+support_platforms:
+  - qq_official
+  - aiocqhttp
+astrbot_version: ">=4.29.4,<5"

@@ -1,0 +1,9 @@
+[Unit]
+Description=Trigger daily 21:00 Mode-B Rime AI Dictionary Curation
+After=rime-curator.service
+Wants=rime-curator.service
+
+[Service]
+Type=oneshot
+User=rime-curator
+ExecStart=/bin/bash -c 'TOK=$(tr -d "\r\n" < /opt/rime-curator/state/api.token); curl -fsS --max-time 180 -X POST -H "Authorization: Bearer $TOK" -H "Content-Type: application/json" -d "{\"trigger\":\"daily_timer\",\"dry_run\":false,\"enqueue_notice\":true}" http://127.0.0.1:18923/v1/run'

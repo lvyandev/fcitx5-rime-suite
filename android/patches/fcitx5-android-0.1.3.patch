@@ -1,0 +1,3820 @@
+diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
+index 52e8071..49a3c83 100644
+--- a/app/proguard-rules.pro
++++ b/app/proguard-rules.pro
+@@ -10,6 +10,7 @@
+ 
+ # Keep JNI interface
+ -keep class org.fcitx.fcitx5.android.core.* { *; }
++-keep class com.k2fsa.sherpa.onnx.** { *; }
+ -keep class org.fcitx.fcitx5.android.data.pinyin.customphrase.PinyinCustomPhrase {
+     public <init>(...);
+ }
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index fcc089b..d6becfc 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -13,6 +13,9 @@
+ 
+     <uses-permission android:name="android.permission.VIBRATE" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
++    <uses-permission android:name="android.permission.INTERNET" />
++    <uses-permission android:name="android.permission.RECORD_AUDIO" />
++    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+ 
+     <!-- remove intent queries merged from library manifest (namely Android-Image-Cropper) -->
+     <queries tools:node="removeAll" />
+@@ -43,6 +46,7 @@
+         android:fullBackupContent="@xml/full_backup_content"
+         android:icon="@mipmap/app_icon"
+         android:label="@string/app_name"
++        android:networkSecurityConfig="@xml/network_security_config"
+         android:roundIcon="@mipmap/app_icon_round"
+         android:supportsRtl="true"
+         android:theme="@style/Theme.FcitxAppTheme"
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/core/CapabilityFlag.kt b/app/src/main/java/org/fcitx/fcitx5/android/core/CapabilityFlag.kt
+index 098f34c..037b387 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/core/CapabilityFlag.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/core/CapabilityFlag.kt
+@@ -94,8 +94,26 @@ value class CapabilityFlags constructor(val flags: ULong) {
+             CapabilityFlag.CommitStringWithCursor
+         )
+ 
++        fun isRemoteDesktopPackage(packageName: String?): Boolean {
++            if (packageName.isNullOrEmpty()) return false
++            return packageName == "com.carriez.flutter_hbb" ||
++                packageName.contains("rustdesk", ignoreCase = true) ||
++                packageName.startsWith("com.netease.uu.remote") ||
++                packageName.startsWith("com.microsoft.rdc") ||
++                packageName.contains("todesk", ignoreCase = true) ||
++                packageName.startsWith("com.oray.sunlogin") ||
++                packageName.startsWith("com.teamviewer") ||
++                packageName.startsWith("com.anydesk") ||
++                packageName.startsWith("com.limelight")
++        }
++
+         fun fromEditorInfo(info: EditorInfo): CapabilityFlags {
+             var flags = DefaultFlags.flags
++            if (isRemoteDesktopPackage(info.packageName)) {
++                flags -= CapabilityFlag.Preedit
++                flags -= CapabilityFlag.ClientUnfocusCommit
++                flags -= CapabilityFlag.CommitStringWithCursor
++            }
+             info.imeOptions.let {
+                 if (it.hasFlag(EditorInfo.IME_FLAG_FORCE_ASCII)) {
+                     flags += CapabilityFlag.Alpha
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/core/SubtypeManager.kt b/app/src/main/java/org/fcitx/fcitx5/android/core/SubtypeManager.kt
+index a07d60c..7d542b4 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/core/SubtypeManager.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/core/SubtypeManager.kt
+@@ -41,7 +41,8 @@ object SubtypeManager {
+                 .setSubtypeExtraValue(im.uniqueName)
+                 .setSubtypeNameOverride(im.displayName)
+                 .setSubtypeMode(MODE_KEYBOARD)
+-                .setIsAsciiCapable(im.uniqueName == IM_KEYBOARD)
++                // Mark Rime ASCII-capable too so Android 14+ never hijacks the subtype to keyboard-us on URI/form fields
++                .setIsAsciiCapable(true)
+                 .build()
+             val hashCode = subtype.hashCode()
+             subtypes[i] = subtype
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt
+index 92bc852..7447b77 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt
+@@ -95,6 +95,13 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
+         enabledPref.registerOnChangeListener(enabledListener)
+         limitListener.onChange(limitPref.key, limitPref.getValue())
+         limitPref.registerOnChangeListener(limitListener)
++        transformer = { raw ->
++            if (AppPrefs.getInstance().clipboard.clipboardClearUrls.getValue()) {
++                UrlSanitizer.sanitizeText(raw)
++            } else {
++                raw
++            }
++        }
+         launch { updateItemCount() }
+     }
+ 
+@@ -104,6 +111,26 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
+ 
+     fun allEntries() = clbDao.allEntries()
+ 
++    fun pinnedEntries() = clbDao.pinnedEntries()
++
++    suspend fun getAllPinned(): List<ClipboardEntry> = clbDao.getAllPinned()
++
++    suspend fun insertPinned(text: String) {
++        val clean = text.trim()
++        if (clean.isEmpty()) return
++        mutex.withLock {
++            val now = System.currentTimeMillis()
++            val existing = clbDao.find(clean, false)
++            if (existing != null) {
++                clbDao.updatePinStatus(existing.id, true)
++                clbDao.updateTime(existing.id, now)
++            } else {
++                clbDao.insert(ClipboardEntry(text = clean, pinned = true, timestamp = now))
++                updateItemCount()
++            }
++        }
++    }
++
+     suspend fun pin(id: Int) = clbDao.updatePinStatus(id, true)
+ 
+     suspend fun unpin(id: Int) = clbDao.updatePinStatus(id, false)
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/db/ClipboardDao.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/db/ClipboardDao.kt
+index cf55dad..5f505a3 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/db/ClipboardDao.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/db/ClipboardDao.kt
+@@ -38,9 +38,15 @@ interface ClipboardDao {
+     @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE pinned=0 AND deleted=0")
+     suspend fun getAllUnpinned(): List<ClipboardEntry>
+ 
++    @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE pinned=1 AND deleted=0 ORDER BY timestamp DESC")
++    suspend fun getAllPinned(): List<ClipboardEntry>
++
+     @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=0 ORDER BY pinned DESC, timestamp DESC")
+     fun allEntries(): PagingSource<Int, ClipboardEntry>
+ 
++    @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=0 AND pinned=1 ORDER BY timestamp DESC")
++    fun pinnedEntries(): PagingSource<Int, ClipboardEntry>
++
+     @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE text=:text AND sensitive=:sensitive AND deleted=0 LIMIT 1")
+     suspend fun find(text: String, sensitive: Boolean = false): ClipboardEntry?
+ 
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
+index bed1cbf..1433954 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
+@@ -18,6 +18,7 @@ import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesOrie
+ import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateMode
+ import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase
+ import org.fcitx.fcitx5.android.input.keyboard.LangSwitchBehavior
++import org.fcitx.fcitx5.android.input.keyboard.OneHandedMode
+ import org.fcitx.fcitx5.android.input.keyboard.SpaceLongPressBehavior
+ import org.fcitx.fcitx5.android.input.keyboard.SwipeSymbolDirection
+ import org.fcitx.fcitx5.android.input.picker.PickerWindow
+@@ -63,7 +64,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+             enumList(
+                 R.string.button_haptic_feedback,
+                 "haptic_on_keypress",
+-                InputFeedbackMode.FollowingSystem
++                InputFeedbackMode.Enabled
+             )
+         val hapticOnKeyUp = switch(
+             R.string.button_up_haptic_feedback,
+@@ -80,10 +81,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+                 R.string.button_vibration_milliseconds,
+                 R.string.button_press,
+                 "button_vibration_press_milliseconds",
+-                0,
++                14,
+                 R.string.button_long_press,
+                 "button_vibration_long_press_milliseconds",
+-                0,
++                22,
+                 0,
+                 100,
+                 "ms",
+@@ -101,10 +102,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+                 R.string.button_vibration_amplitude,
+                 R.string.button_press,
+                 "button_vibration_press_amplitude",
+-                0,
++                120,
+                 R.string.button_long_press,
+                 "button_vibration_long_press_amplitude",
+-                0,
++                160,
+                 0,
+                 255,
+                 defaultLabel = R.string.system_default
+@@ -137,7 +138,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+         val focusChangeResetKeyboard =
+             switch(R.string.reset_keyboard_on_focus_change, "reset_keyboard_on_focus_change", true)
+         val expandToolbarByDefault =
+-            switch(R.string.expand_toolbar_by_default, "expand_toolbar_by_default", false)
++            switch(R.string.expand_toolbar_by_default, "expand_toolbar_by_default", true)
+         val inlineSuggestions = switch(R.string.inline_suggestions, "inline_suggestions", true)
+         val toolbarNumRowOnPassword =
+             switch(R.string.toolbar_num_row_on_password, "toolbar_num_row_on_password", true)
+@@ -149,22 +150,26 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+         )
+ 
+         val showVoiceInputButton =
+-            switch(R.string.show_voice_input_button, "show_voice_input_button", false)
++            switch(R.string.show_voice_input_button, "show_voice_input_button", true)
++        val voiceAiPolish =
++            switch(R.string.voice_ai_polish, "voice_ai_polish", true)
+         val preferredVoiceInput = voiceInputPreference(
+             R.string.preferred_voice_input, "preferred_voice_input", ""
+         ) { showVoiceInputButton.getValue() }
+ 
+         val expandKeypressArea =
+             switch(R.string.expand_keypress_area, "expand_keypress_area", false)
++        val xiaoheHitboxAssist =
++            switch(R.string.xiaohe_hitbox_assist, "xiaohe_hitbox_assist", true)
+         val swipeSymbolDirection = enumList(
+             R.string.swipe_symbol_behavior,
+             "swipe_symbol_behavior",
+-            SwipeSymbolDirection.Down
++            SwipeSymbolDirection.Up
+         )
+         val longPressDelay = int(
+             R.string.keyboard_long_press_delay,
+             "keyboard_long_press_delay",
+-            300,
++            240,
+             100,
+             700,
+             "ms",
+@@ -173,17 +178,22 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+         val spaceKeyLongPressBehavior = enumList(
+             R.string.space_long_press_behavior,
+             "space_long_press_behavior",
+-            SpaceLongPressBehavior.None
++            SpaceLongPressBehavior.Enumerate
+         )
+         val spaceSwipeMoveCursor =
+             switch(R.string.space_swipe_move_cursor, "space_swipe_move_cursor", true)
+         val showLangSwitchKey =
+-            switch(R.string.show_lang_switch_key, "show_lang_switch_key", true)
++            switch(R.string.show_lang_switch_key, "show_lang_switch_key", false)
+         val langSwitchKeyBehavior = enumList(
+             R.string.lang_switch_key_behavior,
+             "lang_switch_key_behavior",
+             LangSwitchBehavior.Enumerate
+-        ) { showLangSwitchKey.getValue() }
++        )
++        val oneHandedMode = enumList(
++            R.string.one_handed_mode,
++            "one_handed_mode",
++            OneHandedMode.Off
++        )
+ 
+         val keyboardHeightPercent: ManagedPreference.PInt
+         val keyboardHeightPercentLandscape: ManagedPreference.PInt
+@@ -193,7 +203,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+                 R.string.keyboard_height,
+                 R.string.portrait,
+                 "keyboard_height_percent",
+-                30,
++                28,
+                 R.string.landscape,
+                 "keyboard_height_percent_landscape",
+                 49,
+@@ -213,7 +223,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+                 R.string.keyboard_side_padding,
+                 R.string.portrait,
+                 "keyboard_side_padding",
+-                0,
++                4,
+                 R.string.landscape,
+                 "keyboard_side_padding_landscape",
+                 0,
+@@ -233,7 +243,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+                 R.string.keyboard_bottom_padding,
+                 R.string.portrait,
+                 "keyboard_bottom_padding",
+-                0,
++                2,
+                 R.string.landscape,
+                 "keyboard_bottom_padding_landscape",
+                 0,
+@@ -355,6 +365,9 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+         val clipboardMaskSensitive = switch(
+             R.string.clipboard_mask_sensitive, "clipboard_mask_sensitive", true
+         ) { clipboardListening.getValue() }
++        val clipboardClearUrls = switch(
++            R.string.clipboard_clear_urls, "clipboard_clear_urls", true
++        ) { clipboardListening.getValue() }
+     }
+ 
+     inner class Symbols : ManagedPreferenceCategory(R.string.emoji_and_symbols, sharedPreferences) {
+@@ -437,6 +450,29 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+             if (instance != null)
+                 return
+             instance = AppPrefs(sharedPreferences)
++            if (!sharedPreferences.getBoolean("suite_lang_switch_migrated_v1", false)) {
++                instance!!.keyboard.showLangSwitchKey.setValue(false)
++                instance!!.keyboard.spaceKeyLongPressBehavior.setValue(SpaceLongPressBehavior.Enumerate)
++                sharedPreferences.edit().putBoolean("suite_lang_switch_migrated_v1", true).apply()
++            }
++            if (!sharedPreferences.getBoolean("suite_ux_v2_migrated", false)) {
++                instance!!.keyboard.hapticOnKeyPress.setValue(InputFeedbackMode.Enabled)
++                instance!!.keyboard.buttonPressVibrationMilliseconds.setValue(14)
++                instance!!.keyboard.buttonLongPressVibrationMilliseconds.setValue(22)
++                instance!!.keyboard.buttonPressVibrationAmplitude.setValue(120)
++                instance!!.keyboard.buttonLongPressVibrationAmplitude.setValue(160)
++                sharedPreferences.edit().putBoolean("suite_ux_v2_migrated", true).apply()
++            }
++            if (!sharedPreferences.getBoolean("suite_ux_v3_migrated", false)) {
++                instance!!.clipboard.clipboardReturnAfterPaste.setValue(true)
++                sharedPreferences.edit().putBoolean("suite_ux_v3_migrated", true).apply()
++            }
++            if (!sharedPreferences.getBoolean("suite_ux_v4_migrated", false)) {
++                instance!!.clipboard.clipboardClearUrls.setValue(true)
++                instance!!.keyboard.xiaoheHitboxAssist.setValue(true)
++                instance!!.keyboard.showVoiceInputButton.setValue(true)
++                sharedPreferences.edit().putBoolean("suite_ux_v4_migrated", true).apply()
++            }
+             sharedPreferences.registerOnSharedPreferenceChangeListener(getInstance().onSharedPreferenceChangeListener)
+         }
+ 
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemeManager.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemeManager.kt
+index 93ba4d4..27b8501 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemeManager.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemeManager.kt
+@@ -24,6 +24,12 @@ object ThemeManager {
+     }
+ 
+     val BuiltinThemes = listOf(
++        ThemePreset.CleanBlueLight,
++        ThemePreset.CleanBlueDark,
++        ThemePreset.WeTypeLight,
++        ThemePreset.WeTypeDark,
++        ThemePreset.IOSLight,
++        ThemePreset.IOSDark,
+         ThemePreset.MaterialLight,
+         ThemePreset.MaterialDark,
+         ThemePreset.PixelLight,
+@@ -35,7 +41,7 @@ object ThemeManager {
+         ThemePreset.AMOLEDBlack,
+     )
+ 
+-    val DefaultTheme = ThemePreset.PixelDark
++    val DefaultTheme = ThemePreset.CleanBlueLight
+ 
+     private var monetThemes = listOf(ThemeMonet.getLight(), ThemeMonet.getDark())
+ 
+@@ -123,6 +129,9 @@ object ThemeManager {
+ 
+     @Keep
+     private val onThemePrefsChange = ManagedPreferenceProvider.OnChangeListener { key ->
++        if (key == prefs.fontStyle.key || key == prefs.candidateFontWeight.key) {
++            FontManager.invalidate()
++        }
+         if (prefs.dayNightModePrefNames.contains(key)) {
+             activeTheme = evaluateActiveTheme()
+         } else {
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemePrefs.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemePrefs.kt
+index d3b4948..68cf869 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemePrefs.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemePrefs.kt
+@@ -34,14 +34,46 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
+         return pref
+     }
+ 
+-    val keyBorder = switch(R.string.key_border, "key_border", false)
++    val keyBorder = switch(R.string.key_border, "key_border", true)
+ 
+     val keyBorderStroke = switch(
+         R.string.key_border_stroke, "key_border_stroke", false,
+         enableUiOn = { keyBorder.getValue() }
+     )
+ 
+-    val keyRippleEffect = switch(R.string.key_ripple_effect, "key_ripple_effect", false)
++    val keyRippleEffect = switch(R.string.key_ripple_effect, "key_ripple_effect", true)
++
++    val glassBlur = switch(
++        R.string.glass_blur,
++        "glass_blur",
++        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
++        summary = R.string.glass_blur_summary,
++        enableUiOn = { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
++    )
++
++    enum class FontStyle(override val stringRes: Int) : ManagedPreferenceEnum {
++        InterSlim(R.string.font_style_inter_slim),
++        InterRegular(R.string.font_style_inter_regular),
++        SystemLight(R.string.font_style_system_light),
++        SystemDefault(R.string.font_style_system_default),
++        CustomFile(R.string.font_style_custom_file);
++    }
++
++    val fontStyle = enumList(
++        R.string.font_style,
++        "font_style",
++        FontStyle.InterSlim
++    )
++
++    val keyTextSize = int(R.string.key_text_size, "key_text_size", 19, 12, 28, "dp")
++
++    val altKeyTextSize = int(R.string.alt_key_text_size, "alt_key_text_size", 9, 7, 15, "dp")
++
++    val candidateTextSize = int(R.string.candidate_text_size, "candidate_text_size", 17, 12, 26, "sp")
++
++    val candidateFontWeight = int(R.string.candidate_font_weight, "candidate_font_weight", 380, 280, 550, "", 10)
++
++    val preeditTextSize = int(R.string.preedit_text_size, "preedit_text_size", 14, 10, 22, "sp")
+ 
+     val keyHorizontalMargin: ManagedPreference.PInt
+     val keyHorizontalMarginLandscape: ManagedPreference.PInt
+@@ -51,7 +83,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
+             R.string.key_horizontal_margin,
+             R.string.portrait,
+             "key_horizontal_margin",
+-            3,
++            2,
+             R.string.landscape,
+             "key_horizontal_margin_landscape",
+             3,
+@@ -71,7 +103,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
+             R.string.key_vertical_margin,
+             R.string.portrait,
+             "key_vertical_margin",
+-            7,
++            5,
+             R.string.landscape,
+             "key_vertical_margin_landscape",
+             4,
+@@ -83,13 +115,13 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
+         keyVerticalMarginLandscape = secondary
+     }
+ 
+-    val keyRadius = int(R.string.key_radius, "key_radius", 4, 0, 48, "dp")
++    val keyRadius = int(R.string.key_radius, "key_radius", 6, 0, 48, "dp")
+ 
+     val textEditingButtonRadius =
+-        int(R.string.text_editing_button_radius, "text_editing_button_radius", 8, 0, 48, "dp")
++        int(R.string.text_editing_button_radius, "text_editing_button_radius", 10, 0, 48, "dp")
+ 
+     val clipboardEntryRadius =
+-        int(R.string.clipboard_entry_radius, "clipboard_entry_radius", 2, 0, 48, "dp")
++        int(R.string.clipboard_entry_radius, "clipboard_entry_radius", 10, 0, 48, "dp")
+ 
+     enum class PunctuationPosition(override val stringRes: Int) : ManagedPreferenceEnum {
+         None(R.string.punctuation_pos_none),
+@@ -100,7 +132,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
+     val punctuationPosition = enumList(
+         R.string.punctuation_position,
+         "punctuation_position",
+-        PunctuationPosition.Bottom
++        PunctuationPosition.TopRight
+     )
+ 
+     enum class NavbarBackground(override val stringRes: Int) : ManagedPreferenceEnum {
+@@ -143,7 +175,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
+     val lightModeTheme = themePreference(
+         R.string.light_mode_theme,
+         "light_mode_theme",
+-        if (BuildConfig.DEBUG) ThemePreset.MaterialLight else ThemePreset.PixelLight,
++        if (BuildConfig.DEBUG) ThemePreset.MaterialLight else ThemePreset.CleanBlueLight,
+         enableUiOn = {
+             followSystemDayNightTheme.getValue()
+         })
+@@ -151,7 +183,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
+     val darkModeTheme = themePreference(
+         R.string.dark_mode_theme,
+         "dark_mode_theme",
+-        if (BuildConfig.DEBUG) ThemePreset.MaterialDark else ThemePreset.PixelDark,
++        if (BuildConfig.DEBUG) ThemePreset.MaterialDark else ThemePreset.CleanBlueDark,
+         enableUiOn = {
+             followSystemDayNightTheme.getValue()
+         })
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemePreset.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemePreset.kt
+index 239e22c..f5c003a 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemePreset.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemePreset.kt
+@@ -6,6 +6,162 @@ package org.fcitx.fcitx5.android.data.theme
+ 
+ object ThemePreset {
+ 
++    val CleanBlueLight = Theme.Builtin(
++        name = "晴空·浅蓝",
++        isDark = false,
++        backgroundColor = 0xffedf1f9,
++        barColor = 0xfff6f8fd,
++        keyboardColor = 0xffedf1f9,
++        keyBackgroundColor = 0xffffffff,
++        keyTextColor = 0xff252e40,
++        candidateTextColor = 0xff252e40,
++        candidateLabelColor = 0xff2f6bff,
++        candidateCommentColor = 0xff8592a8,
++        altKeyBackgroundColor = 0xffdce4f4,
++        altKeyTextColor = 0xff5a6a85,
++        accentKeyBackgroundColor = 0xff2f6bff,
++        accentKeyTextColor = 0xffffffff,
++        keyPressHighlightColor = 0x162f6bff,
++        keyShadowColor = 0xffc6d0e3,
++        popupBackgroundColor = 0xffffffff,
++        popupTextColor = 0xff252e40,
++        spaceBarColor = 0xffffffff,
++        dividerColor = 0x141d2433,
++        clipboardEntryColor = 0xffffffff,
++        genericActiveBackgroundColor = 0xff2f6bff,
++        genericActiveForegroundColor = 0xffffffff
++    )
++
++    val CleanBlueDark = Theme.Builtin(
++        name = "晴空·深蓝",
++        isDark = true,
++        backgroundColor = 0xff141923,
++        barColor = 0xff1a212e,
++        keyboardColor = 0xff141923,
++        keyBackgroundColor = 0xff263042,
++        keyTextColor = 0xffedf2fa,
++        candidateTextColor = 0xffedf2fa,
++        candidateLabelColor = 0xff60a5fa,
++        candidateCommentColor = 0xff8a99b3,
++        altKeyBackgroundColor = 0xff1d2534,
++        altKeyTextColor = 0xff9fb0c8,
++        accentKeyBackgroundColor = 0xff3b82f6,
++        accentKeyTextColor = 0xffffffff,
++        keyPressHighlightColor = 0x2493c5fd,
++        keyShadowColor = 0xff0b0f17,
++        popupBackgroundColor = 0xff334157,
++        popupTextColor = 0xffffffff,
++        spaceBarColor = 0xff263042,
++        dividerColor = 0x1cffffff,
++        clipboardEntryColor = 0xff263042,
++        genericActiveBackgroundColor = 0xff3b82f6,
++        genericActiveForegroundColor = 0xffffffff
++    )
++
++    val WeTypeLight = Theme.Builtin(
++        name = "仿微信·清透白",
++        isDark = false,
++        backgroundColor = 0xffeceef1,
++        barColor = 0xfff7f8fa,
++        keyboardColor = 0xffeceef1,
++        keyBackgroundColor = 0xffffffff,
++        keyTextColor = 0xff22252a,
++        candidateTextColor = 0xff22252a,
++        candidateLabelColor = 0xff07c160,
++        candidateCommentColor = 0xff8c9199,
++        altKeyBackgroundColor = 0xffdcdfe5,
++        altKeyTextColor = 0xff5a5f68,
++        accentKeyBackgroundColor = 0xff07c160,
++        accentKeyTextColor = 0xffffffff,
++        keyPressHighlightColor = 0x14000000,
++        keyShadowColor = 0xffc8ccd3,
++        popupBackgroundColor = 0xffffffff,
++        popupTextColor = 0xff22252a,
++        spaceBarColor = 0xffffffff,
++        dividerColor = 0x12000000,
++        clipboardEntryColor = 0xffffffff,
++        genericActiveBackgroundColor = 0xff07c160,
++        genericActiveForegroundColor = 0xffffffff
++    )
++
++    val WeTypeDark = Theme.Builtin(
++        name = "仿微信·暗夜绿",
++        isDark = true,
++        backgroundColor = 0xff191919,
++        barColor = 0xff202020,
++        keyboardColor = 0xff191919,
++        keyBackgroundColor = 0xff353538,
++        keyTextColor = 0xffeaeaea,
++        candidateTextColor = 0xffeaeaea,
++        candidateLabelColor = 0xff07c160,
++        candidateCommentColor = 0xff8e8e93,
++        altKeyBackgroundColor = 0xff272729,
++        altKeyTextColor = 0xffaeaeb4,
++        accentKeyBackgroundColor = 0xff07c160,
++        accentKeyTextColor = 0xffffffff,
++        keyPressHighlightColor = 0x22ffffff,
++        keyShadowColor = 0xff0d0d0d,
++        popupBackgroundColor = 0xff47474a,
++        popupTextColor = 0xffffffff,
++        spaceBarColor = 0xff353538,
++        dividerColor = 0x18ffffff,
++        clipboardEntryColor = 0xff2e2e30,
++        genericActiveBackgroundColor = 0xff07c160,
++        genericActiveForegroundColor = 0xffffffff
++    )
++
++    val IOSLight = Theme.Builtin(
++        name = "仿iOS·极简白",
++        isDark = false,
++        backgroundColor = 0xffd3d7de,
++        barColor = 0xffecedf0,
++        keyboardColor = 0xffd3d7de,
++        keyBackgroundColor = 0xffffffff,
++        keyTextColor = 0xff1c1c1e,
++        candidateTextColor = 0xff1c1c1e,
++        candidateLabelColor = 0xff007aff,
++        candidateCommentColor = 0xff7c828d,
++        altKeyBackgroundColor = 0xffb5bbc4,
++        altKeyTextColor = 0xff3a3c42,
++        accentKeyBackgroundColor = 0xff007aff,
++        accentKeyTextColor = 0xffffffff,
++        keyPressHighlightColor = 0x16000000,
++        keyShadowColor = 0xff9297a0,
++        popupBackgroundColor = 0xffffffff,
++        popupTextColor = 0xff1c1c1e,
++        spaceBarColor = 0xffffffff,
++        dividerColor = 0x16000000,
++        clipboardEntryColor = 0xffffffff,
++        genericActiveBackgroundColor = 0xff007aff,
++        genericActiveForegroundColor = 0xffffffff
++    )
++
++    val IOSDark = Theme.Builtin(
++        name = "仿iOS·深空灰",
++        isDark = true,
++        backgroundColor = 0xff1c1c1e,
++        barColor = 0xff242426,
++        keyboardColor = 0xff1c1c1e,
++        keyBackgroundColor = 0xff464649,
++        keyTextColor = 0xfff5f5f7,
++        candidateTextColor = 0xfff5f5f7,
++        candidateLabelColor = 0xff0a84ff,
++        candidateCommentColor = 0xff98989d,
++        altKeyBackgroundColor = 0xff2e2e30,
++        altKeyTextColor = 0xffd8d8de,
++        accentKeyBackgroundColor = 0xff0a84ff,
++        accentKeyTextColor = 0xffffffff,
++        keyPressHighlightColor = 0x26ffffff,
++        keyShadowColor = 0xff0f0f10,
++        popupBackgroundColor = 0xff5a5a5e,
++        popupTextColor = 0xffffffff,
++        spaceBarColor = 0xff464649,
++        dividerColor = 0x1cffffff,
++        clipboardEntryColor = 0xff3a3a3c,
++        genericActiveBackgroundColor = 0xff0a84ff,
++        genericActiveForegroundColor = 0xffffffff
++    )
++
+     val MaterialLight = Theme.Builtin(
+         name = "MaterialLight",
+         isDark = false,
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/BaseInputView.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/BaseInputView.kt
+index a533be6..ac9cd63 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/BaseInputView.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/BaseInputView.kt
+@@ -18,6 +18,10 @@ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.launch
+ import org.fcitx.fcitx5.android.R
+ import org.fcitx.fcitx5.android.core.FcitxEvent
++import org.fcitx.fcitx5.android.core.FcitxKeyMapping
++import org.fcitx.fcitx5.android.core.KeyState
++import org.fcitx.fcitx5.android.core.KeyStates
++import org.fcitx.fcitx5.android.core.KeySym
+ import org.fcitx.fcitx5.android.daemon.FcitxConnection
+ import org.fcitx.fcitx5.android.data.InputFeedbacks
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+@@ -78,9 +82,22 @@ abstract class BaseInputView(
+     fun showCandidateActionMenu(idx: Int, text: String, view: View) {
+         candidateActionMenu?.dismiss()
+         candidateActionMenu = null
++        if (text.isEmpty()) return
+         service.lifecycleScope.launch {
+             val actions = fcitx.runOnReady { getCandidateActions(idx) }
+-            if (actions.isEmpty()) return@launch
++            val hasComposing = fcitx.runOnReady {
++                clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty()
++            }
++            val codePoints = mutableListOf<String>()
++            var off = 0
++            while (off < text.length) {
++                val cp = text.codePointAt(off)
++                codePoints.add(String(Character.toChars(cp)))
++                off += Character.charCount(cp)
++            }
++            val canSplitChars = codePoints.size in 2..5 && codePoints.any { it[0].code >= 0x4E00 }
++            if (actions.isEmpty() && !hasComposing && !canSplitChars) return@launch
++
+             InputFeedbacks.hapticFeedback(view, longPress = true)
+             candidateActionMenu = PopupMenu(themedContext, view).apply {
+                 menu.add(buildSpannedString {
+@@ -92,6 +109,27 @@ abstract class BaseInputView(
+                 }).apply {
+                     isEnabled = false
+                 }
++                if (hasComposing) {
++                    menu.item("置顶 / 取消置顶") {
++                        sendRimeCandidateHotkey(idx, 'p'.code)
++                    }
++                }
++                if (canSplitChars) {
++                    codePoints.distinct().forEach { ch ->
++                        menu.item("单字「$ch」") {
++                            service.postFcitxJob { reset() }
++                            service.commitText(ch)
++                        }
++                    }
++                }
++                if (hasComposing) {
++                    menu.item("降权此词") {
++                        sendRimeCandidateHotkey(idx, 'j'.code)
++                    }
++                    menu.item("永久拉黑此词") {
++                        sendRimeCandidateHotkey(idx, 'd'.code)
++                    }
++                }
+                 actions.forEach { action ->
+                     menu.item(action.text) {
+                         triggerCandidateAction(idx, action.id)
+@@ -105,6 +143,16 @@ abstract class BaseInputView(
+         }
+     }
+ 
++    private fun sendRimeCandidateHotkey(idx: Int, keyCode: Int) {
++        service.postFcitxJob {
++            val downSym = KeySym(FcitxKeyMapping.FcitxKey_Down)
++            repeat(idx.coerceIn(0, 35)) {
++                sendKey(downSym, KeyStates.Virtual)
++            }
++            sendKey(KeySym(keyCode), KeyStates(KeyState.Virtual, KeyState.Ctrl))
++        }
++    }
++
+     private val navbarBackground by ThemeManager.prefs.navbarBackground
+ 
+     protected fun getNavBarBottomInset(windowInsets: WindowInsets): Int {
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
+index 277f0c4..aac3414 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
+@@ -11,6 +11,7 @@ import android.content.pm.ActivityInfo
+ import android.content.res.ColorStateList
+ import android.content.res.Configuration
+ import android.graphics.Color
++import android.graphics.drawable.ColorDrawable
+ import android.graphics.drawable.Icon
+ import android.os.Build
+ import android.os.Bundle
+@@ -41,11 +42,18 @@ import androidx.autofill.inline.v1.InlineSuggestionUi
+ import androidx.core.view.updateLayoutParams
+ import androidx.lifecycle.lifecycleScope
+ import kotlinx.coroutines.CoroutineStart
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.channels.Channel
+ import kotlinx.coroutines.channels.consumeEach
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.isActive
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
+ import org.fcitx.fcitx5.android.R
++import org.fcitx.fcitx5.android.data.sync.CloudClipboardManager
++import org.fcitx.fcitx5.android.data.sync.NasRimeSyncManager
++import org.fcitx.fcitx5.android.core.CapabilityFlag
+ import org.fcitx.fcitx5.android.core.CapabilityFlags
+ import org.fcitx.fcitx5.android.core.FcitxAPI
+ import org.fcitx.fcitx5.android.core.FcitxEvent
+@@ -78,6 +86,7 @@ import splitties.dimensions.dp
+ import splitties.resources.styledColor
+ import timber.log.Timber
+ import kotlin.math.max
++import kotlin.math.min
+ 
+ class FcitxInputMethodService : LifecycleInputMethodService() {
+ 
+@@ -144,9 +153,28 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         prefs.keyboard.expandKeypressArea,
+         prefs.advanced.disableAnimation,
+         prefs.advanced.ignoreSystemWindowInsets,
++        ThemeManager.prefs.glassBlur,
+     )
+ 
++    private fun applyWindowGlassBlur(w: Window?) {
++        if (w == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
++        // IME SoftInputWindow spans the entire screen (MATCH_PARENT); never enable
++        // FLAG_BLUR_BEHIND or window background blur, otherwise the host app above
++        // the keyboard becomes blurred and unreadable. Keep glassmorphism strictly
++        // scoped inside InputView / KeyView.
++        runCatching {
++            w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
++            w.attributes = w.attributes.apply {
++                blurBehindRadius = 0
++            }
++            w.setBackgroundBlurRadius(0)
++        }.onFailure {
++            Timber.w(it, "clearWindowGlassBlur failed")
++        }
++    }
++
+     private fun replaceInputView(theme: Theme): InputView {
++        applyWindowGlassBlur(window?.window)
+         val newInputView = InputView(this, fcitx, theme)
+         setInputView(newInputView)
+         inputDeviceMgr.setInputView(newInputView)
+@@ -312,10 +340,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+             is FcitxEvent.IMChangeEvent -> {
+                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                     val im = event.data.uniqueName
+-                    val subtype = SubtypeManager.subtypeOf(im) ?: return
+-                    skipNextSubtypeChange = im
+-                    // [^1]: notify system that input method subtype has changed
+-                    switchInputMethod(InputMethodUtil.componentName, subtype)
++                    // Never persist temporary password/ASCII fallback (keyboard-us) into Android system subtype
++                    val isTempFallback = im == "keyboard-us" &&
++                        (capabilityFlags.has(CapabilityFlag.Password) || capabilityFlags.has(CapabilityFlag.Alpha))
++                    if (!isTempFallback) {
++                        val subtype = SubtypeManager.subtypeOf(im)
++                        if (subtype != null) {
++                            skipNextSubtypeChange = im
++                            // [^1]: notify system that input method subtype has changed
++                            switchInputMethod(InputMethodUtil.componentName, subtype)
++                        }
++                    }
+                 }
+                 if (inputDeviceMgr.evaluateOnInputMethodActivate()) {
+                     showStatusIcon(StatusIconMapping.fromEntry(event.data))
+@@ -348,8 +383,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         }
+     }
+ 
++    private val isRemoteDesktopApp: Boolean
++        get() = CapabilityFlags.isRemoteDesktopPackage(currentInputEditorInfo?.packageName)
++
++    private var lastEligibleSpaceTime: Long = 0L
++
++    fun resetDoubleSpaceTimer() {
++        lastEligibleSpaceTime = 0L
++    }
++
++    /**
++     * Quick double-tap space -> Chinese '。' or English '. ' when idle (disabled in remote desktop apps).
++     */
++    fun tryHandleDoubleSpacePeriod(isChinese: Boolean): Boolean {
++        if (isRemoteDesktopApp || composing.isNotEmpty()) {
++            lastEligibleSpaceTime = 0L
++            return false
++        }
++        val ic = currentInputConnection ?: return false
++        val now = SystemClock.uptimeMillis()
++        if (lastEligibleSpaceTime > 0L && now - lastEligibleSpaceTime <= 320L) {
++            val prev2 = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
++            lastEligibleSpaceTime = 0L
++            if (prev2.length == 2 && prev2[1] == ' ' && isSentenceEndEligible(prev2[0])) {
++                val period = if (isChinese) "。" else ". "
++                val curStart = selection.latest.start
++                ic.withBatchEdit {
++                    deleteSurroundingText(1, 0)
++                    commitText(period, 1)
++                }
++                if (curStart > 0) {
++                    selection.predict(curStart - 1 + period.length)
++                }
++                return true
++            }
++            return false
++        }
++        val prev1 = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
++        lastEligibleSpaceTime = if (prev1.length == 1 && isSentenceEndEligible(prev1[0])) now else 0L
++        return false
++    }
++
++    private fun isSentenceEndEligible(ch: Char): Boolean {
++        return ch.code in 0x4E00..0x9FFF || ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9'
++    }
++
+     private fun handleBackspaceKey() {
+         val lastSelection = selection.latest
++        // Smart pair-delete: inside empty auto-paired brackets like （|）, delete both chars in 1 tap
++        if (!isRemoteDesktopApp && composing.isEmpty() && lastSelection.isEmpty()) {
++            val ic = currentInputConnection
++            if (ic != null) {
++                val before = ic.getTextBeforeCursor(1, 0)?.toString()
++                val after = ic.getTextAfterCursor(1, 0)?.toString()
++                if (before != null && after != null && (before + after) in autoPairSymbols) {
++                    if (lastSelection.start > 0) {
++                        selection.predictOffset(-1)
++                    }
++                    ic.deleteSurroundingText(1, 1)
++                    return
++                }
++            }
++        }
+         if (lastSelection.isNotEmpty()) {
+             selection.predict(lastSelection.start)
+         } else if (lastSelection.start > 0) {
+@@ -419,11 +514,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         currentInputConnection.setSelection(target, target)
+     }
+ 
++    private val autoPairOpenMap = mapOf(
++        "（" to "（）",
++        "【" to "【】",
++        "「" to "「」",
++        "『" to "『』",
++        "《" to "《》",
++        "“" to "“”",
++        "(" to "()",
++        "[" to "[]",
++        "{" to "{}",
++        "\"" to "\"\"",
++        "`" to "``"
++    )
++    private val autoPairSymbols = setOf("（）", "「」", "『』", "【】", "《》", "“”", "‘’", "()", "[]", "{}", "\"\"", "``")
++    private val autoPairCloseSet = setOf("）", "】", "」", "』", "》", "”", ")", "]", "}", "\"", "`")
++
+     fun commitText(text: String, cursor: Int = -1) {
+         val ic = currentInputConnection ?: return
++        // In remote desktop clients (e.g. RustDesk), commit atomically without auto-pair/selection side effects
++        if (isRemoteDesktopApp) {
++            resetComposingState()
++            ic.commitText(text, 1)
++            return
++        }
++        // Selection auto-wrap: when text is highlighted and user taps an opening pair symbol,
++        // wrap the selected text instead of overwriting it.
++        if (cursor == -1 && composing.isEmpty()) {
++            val pairStr = autoPairOpenMap[text]
++            if (pairStr != null && pairStr.length == 2) {
++                val sel = ic.getSelectedText(0)?.toString()
++                if (!sel.isNullOrEmpty() && sel.length <= 2000) {
++                    val wrapped = "${pairStr[0]}$sel${pairStr[1]}"
++                    val baseStart = min(selection.latest.start, selection.latest.end).coerceAtLeast(0)
++                    resetComposingState()
++                    selection.predict(baseStart + wrapped.length)
++                    ic.commitText(wrapped, 1)
++                    return
++                }
++            }
++        }
++        // Smart skip-over: typing a closing bracket that is already right after cursor advances over it
++        if (cursor == -1 && composing.isEmpty() && text in autoPairCloseSet) {
++            val after = ic.getTextAfterCursor(1, 0)?.toString()
++            if (after == text) {
++                val curStart = selection.latest.start
++                if (curStart >= 0) {
++                    val next = curStart + 1
++                    selection.predict(next)
++                    ic.setSelection(next, next)
++                } else {
++                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
++                }
++                return
++            }
++        }
++        // Single-key auto-pair expansion: typing （ / 【 / 「 / 《 / ( / [ / { auto-completes closing pair
++        val expanded = if (cursor == -1) autoPairOpenMap[text] else null
++        val outText = expanded ?: text
++        val effectiveCursor = if (expanded != null || (cursor == -1 && outText in autoPairSymbols)) 1 else cursor
+         // when composing text equals commit content, finish composing text as-is
+-        if (composing.isNotEmpty() && composingText.toString() == text) {
+-            val c = if (cursor == -1) text.length else cursor
++        if (composing.isNotEmpty() && composingText.toString() == outText) {
++            val c = if (effectiveCursor == -1) outText.length else effectiveCursor
+             val target = composing.start + c
+             resetComposingState()
+             ic.withBatchEdit {
+@@ -439,14 +591,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         // or simply prepend before cursor
+         val start = if (composing.isEmpty()) selection.latest.start else composing.start
+         resetComposingState()
+-        if (cursor == -1) {
+-            selection.predict(start + text.length)
+-            ic.commitText(text, 1)
++        if (effectiveCursor == -1) {
++            selection.predict(start + outText.length)
++            ic.commitText(outText, 1)
++        } else if (start < 0) {
++            ic.commitText(outText, 1)
++            sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
+         } else {
+-            val target = start + cursor
++            val target = start + effectiveCursor
+             selection.predict(target)
+             ic.withBatchEdit {
+-                commitText(text, 1)
++                commitText(outText, 1)
+                 setSelection(target, target)
+             }
+         }
+@@ -491,6 +646,83 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         currentInputConnection?.commitText("", 1)
+     }
+ 
++    /**
++     * Clear all text in the current editor (for swipe-up on Backspace).
++     * Returns the cleared text when available so the toolbar can offer 1-tap undo.
++     */
++    fun clearCurrentInput(): String? {
++        val ic = currentInputConnection ?: return null
++        resetComposingState()
++        if (isRemoteDesktopApp) {
++            return null
++        }
++        val before = ic.getTextBeforeCursor(10000, 0)?.toString().orEmpty()
++        val selected = ic.getSelectedText(0)?.toString().orEmpty()
++        val after = ic.getTextAfterCursor(10000, 0)?.toString().orEmpty()
++        val cleared = before + selected + after
++        if (cleared.isNotEmpty()) {
++            selection.predict(0)
++            ic.withBatchEdit {
++                finishComposingText()
++                if (selected.isNotEmpty()) {
++                    commitText("", 1)
++                }
++                if (before.isNotEmpty() || after.isNotEmpty()) {
++                    deleteSurroundingText(before.length, after.length)
++                }
++            }
++            return cleared
++        }
++        ic.withBatchEdit {
++            finishComposingText()
++            performContextMenuAction(android.R.id.selectAll)
++            commitText("", 1)
++        }
++        selection.predict(0)
++        return null
++    }
++
++    /**
++     * Reads selected text (priority) or full text in the active editor for AI rewrite/translate.
++     * Returns Pair(text, isSelectionOnly).
++     */
++    fun getCurrentEditableText(): Pair<String, Boolean>? {
++        val ic = currentInputConnection ?: return null
++        if (isRemoteDesktopApp) return null
++        val selected = ic.getSelectedText(0)?.toString().orEmpty()
++        if (selected.isNotBlank()) return selected to true
++        val before = ic.getTextBeforeCursor(4000, 0)?.toString().orEmpty()
++        val after = ic.getTextAfterCursor(4000, 0)?.toString().orEmpty()
++        val full = before + after
++        return if (full.isNotBlank()) full to false else null
++    }
++
++    fun replaceCurrentEditableText(newText: String, wasSelection: Boolean): Boolean {
++        val ic = currentInputConnection ?: return false
++        if (isRemoteDesktopApp) return false
++        resetComposingState()
++        if (wasSelection) {
++            val baseStart = min(selection.latest.start, selection.latest.end).coerceAtLeast(0)
++            selection.predict(baseStart + newText.length)
++            ic.withBatchEdit {
++                finishComposingText()
++                commitText(newText, 1)
++            }
++            return true
++        }
++        val before = ic.getTextBeforeCursor(4000, 0)?.toString().orEmpty()
++        val after = ic.getTextAfterCursor(4000, 0)?.toString().orEmpty()
++        selection.predict(newText.length)
++        ic.withBatchEdit {
++            finishComposingText()
++            if (before.isNotEmpty() || after.isNotEmpty()) {
++                deleteSurroundingText(before.length, after.length)
++            }
++            commitText(newText, 1)
++        }
++        return true
++    }
++
+     fun sendCombinationKeyEvents(
+         keyEventCode: Int,
+         alt: Boolean = false,
+@@ -674,6 +906,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+     }
+ 
+     private var firstBindInput = true
++    private var lastNormalFieldKey: String = ""
++    private var pendingEnsureChineseOnView = false
++    private var cloudClipPollJob: Job? = null
+ 
+     override fun onBindInput() {
+         val uid = currentInputBinding.uid
+@@ -685,16 +920,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         }
+         if (firstBindInput) {
+             firstBindInput = false
+-            // only use input method from subtype for the first `onBindInput`, because
+-            // 1. fcitx has `ShareInputState` option, thus reading input method from subtype
+-            //    everytime would ruin `ShareInputState=Program`
+-            // 2. im from subtype should be read once, when user changes input method from other
+-            //    app to a subtype of ours via system input method picker (on 34+)
+-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+-                val subtype = inputMethodManager.currentInputMethodSubtype ?: return
+-                val im = SubtypeManager.inputMethodOf(subtype)
+-                postFcitxJob {
+-                    activateIme(im)
++            // Always prefer Chinese (rime) on cold bind instead of a stale keyboard-us system subtype
++            postFcitxJob {
++                val enabled = enabledIme()
++                if (enabled.any { it.uniqueName == "rime" }) {
++                    activateIme("rime")
+                 }
+             }
+         }
+@@ -720,6 +950,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+                 skipNextSubtypeChange = null
+                 return
+             }
++            // Ignore system-initiated hijacks to keyboard-us on non-password fields
++            if (im == "keyboard-us" && !capabilityFlags.has(CapabilityFlag.Password)) {
++                return
++            }
+             postFcitxJob {
+                 activateIme(im)
+             }
+@@ -733,12 +967,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         // right cursor position, try to workaround this would simply introduce more bugs.
+         selection.resetTo(attribute.initialSelStart, attribute.initialSelEnd)
+         resetComposingState()
++        resetDoubleSpaceTimer()
+         val flags = CapabilityFlags.fromEditorInfo(attribute)
+         capabilityFlags = flags
+         // EditorInfo may change between onStartInput and onStartInputView
+         inputDeviceMgr.notifyOnStartInput(attribute)
+         Timber.d("onStartInput: initialSel=${selection.current}, restarting=$restarting")
+         val isNullType = attribute.isTypeNull()
++        val inputClass = attribute.inputType and InputType.TYPE_MASK_CLASS
++        val isPasswordOrSpecial = flags.has(CapabilityFlag.Password) ||
++            flags.has(CapabilityFlag.Disable) ||
++            inputClass == InputType.TYPE_CLASS_NUMBER ||
++            inputClass == InputType.TYPE_CLASS_PHONE ||
++            inputClass == InputType.TYPE_CLASS_DATETIME
++        val fieldKey = "${attribute.packageName}:${attribute.fieldId}:${attribute.inputType}"
++        val isNewNormalField = !isPasswordOrSpecial && (!restarting || fieldKey != lastNormalFieldKey)
++        if (!isPasswordOrSpecial) {
++            lastNormalFieldKey = fieldKey
++            pendingEnsureChineseOnView = isNewNormalField
++        } else {
++            // Reset so returning to the previous normal field after a password box restores Chinese
++            lastNormalFieldKey = ""
++            pendingEnsureChineseOnView = false
++        }
+         // wait until InputContext created/activated
+         postFcitxJob {
+             if (restarting) {
+@@ -754,14 +1005,32 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+             if (!isNullType) {
+                 focus(true)
+             }
++            // Mobile UX: always default back to Chinese (rime) when entering a new normal text field
++            // so password/URL/form fields or prior toggles never leave the phone stuck in English.
++            if (isNewNormalField && currentIme().uniqueName != "rime") {
++                if (enabledIme().any { it.uniqueName == "rime" }) {
++                    activateIme("rime")
++                }
++            }
+         }
+     }
+ 
+     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+         Timber.d("onStartInputView: restarting=$restarting")
++        val ensureChinese = pendingEnsureChineseOnView
++        pendingEnsureChineseOnView = false
+         postFcitxJob {
+             focus(true)
++            if (ensureChinese && currentIme().uniqueName != "rime") {
++                if (enabledIme().any { it.uniqueName == "rime" }) {
++                    activateIme("rime")
++                }
++            }
+         }
++        lifecycleScope.launch(Dispatchers.IO) {
++            NasRimeSyncManager.syncIfDue(this@FcitxInputMethodService, fcitx)
++        }
++        startLiveCloudClipboardPolling()
+         if (inputDeviceMgr.evaluateOnStartInputView(info, this)) {
+             // because onStartInputView will always be called after onStartInput,
+             // editorInfo and capFlags should be up-to-date
+@@ -791,6 +1060,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         cursorUpdateIndex += 1
+         Timber.d("onUpdateSelection: old=[$oldSelStart,$oldSelEnd] new=[$newSelStart,$newSelEnd] cand=[$candidatesStart,$candidatesEnd]")
+         handleCursorUpdate(
++            oldSelStart,
++            oldSelEnd,
+             newSelStart,
+             newSelEnd,
+             candidatesStart,
+@@ -856,6 +1127,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+     }
+ 
+     private fun handleCursorUpdate(
++        oldSelStart: Int,
++        oldSelEnd: Int,
+         newSelStart: Int,
+         newSelEnd: Int,
+         newComposingStart: Int,
+@@ -880,6 +1153,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         if (newSelStart != newSelEnd) return
+         // do reset if composing is empty && input panel is not empty
+         if (composing.isEmpty()) {
++            // When ClientPreedit is disabled (e.g. remote desktop / TYPE_NULL), ignore no-op selection
++            // callbacks so spurious cursor updates never wipe the keyboard-side preedit mid-typing.
++            if (!capabilityFlags.has(CapabilityFlag.Preedit) &&
++                (isRemoteDesktopApp || (oldSelStart == newSelStart && oldSelEnd == newSelEnd))
++            ) {
++                return
++            }
+             postFcitxJob {
+                 if (!isEmpty()) {
+                     Timber.d("handleCursorUpdate: reset")
+@@ -1049,7 +1329,30 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         return inputView?.handleInlineSuggestions(response) == true
+     }
+ 
++    private fun startLiveCloudClipboardPolling() {
++        cloudClipPollJob?.cancel()
++        cloudClipPollJob = lifecycleScope.launch(Dispatchers.IO) {
++            while (isActive) {
++                val cloudEv = CloudClipboardManager.syncOnKeyboardOpen(this@FcitxInputMethodService)
++                if (cloudEv != null) {
++                    withContext(Dispatchers.Main) {
++                        inputView?.onCloudClipboardSynced(cloudEv)
++                    }
++                }
++                delay(2500L)
++            }
++        }
++    }
++
++    override fun onWindowHidden() {
++        cloudClipPollJob?.cancel()
++        cloudClipPollJob = null
++        super.onWindowHidden()
++    }
++
+     override fun onFinishInputView(finishingInput: Boolean) {
++        cloudClipPollJob?.cancel()
++        cloudClipPollJob = null
+         Timber.d("onFinishInputView: finishingInput=$finishingInput")
+         decorLocationUpdated = false
+         inputDeviceMgr.onFinishInputView()
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
+index 261d815..c34d297 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
+@@ -7,25 +7,34 @@ package org.fcitx.fcitx5.android.input
+ 
+ import android.annotation.SuppressLint
+ import android.content.res.Configuration
++import android.graphics.Color
+ import android.graphics.Point
++import android.graphics.drawable.ColorDrawable
++import android.graphics.drawable.GradientDrawable
++import android.graphics.drawable.LayerDrawable
+ import android.os.Build
++import android.view.Gravity
+ import android.view.View
+ import android.view.WindowInsets
+ import android.view.inputmethod.EditorInfo
+ import android.view.inputmethod.InlineSuggestionsResponse
+ import android.widget.ImageView
++import android.widget.LinearLayout
+ import androidx.annotation.Keep
+ import androidx.annotation.RequiresApi
+ import androidx.core.view.updateLayoutParams
++import org.fcitx.fcitx5.android.R
+ import org.fcitx.fcitx5.android.core.CapabilityFlags
+ import org.fcitx.fcitx5.android.core.FcitxEvent
+ import org.fcitx.fcitx5.android.daemon.FcitxConnection
+ import org.fcitx.fcitx5.android.daemon.launchOnReady
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
++import org.fcitx.fcitx5.android.data.sync.CloudClipboardManager
+ import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
+ import org.fcitx.fcitx5.android.data.theme.Theme
+ import org.fcitx.fcitx5.android.data.theme.ThemeManager
+ import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
++import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
+ import org.fcitx.fcitx5.android.input.broadcast.InputBroadcaster
+ import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
+ import org.fcitx.fcitx5.android.input.broadcast.PunctuationComponent
+@@ -35,6 +44,7 @@ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
+ import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase.DisplayMetrics
+ import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase.RealSize
+ import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
++import org.fcitx.fcitx5.android.input.keyboard.OneHandedMode
+ import org.fcitx.fcitx5.android.input.picker.emojiPicker
+ import org.fcitx.fcitx5.android.input.picker.emoticonPicker
+ import org.fcitx.fcitx5.android.input.picker.symbolPicker
+@@ -82,12 +92,42 @@ class InputView(
+ 
+     private val placeholderOnClickListener = OnClickListener { }
+ 
+-    // use clickable view as padding, so MotionEvent can be split to padding view and keyboard view
+-    private val leftPaddingSpace = view(::View) {
+-        setOnClickListener(placeholderOnClickListener)
++    private fun createOneHandedDock(flipToMode: OneHandedMode, flipIconRes: Int): LinearLayout {
++        val dock = LinearLayout(themedContext).apply {
++            id = View.generateViewId()
++            orientation = LinearLayout.VERTICAL
++            gravity = Gravity.CENTER
++            setOnClickListener(placeholderOnClickListener)
++        }
++        val expandBtn = ToolButton(themedContext, R.drawable.ic_fcitx_status_fullwidth_active, theme).apply {
++            contentDescription = themedContext.getString(R.string.one_handed_mode_off)
++            setOnClickListener {
++                keyboardPrefs.oneHandedMode.setValue(OneHandedMode.Off)
++            }
++        }
++        val flipBtn = ToolButton(themedContext, flipIconRes, theme).apply {
++            contentDescription = themedContext.getString(R.string.one_handed_mode)
++            setOnClickListener {
++                keyboardPrefs.oneHandedMode.setValue(flipToMode)
++            }
++        }
++        val btnW = dp(42)
++        val btnH = dp(46)
++        dock.addView(expandBtn, LinearLayout.LayoutParams(btnW, btnH).apply {
++            bottomMargin = dp(10)
++        })
++        dock.addView(flipBtn, LinearLayout.LayoutParams(btnW, btnH).apply {
++            topMargin = dp(10)
++        })
++        return dock
+     }
+-    private val rightPaddingSpace = view(::View) {
+-        setOnClickListener(placeholderOnClickListener)
++
++    // use clickable container as padding & optional one-handed dock
++    private val leftPaddingSpace by lazy {
++        createOneHandedDock(OneHandedMode.Left, R.drawable.ic_baseline_arrow_back_24)
++    }
++    private val rightPaddingSpace by lazy {
++        createOneHandedDock(OneHandedMode.Right, R.drawable.ic_baseline_arrow_forward_24)
+     }
+     private val bottomPaddingSpace = view(::View) {
+         // height as keyboardBottomPadding
+@@ -140,6 +180,7 @@ class InputView(
+     private val keyboardSidePaddingLandscape = keyboardPrefs.keyboardSidePaddingLandscape
+     private val keyboardBottomPadding = keyboardPrefs.keyboardBottomPadding
+     private val keyboardBottomPaddingLandscape = keyboardPrefs.keyboardBottomPaddingLandscape
++    private val oneHandedMode = keyboardPrefs.oneHandedMode
+ 
+     private val advancedPrefs = AppPrefs.getInstance().advanced
+     private val keyboardHeightPercentBase = advancedPrefs.keyboardHeightPercentBase
+@@ -152,6 +193,7 @@ class InputView(
+         keyboardBottomPadding,
+         keyboardBottomPaddingLandscape,
+         keyboardHeightPercentBase,
++        oneHandedMode,
+     )
+ 
+     private val keyboardHeightPx: Int
+@@ -222,7 +264,30 @@ class InputView(
+ 
+         broadcaster.onImeUpdate(fcitx.runImmediately { inputMethodEntryCached })
+ 
+-        customBackground.imageDrawable = theme.backgroundDrawable(keyBorder)
++        val glassEnabled = ThemeManager.prefs.glassBlur.getValue() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
++        val hasCustomBgImage = theme is Theme.Custom && theme.backgroundImage != null
++        customBackground.imageDrawable = if (glassEnabled && !hasCustomBgImage) {
++            val baseColor = if (keyBorder) theme.backgroundColor else theme.keyboardColor
++            val alpha = if (theme.isDark) 0.88f else 0.92f
++            val glassTint = Color.argb(
++                (255 * alpha).toInt(),
++                Color.red(baseColor),
++                Color.green(baseColor),
++                Color.blue(baseColor)
++            )
++            val topRimColor = if (theme.isDark) 0x2EFFFFFF else 0xB3FFFFFF.toInt()
++            val fillDrawable = ColorDrawable(glassTint)
++            val topHairline = GradientDrawable().apply {
++                shape = GradientDrawable.RECTANGLE
++                setColor(topRimColor)
++            }
++            LayerDrawable(arrayOf(fillDrawable, topHairline)).apply {
++                setLayerGravity(1, Gravity.TOP or Gravity.FILL_HORIZONTAL)
++                setLayerHeight(1, dp(1))
++            }
++        } else {
++            theme.backgroundDrawable(keyBorder)
++        }
+ 
+         keyboardView = constraintLayout {
+             // allow MotionEvent to be delivered to keyboard while pressing on padding views.
+@@ -288,8 +353,29 @@ class InputView(
+             height = keyboardBottomPaddingPx
+         }
+         val sidePadding = keyboardSidePaddingPx
+-        if (sidePadding == 0) {
+-            // hide side padding space views when unnecessary
++        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
++        val activeOneHand = if (isLandscape) OneHandedMode.Off else oneHandedMode.getValue()
++        val oneHandGutter = (resources.displayMetrics.widthPixels * 0.18f).toInt().coerceAtLeast(dp(56))
++
++        val leftWidth = when (activeOneHand) {
++            OneHandedMode.Right -> oneHandGutter
++            else -> sidePadding
++        }
++        val rightWidth = when (activeOneHand) {
++            OneHandedMode.Left -> oneHandGutter
++            else -> sidePadding
++        }
++
++        fun setDockButtonsVisible(dock: LinearLayout, show: Boolean) {
++            val vis = if (show) VISIBLE else GONE
++            for (i in 0 until dock.childCount) {
++                dock.getChildAt(i).visibility = vis
++            }
++        }
++        setDockButtonsVisible(leftPaddingSpace, activeOneHand == OneHandedMode.Right)
++        setDockButtonsVisible(rightPaddingSpace, activeOneHand == OneHandedMode.Left)
++
++        if (leftWidth == 0 && rightWidth == 0) {
+             leftPaddingSpace.visibility = GONE
+             rightPaddingSpace.visibility = GONE
+             windowManager.view.updateLayoutParams<LayoutParams> {
+@@ -299,23 +385,25 @@ class InputView(
+                 endOfParent()
+             }
+         } else {
+-            leftPaddingSpace.visibility = VISIBLE
+-            rightPaddingSpace.visibility = VISIBLE
++            leftPaddingSpace.visibility = if (leftWidth > 0) VISIBLE else GONE
++            rightPaddingSpace.visibility = if (rightWidth > 0) VISIBLE else GONE
+             leftPaddingSpace.updateLayoutParams {
+-                width = sidePadding
++                width = leftWidth
+             }
+             rightPaddingSpace.updateLayoutParams {
+-                width = sidePadding
++                width = rightWidth
+             }
+             windowManager.view.updateLayoutParams<LayoutParams> {
+                 startToStart = unset
+                 endToEnd = unset
+-                startToEndOf(leftPaddingSpace)
+-                endToStartOf(rightPaddingSpace)
++                startToEnd = unset
++                endToStart = unset
++                if (leftWidth > 0) startToEndOf(leftPaddingSpace) else startOfParent()
++                if (rightWidth > 0) endToStartOf(rightPaddingSpace) else endOfParent()
+             }
+         }
+-        preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
+-        kawaiiBar.view.setPadding(sidePadding, 0, sidePadding, 0)
++        preedit.ui.root.setPadding(leftWidth, 0, rightWidth, 0)
++        kawaiiBar.view.setPadding(leftWidth, 0, rightWidth, 0)
+     }
+ 
+     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+@@ -377,6 +465,10 @@ class InputView(
+         broadcaster.onSelectionUpdate(start, end)
+     }
+ 
++    fun onCloudClipboardSynced(ev: CloudClipboardManager.SyncEvent) {
++        kawaiiBar.onCloudClipboardSynced(ev)
++    }
++
+     @RequiresApi(Build.VERSION_CODES.R)
+     fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
+         return kawaiiBar.handleInlineSuggestions(response)
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
+index fe90eda..3e3fd43 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
+@@ -4,8 +4,16 @@
+  */
+ package org.fcitx.fcitx5.android.input.bar
+ 
++import android.content.ClipData
++import android.content.Context
+ import android.graphics.Color
++import android.graphics.Typeface
++import android.net.Uri
+ import android.os.Build
++import android.text.SpannableStringBuilder
++import android.text.Spanned
++import android.text.style.ForegroundColorSpan
++import android.text.style.StyleSpan
+ import android.util.Size
+ import android.view.KeyEvent
+ import android.view.View
+@@ -15,6 +23,8 @@ import android.view.inputmethod.InlineSuggestion
+ import android.view.inputmethod.InlineSuggestionsResponse
+ import android.view.inputmethod.InputMethodSubtype
+ import android.widget.FrameLayout
++import android.widget.PopupMenu
++import android.widget.Toast
+ import android.widget.ViewAnimator
+ import android.widget.inline.InlineContentView
+ import androidx.annotation.Keep
+@@ -30,8 +40,15 @@ import org.fcitx.fcitx5.android.R
+ import org.fcitx.fcitx5.android.core.CapabilityFlag
+ import org.fcitx.fcitx5.android.core.CapabilityFlags
+ import org.fcitx.fcitx5.android.core.FcitxEvent.CandidateListEvent
++import org.fcitx.fcitx5.android.core.InputMethodEntry
++import org.fcitx.fcitx5.android.core.KeyStates
++import org.fcitx.fcitx5.android.core.KeySym
++import org.fcitx.fcitx5.android.data.ai.AiAssistManager
+ import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
++import org.fcitx.fcitx5.android.data.clipboard.OtpExtractor
+ import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
++import org.fcitx.fcitx5.android.data.sync.CloudClipboardManager
++import org.fcitx.fcitx5.android.data.voice.OfflineVoiceManager
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+ import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
+ import org.fcitx.fcitx5.android.data.theme.ThemeManager
+@@ -61,6 +78,8 @@ import org.fcitx.fcitx5.android.input.dependency.theme
+ import org.fcitx.fcitx5.android.input.editing.TextEditingWindow
+ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
+ import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
++import org.fcitx.fcitx5.android.input.keyboard.KeyAction
++import org.fcitx.fcitx5.android.input.keyboard.KeyActionListener
+ import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
+ import org.fcitx.fcitx5.android.input.popup.PopupComponent
+ import org.fcitx.fcitx5.android.input.status.StatusAreaWindow
+@@ -104,9 +123,16 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+     private val expandToolbarByDefault by prefs.keyboard.expandToolbarByDefault
+     private val toolbarNumRowOnPassword by prefs.keyboard.toolbarNumRowOnPassword
+     private val showVoiceInputButton by prefs.keyboard.showVoiceInputButton
++    private val voiceAiPolish = prefs.keyboard.voiceAiPolish
+     private val preferredVoiceInput by prefs.keyboard.preferredVoiceInput
+ 
+     private var clipboardTimeoutJob: Job? = null
++    private var pendingUndoClearText: String? = null
++    private var pendingOtpCode: String? = null
++    private var pendingCloudText: String? = null
++    private var pendingCloudImageUri: Uri? = null
++    private var aiBusy: Boolean = false
++    private var aiPopupMenu: PopupMenu? = null
+ 
+     private var isClipboardFresh: Boolean = false
+     private var isInlineSuggestionPresent: Boolean = false
+@@ -122,14 +148,37 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+     private val onClipboardUpdateListener =
+         ClipboardManager.OnClipboardUpdateListener {
+             if (!clipboardSuggestion.getValue()) return@OnClipboardUpdateListener
++            pendingUndoClearText = null
++            pendingOtpCode = null
++            pendingCloudText = null
++            pendingCloudImageUri = null
+             service.lifecycleScope.launch {
+                 if (it.text.isEmpty()) {
+                     isClipboardFresh = false
+                 } else {
+-                    idleUi.clipboardUi.text.text = if (it.sensitive && clipboardMaskSensitive) {
+-                        ClipboardEntry.BULLET.repeat(min(42, it.text.length))
+-                    } else {
+-                        it.text.take(42)
++                    val extractedOtp = OtpExtractor.extract(it.text, it.sensitive)
++                    pendingOtpCode = extractedOtp
++                    idleUi.clipboardUi.text.text = when {
++                        it.sensitive && clipboardMaskSensitive -> {
++                            ClipboardEntry.BULLET.repeat(min(42, it.text.length))
++                        }
++                        extractedOtp != null -> {
++                            SpannableStringBuilder("验证码 $extractedOtp · 点击填入").apply {
++                                setSpan(
++                                    ForegroundColorSpan(theme.accentKeyBackgroundColor),
++                                    4,
++                                    4 + extractedOtp.length,
++                                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
++                                )
++                                setSpan(
++                                    StyleSpan(Typeface.BOLD),
++                                    4,
++                                    4 + extractedOtp.length,
++                                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
++                                )
++                            }
++                        }
++                        else -> it.text.take(42)
+                     }
+                     isClipboardFresh = true
+                     launchClipboardTimeoutJob()
+@@ -168,8 +217,44 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+         if (timeout < 0L) return
+         clipboardTimeoutJob = service.lifecycleScope.launch {
+             delay(timeout)
++            pendingUndoClearText = null
++            pendingOtpCode = null
+             isClipboardFresh = false
+             clipboardTimeoutJob = null
++            evalIdleUiState()
++        }
++    }
++
++    fun showUndoClear(clearedText: String) {
++        pendingUndoClearText = clearedText
++        pendingOtpCode = null
++        val preview = clearedText.replace('\n', ' ').trim().take(18)
++        val label = if (preview.isNotEmpty()) "撤销清空 · $preview" else "撤销清空"
++        idleUi.clipboardUi.text.text = SpannableStringBuilder(label).apply {
++            setSpan(
++                ForegroundColorSpan(theme.accentKeyBackgroundColor),
++                0,
++                4,
++                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
++            )
++            setSpan(
++                StyleSpan(Typeface.BOLD),
++                0,
++                4,
++                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
++            )
++        }
++        isClipboardFresh = true
++        evalIdleUiState(fromUser = true)
++        clipboardTimeoutJob?.cancel()
++        clipboardTimeoutJob = service.lifecycleScope.launch {
++            delay(6000L)
++            if (pendingUndoClearText === clearedText) {
++                pendingUndoClearText = null
++                isClipboardFresh = false
++                clipboardTimeoutJob = null
++                evalIdleUiState()
++            }
+         }
+     }
+ 
+@@ -209,7 +294,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+     // - If vertical is dominant and down, hide keyboard.
+     private val swipeHideKeyboardCallback = CustomGestureView.OnGestureListener { v, e ->
+         require(v is ToolButton)
+-        val numberRowAvailable = isCapabilityFlagsPassword && !isKeyboardLayoutNumber
++        val numberRowAvailable = !isKeyboardLayoutNumber
+         if (numberRowAvailable) {
+             val dir = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1 else -1
+             // `e.x` and `e.y` are relative to the view's top-left corner
+@@ -257,8 +342,265 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+     private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
+ 
+     private val switchToVoiceInputCallback = View.OnClickListener {
+-        val (id, subtype) = voiceInputSubtype ?: return@OnClickListener
+-        InputMethodUtil.switchInputMethod(service, id, subtype)
++        if (OfflineVoiceManager.isModelInstalled(service) || voiceInputSubtype == null) {
++            triggerOfflineVoiceInput()
++        } else {
++            val (id, subtype) = voiceInputSubtype ?: return@OnClickListener
++            InputMethodUtil.switchInputMethod(service, id, subtype)
++        }
++    }
++
++    private fun injectRimeChars(prefix: String) {
++        service.postFcitxJob {
++            if (currentIme().uniqueName != "rime" && enabledIme().any { it.uniqueName == "rime" }) {
++                activateIme("rime")
++            }
++            reset()
++            for (ch in prefix) {
++                sendKey(KeySym(ch.code), KeyStates.Virtual)
++            }
++        }
++    }
++
++    fun onCloudClipboardSynced(ev: CloudClipboardManager.SyncEvent) {
++        pendingUndoClearText = null
++        pendingOtpCode = null
++        val dev = ev.item.deviceLabel()
++        if (ev.item.type == "image") {
++            pendingCloudText = null
++            pendingCloudImageUri = ev.imageUri
++            val label = "🖼️ [$dev] 图片已存相册并复制"
++            idleUi.clipboardUi.text.text = SpannableStringBuilder(label).apply {
++                setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, label.length.coerceAtMost(10), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                setSpan(StyleSpan(Typeface.BOLD), 0, label.length.coerceAtMost(10), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++            }
++        } else if (!ev.text.isNullOrEmpty()) {
++            pendingCloudText = ev.text
++            pendingCloudImageUri = null
++            val oneLine = ev.text.replace(Regex("\\s+"), " ").trim()
++            val short = if (oneLine.length > 26) oneLine.take(26) + "…" else oneLine
++            idleUi.clipboardUi.text.text = SpannableStringBuilder("☁️ [$dev] $short").apply {
++                setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, dev.length + 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                setSpan(StyleSpan(Typeface.BOLD), 0, dev.length + 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++            }
++        } else {
++            return
++        }
++        isClipboardFresh = true
++        launchClipboardTimeoutJob()
++        evalIdleUiState(fromUser = true)
++    }
++
++    private fun showCloudHistoryMenu(anchor: View) {
++        Toast.makeText(service, "正在拉取跨端剪贴板历史…", Toast.LENGTH_SHORT).show()
++        service.lifecycleScope.launch {
++            val items = CloudClipboardManager.fetchHistory(service)
++            if (items.isEmpty()) {
++                Toast.makeText(service, "暂无跨端同步记录", Toast.LENGTH_SHORT).show()
++                return@launch
++            }
++            aiPopupMenu?.dismiss()
++            val popup = PopupMenu(context, anchor)
++            val m = popup.menu
++            items.take(12).forEachIndexed { idx, it ->
++                val icon = if (it.type == "image") "🖼️" else "📋"
++                val title = "$icon [${it.deviceLabel()}] ${it.preview}"
++                m.add(0, idx, idx, title).setOnMenuItemClickListener { _ ->
++                    service.lifecycleScope.launch {
++                        val ev = CloudClipboardManager.fetchAndApplyItem(service, it)
++                        if (ev != null) {
++                            onCloudClipboardSynced(ev)
++                            if (ev.text != null) {
++                                service.commitText(ev.text)
++                            } else {
++                                Toast.makeText(service, "图片已存相册并复制，可直接在聊天中发送", Toast.LENGTH_SHORT).show()
++                            }
++                        } else {
++                            Toast.makeText(service, "下载失败", Toast.LENGTH_SHORT).show()
++                        }
++                    }
++                    true
++                }
++            }
++            aiPopupMenu = popup
++            popup.show()
++        }
++    }
++
++    fun showQuickCmdMenu(anchor: View) {
++        aiPopupMenu?.dismiss()
++        val popup = PopupMenu(context, anchor)
++        val menu = popup.menu
++        val quickCmds = listOf(
++            "😀 搜 Emoji 表情 (/em/)" to "/em/",
++            "✨ 搜超级符号 (/sym/)" to "/sym/",
++            "🧮 即时计算器 (/=)" to "/=",
++            "🛠 开发者工具箱 (dT)" to "dT",
++            "🔐 随机密码 (/mima)" to "/mima",
++            "💰 人民币大写 (R)" to "R",
++            "📅 节假日倒计时 (djr)" to "djr",
++            "❓ 全部命令列表 (/?)" to "/?"
++        )
++        quickCmds.forEachIndexed { i, (label, prefix) ->
++            menu.add(0, 110 + i, i, label).setOnMenuItemClickListener {
++                injectRimeChars(prefix)
++                true
++            }
++        }
++        aiPopupMenu = popup
++        popup.show()
++    }
++
++    fun showCloudClipMenu(anchor: View) {
++        aiPopupMenu?.dismiss()
++        val popup = PopupMenu(context, anchor)
++        val menu = popup.menu
++        menu.add(0, 201, 0, "🔄 立即同步最新 Mac 文本/图片").setOnMenuItemClickListener {
++            service.lifecycleScope.launch {
++                val ev = CloudClipboardManager.syncOnKeyboardOpen(service, force = true)
++                if (ev != null) {
++                    onCloudClipboardSynced(ev)
++                } else {
++                    Toast.makeText(service, "已是最新，或未检测到 Mac 新内容", Toast.LENGTH_SHORT).show()
++                }
++            }
++            true
++        }
++        menu.add(0, 202, 1, "📤 传手机最新截图到 Mac").setOnMenuItemClickListener {
++            Toast.makeText(service, "正在上传手机最新图片到 Mac…", Toast.LENGTH_SHORT).show()
++            service.lifecycleScope.launch {
++                val r = CloudClipboardManager.uploadLatestGalleryImage(service)
++                r.onSuccess { msg ->
++                    Toast.makeText(service, "📤 $msg（1秒后 Mac 可 ⌘V）", Toast.LENGTH_LONG).show()
++                }.onFailure { err ->
++                    Toast.makeText(service, "上传失败：${err.message}", Toast.LENGTH_LONG).show()
++                }
++            }
++            true
++        }
++        menu.add(0, 203, 2, "📜 浏览跨端历史（文本+图片）").setOnMenuItemClickListener {
++            showCloudHistoryMenu(anchor)
++            true
++        }
++        aiPopupMenu = popup
++        popup.show()
++    }
++
++    fun showAiMenu(anchor: View) {
++        aiPopupMenu?.dismiss()
++        val popup = PopupMenu(context, anchor)
++        val menu = popup.menu
++        val modes = listOf(
++            AiAssistManager.Mode.Polish,
++            AiAssistManager.Mode.Translate,
++            AiAssistManager.Mode.Polite,
++            AiAssistManager.Mode.Report
++        )
++        modes.forEachIndexed { idx, mode ->
++            menu.add(0, idx, idx, mode.label).setOnMenuItemClickListener {
++                runAiOnEditor(mode)
++                true
++            }
++        }
++        val asrOn = voiceAiPolish.getValue()
++        val asrLabel = if (asrOn) "🎙️ 语音自动 AI 补标点：开" else "🎙️ 语音自动 AI 补标点：关"
++        menu.add(1, 99, 10, asrLabel).setOnMenuItemClickListener {
++            val next = !voiceAiPolish.getValue()
++            voiceAiPolish.setValue(next)
++            Toast.makeText(
++                service,
++                if (next) "语音识别后将自动 AI 补标点纠错" else "已关闭语音 AI 后处理（纯离线直出）",
++                Toast.LENGTH_SHORT
++            ).show()
++            true
++        }
++        aiPopupMenu = popup
++        popup.show()
++    }
++
++    private fun runAiOnEditor(mode: AiAssistManager.Mode) {
++        if (aiBusy) return
++        if (!AiAssistManager.hasKey(service)) {
++            Toast.makeText(service, "AI 网关密钥未就绪", Toast.LENGTH_SHORT).show()
++            return
++        }
++        val editable = service.getCurrentEditableText()
++        if (editable == null || editable.first.isBlank()) {
++            Toast.makeText(service, "输入框暂无可处理文本", Toast.LENGTH_SHORT).show()
++            return
++        }
++        val (srcText, isSelection) = editable
++        aiBusy = true
++        pendingUndoClearText = null
++        pendingOtpCode = null
++        idleUi.clipboardUi.text.text = "⏳ ${mode.label}中…"
++        isClipboardFresh = true
++        evalIdleUiState(fromUser = true)
++
++        service.lifecycleScope.launch {
++            val res = AiAssistManager.run(service, mode, srcText, timeoutMs = 8000)
++            aiBusy = false
++            res.onSuccess { out ->
++                service.replaceCurrentEditableText(out, isSelection)
++                showUndoClear(srcText)
++                idleUi.clipboardUi.text.text = SpannableStringBuilder("✨ 已替换 · 点此撤销原文").apply {
++                    setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                    setSpan(StyleSpan(Typeface.BOLD), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++                }
++            }.onFailure { err ->
++                idleUi.clipboardUi.text.text = "AI 失败：${err.message?.take(20) ?: "网络不可用"}"
++                clipboardTimeoutJob?.cancel()
++                clipboardTimeoutJob = service.lifecycleScope.launch {
++                    delay(2000L)
++                    isClipboardFresh = false
++                    evalIdleUiState()
++                }
++            }
++        }
++    }
++
++    fun triggerOfflineVoiceInput() {
++        OfflineVoiceManager.toggleRecording(
++            context = service,
++            onStateText = { status ->
++                pendingUndoClearText = null
++                pendingOtpCode = null
++                idleUi.clipboardUi.text.text = status
++                isClipboardFresh = true
++                evalIdleUiState(fromUser = true)
++            },
++            onFinished = { text ->
++                if (!text.isNullOrBlank()) {
++                    if (voiceAiPolish.getValue() && AiAssistManager.hasKey(service)) {
++                        idleUi.clipboardUi.text.text = "✨ AI 标点与热词纠错中…"
++                        isClipboardFresh = true
++                        evalIdleUiState(fromUser = true)
++                        service.lifecycleScope.launch {
++                            val polished = AiAssistManager.run(
++                                service,
++                                AiAssistManager.Mode.AsrPolish,
++                                text,
++                                timeoutMs = 4500
++                            ).getOrDefault(text)
++                            service.commitText(polished)
++                            isClipboardFresh = false
++                            evalIdleUiState()
++                        }
++                    } else {
++                        service.commitText(text)
++                        isClipboardFresh = false
++                        evalIdleUiState()
++                    }
++                } else {
++                    clipboardTimeoutJob?.cancel()
++                    clipboardTimeoutJob = service.lifecycleScope.launch {
++                        delay(1800L)
++                        isClipboardFresh = false
++                        evalIdleUiState()
++                    }
++                }
++            }
++        )
+     }
+ 
+     private val idleUi: IdleUi by lazy {
+@@ -291,26 +633,69 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+                 onGestureListener = swipeHideKeyboardCallback
+             }
+             buttonsUi.apply {
+-                undoButton.setOnClickListener {
+-                    service.sendCombinationKeyEvents(KeyEvent.KEYCODE_Z, ctrl = true)
++                cmdButton.setOnClickListener { v ->
++                    showQuickCmdMenu(v)
+                 }
+-                redoButton.setOnClickListener {
+-                    service.sendCombinationKeyEvents(KeyEvent.KEYCODE_Z, ctrl = true, shift = true)
++                aiButton.setOnClickListener { v ->
++                    showAiMenu(v)
+                 }
+-                cursorMoveButton.setOnClickListener {
+-                    windowManager.attachWindow(TextEditingWindow())
++                cloudClipButton.setOnClickListener { v ->
++                    showCloudClipMenu(v)
+                 }
+                 clipboardButton.setOnClickListener {
+                     windowManager.attachWindow(ClipboardWindow())
+                 }
+-                moreButton.setOnClickListener {
+-                    windowManager.attachWindow(StatusAreaWindow())
++                cursorMoveButton.setOnClickListener {
++                    windowManager.attachWindow(TextEditingWindow())
++                }
++                moreButton.apply {
++                    setOnClickListener {
++                        windowManager.attachWindow(StatusAreaWindow())
++                    }
++                    setOnLongClickListener {
++                        commonKeyActionListener.listener.onKeyAction(
++                            KeyAction.ToggleOneHandedModeAction,
++                            KeyActionListener.Source.Keyboard
++                        )
++                        true
++                    }
+                 }
+             }
+             clipboardUi.suggestionView.apply {
+                 setOnClickListener {
+-                    ClipboardManager.lastEntry?.let {
+-                        service.commitText(it.text)
++                    if (OfflineVoiceManager.isRecording) {
++                        triggerOfflineVoiceInput()
++                        return@setOnClickListener
++                    }
++                    val undo = pendingUndoClearText
++                    val otp = pendingOtpCode
++                    val cText = pendingCloudText
++                    val cImg = pendingCloudImageUri
++                    if (undo != null) {
++                        pendingUndoClearText = null
++                        val cur = service.getCurrentEditableText()
++                        if (cur != null && cur.first.isNotEmpty()) {
++                            service.replaceCurrentEditableText(undo, false)
++                        } else {
++                            service.commitText(undo)
++                        }
++                    } else if (otp != null) {
++                        pendingOtpCode = null
++                        service.commitText(otp)
++                    } else if (cText != null) {
++                        pendingCloudText = null
++                        service.commitText(cText)
++                    } else if (cImg != null) {
++                        pendingCloudImageUri = null
++                        runCatching {
++                            val cm = service.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
++                            cm?.setPrimaryClip(ClipData.newUri(service.contentResolver, "CloudImage", cImg))
++                        }
++                        Toast.makeText(service, "图片已存相册(Pictures/Fcitx5Sync)并写入剪贴板，可直接发送", Toast.LENGTH_LONG).show()
++                    } else {
++                        ClipboardManager.lastEntry?.let {
++                            service.commitText(it.text)
++                        }
+                     }
+                     clipboardTimeoutJob?.cancel()
+                     clipboardTimeoutJob = null
+@@ -318,6 +703,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+                     evalIdleUiState()
+                 }
+                 setOnLongClickListener {
++                    if (pendingUndoClearText != null) {
++                        pendingUndoClearText = null
++                        clipboardTimeoutJob?.cancel()
++                        clipboardTimeoutJob = null
++                        isClipboardFresh = false
++                        evalIdleUiState()
++                        return@setOnLongClickListener true
++                    }
+                     ClipboardManager.lastEntry?.let {
+                         AppUtil.launchClipboardEdit(context, it.id, true)
+                     }
+@@ -432,6 +825,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+     }
+ 
+     override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
++        if (pendingUndoClearText != null) {
++            pendingUndoClearText = null
++            isClipboardFresh = false
++            clipboardTimeoutJob?.cancel()
++            clipboardTimeoutJob = null
++        }
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+             idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
+         }
+@@ -442,15 +841,19 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+             idleUi.inlineSuggestionsBar.clear()
+         }
+         voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
+-        val shouldShowVoiceInput =
+-            showVoiceInputButton && voiceInputSubtype != null && !capFlags.has(CapabilityFlag.Password)
+-        idleUi.setHideKeyboardIsVoiceInput(
+-            shouldShowVoiceInput,
+-            if (shouldShowVoiceInput) switchToVoiceInputCallback else hideKeyboardCallback
+-        )
++        val hasBuiltInVoice = OfflineVoiceManager.isModelInstalled(service) || OfflineVoiceManager.hasMicPermission(service)
++        // Toolbar far-right ALWAYS collapses keyboard; voice input lives on the bottom row VoiceKey
++        idleUi.setHideKeyboardIsVoiceInput(false, hideKeyboardCallback)
++        if (hasBuiltInVoice) {
++            OfflineVoiceManager.preloadAsync(service)
++        }
+         evalIdleUiState()
+     }
+ 
++    override fun onImeUpdate(ime: InputMethodEntry) {
++        // Spacebar displays current schema/language ("鹤·小鹤双拼" / "英文"); toolbar no longer duplicates 中/英
++    }
++
+     override fun onPreeditEmptyStateUpdate(empty: Boolean) {
+         barStateMachine.push(PreeditUpdated, PreeditEmpty to empty)
+     }
+@@ -537,7 +940,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+     }
+ 
+     companion object {
+-        const val HEIGHT = 40
++        const val HEIGHT = 36
++    }
++
++    fun toggleNumberRow() {
++        if (isKeyboardLayoutNumber) return
++        numberRowState = if (idleUi.currentState == IdleUi.State.NumberRow) {
++            NumberRowState.ForceHide
++        } else {
++            NumberRowState.ForceShow
++        }
++        evalIdleUiState(fromUser = true)
+     }
+ 
+     fun onKeyboardLayoutSwitched(isNumber: Boolean) {
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/IdleUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/IdleUi.kt
+index 14c09e6..5ac2893 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/IdleUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/IdleUi.kt
+@@ -75,7 +75,9 @@ class IdleUi(
+         iconRotation = menuButtonRotation
+     }
+ 
+-    val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_arrow_drop_down_24, theme)
++    val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_keyboard_hide_24, theme).apply {
++        contentDescription = ctx.getString(R.string.hide_keyboard)
++    }
+ 
+     val emptyBar = Space(ctx)
+ 
+@@ -172,13 +174,9 @@ class IdleUi(
+     }
+ 
+     fun setHideKeyboardIsVoiceInput(isVoiceInput: Boolean, callback: View.OnClickListener) {
+-        if (isVoiceInput) {
+-            hideKeyboardButton.setIcon(R.drawable.ic_baseline_keyboard_voice_24)
+-            hideKeyboardButton.contentDescription = ctx.getString(R.string.switch_to_voice_input)
+-        } else {
+-            hideKeyboardButton.setIcon(R.drawable.ic_baseline_arrow_drop_down_24)
+-            hideKeyboardButton.contentDescription = ctx.getString(R.string.hide_keyboard)
+-        }
++        // Toolbar far-right is permanently reserved for hiding the keyboard (voice moved to bottom key row)
++        hideKeyboardButton.setIcon(R.drawable.ic_baseline_keyboard_hide_24)
++        hideKeyboardButton.contentDescription = ctx.getString(R.string.hide_keyboard)
+         hideKeyboardButton.setOnClickListener(callback)
+     }
+ 
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/ToolButton.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/ToolButton.kt
+index 1f15196..51ade98 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/ToolButton.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/ToolButton.kt
+@@ -33,7 +33,10 @@ class ToolButton(context: Context) : CustomGestureView(context) {
+     private val image = imageView {
+         isClickable = false
+         isFocusable = false
+-        padding = dp(10)
++        padding = dp(8)
++        scaleX = 0.86f
++        scaleY = 0.86f
++        alpha = 0.82f
+         scaleType = ImageView.ScaleType.CENTER_INSIDE
+     }
+ 
+@@ -56,6 +59,10 @@ class ToolButton(context: Context) : CustomGestureView(context) {
+         image.imageResource = icon
+     }
+ 
++    fun setIconTint(@ColorInt color: Int) {
++        image.imageTintList = ColorStateList.valueOf(color)
++    }
++
+     fun setPressHighlightColor(@ColorInt color: Int) {
+         background = if (disableAnimation) {
+             circlePressHighlightDrawable(color)
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/idle/ButtonsBarUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/idle/ButtonsBarUi.kt
+index 3170536..9c83ec1 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/idle/ButtonsBarUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/idle/ButtonsBarUi.kt
+@@ -1,6 +1,6 @@
+ /*
+  * SPDX-License-Identifier: LGPL-2.1-or-later
+- * SPDX-FileCopyrightText: Copyright 2021-2023 Fcitx5 for Android Contributors
++ * SPDX-FileCopyrightText: Copyright 2021-2026 Fcitx5 for Android Contributors
+  */
+ package org.fcitx.fcitx5.android.input.bar.ui.idle
+ 
+@@ -11,6 +11,7 @@ import com.google.android.flexbox.FlexboxLayout
+ import com.google.android.flexbox.JustifyContent
+ import org.fcitx.fcitx5.android.R
+ import org.fcitx.fcitx5.android.data.theme.Theme
++import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
+ import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
+ import splitties.dimensions.dp
+ import splitties.views.dsl.core.Ui
+@@ -24,28 +25,32 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
+     }
+ 
+     private fun toolButton(@DrawableRes icon: Int) = ToolButton(ctx, icon, theme).also {
+-        val size = ctx.dp(40)
+-        root.addView(it, FlexboxLayout.LayoutParams(size, size))
++        val w = ctx.dp(42)
++        val h = ctx.dp(KawaiiBarComponent.HEIGHT)
++        root.addView(it, FlexboxLayout.LayoutParams(w, h))
+     }
+ 
+-    val undoButton = toolButton(R.drawable.ic_baseline_undo_24).apply {
+-        contentDescription = ctx.getString(R.string.undo)
++    val cmdButton = toolButton(R.drawable.ic_baseline_lightbulb_24).apply {
++        contentDescription = "快捷命令"
+     }
+ 
+-    val redoButton = toolButton(R.drawable.ic_baseline_redo_24).apply {
+-        contentDescription = ctx.getString(R.string.redo)
++    val aiButton = toolButton(R.drawable.ic_baseline_auto_awesome_24).apply {
++        contentDescription = ctx.getString(R.string.ai_assist)
+     }
+ 
+-    val cursorMoveButton = toolButton(R.drawable.ic_cursor_move).apply {
+-        contentDescription = ctx.getString(R.string.text_editing)
++    val cloudClipButton = toolButton(R.drawable.ic_baseline_cloud_sync_24).apply {
++        contentDescription = "跨端剪贴板"
+     }
+ 
+     val clipboardButton = toolButton(R.drawable.ic_clipboard).apply {
+         contentDescription = ctx.getString(R.string.clipboard)
+     }
+ 
++    val cursorMoveButton = toolButton(R.drawable.ic_cursor_move).apply {
++        contentDescription = ctx.getString(R.string.text_editing)
++    }
++
+     val moreButton = toolButton(R.drawable.ic_baseline_more_horiz_24).apply {
+         contentDescription = ctx.getString(R.string.status_area)
+     }
+-
+ }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/idle/ClipboardSuggestionUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/idle/ClipboardSuggestionUi.kt
+index 7b46b33..2df11ce 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/idle/ClipboardSuggestionUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/idle/ClipboardSuggestionUi.kt
+@@ -41,7 +41,7 @@ class ClipboardSuggestionUi(override val ctx: Context, private val theme: Theme)
+ 
+     val text = textView {
+         isSingleLine = true
+-        maxWidth = dp(120)
++        maxWidth = dp(220)
+         ellipsize = TextUtils.TruncateAt.END
+         setTextColor(theme.altKeyTextColor)
+     }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateItemUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateItemUi.kt
+index 5dbfb80..a1a1e9d 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateItemUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateItemUi.kt
+@@ -9,7 +9,9 @@ import android.content.Context
+ import androidx.core.text.buildSpannedString
+ import androidx.core.text.color
+ import org.fcitx.fcitx5.android.core.CandidateWord
++import org.fcitx.fcitx5.android.data.theme.FontManager
+ import org.fcitx.fcitx5.android.data.theme.Theme
++import org.fcitx.fcitx5.android.data.theme.ThemeManager
+ import org.fcitx.fcitx5.android.input.AutoScaleTextView
+ import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
+ import org.fcitx.fcitx5.android.utils.pressHighlightDrawable
+@@ -25,7 +27,10 @@ class CandidateItemUi(override val ctx: Context, val theme: Theme) : Ui {
+ 
+     private val text = view(::AutoScaleTextView) {
+         scaleMode = AutoScaleTextView.Mode.Proportional
+-        textSize = 20f // sp
++        textSize = ThemeManager.prefs.candidateTextSize.getValue().toFloat() // sp
++        typeface = FontManager.candidateTypeface(ctx)
++        includeFontPadding = false
++        letterSpacing = 0.01f
+         isSingleLine = true
+         gravity = gravityCenter
+         setTextColor(theme.candidateTextColor)
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateViewAdapter.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateViewAdapter.kt
+index 30691c2..da99d49 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateViewAdapter.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateViewAdapter.kt
+@@ -48,7 +48,7 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
+         val ui = CandidateItemUi(parent.context, theme)
+         ui.root.apply {
+             minimumWidth = dp(40)
+-            setPaddingDp(10, 0, 10, 0)
++            setPaddingDp(11, 0, 11, 0)
+             layoutParams = FlexboxLayoutManager.LayoutParams(wrapContent, matchParent)
+         }
+         return CandidateViewHolder(ui)
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/clipboard/ClipboardUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/clipboard/ClipboardUi.kt
+index fef73bf..e8cd99e 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/clipboard/ClipboardUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/clipboard/ClipboardUi.kt
+@@ -53,14 +53,33 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
+         add(viewAnimator, defaultLParams(matchParent, matchParent))
+     }
+ 
++    val pinnedFilterButton = ToolButton(ctx, R.drawable.ic_outline_push_pin_24, theme).apply {
++        contentDescription = ctx.getString(R.string.pinned_snippets)
++    }
++
++    val addSnippetButton = ToolButton(ctx, R.drawable.ic_baseline_add_24, theme).apply {
++        contentDescription = ctx.getString(R.string.add_snippet)
++    }
++
+     val deleteAllButton = ToolButton(ctx, R.drawable.ic_baseline_delete_sweep_24, theme).apply {
+         contentDescription = ctx.getString(R.string.delete_all)
+     }
+ 
+     val extension = horizontalLayout {
++        add(pinnedFilterButton, lParams(dp(40), dp(40)))
++        add(addSnippetButton, lParams(dp(40), dp(40)))
+         add(deleteAllButton, lParams(dp(40), dp(40)))
+     }
+ 
++    fun setPinnedFilterActive(active: Boolean) {
++        pinnedFilterButton.setIcon(
++            if (active) R.drawable.ic_baseline_push_pin_24 else R.drawable.ic_outline_push_pin_24
++        )
++        pinnedFilterButton.setIconTint(
++            if (active) theme.accentKeyBackgroundColor else theme.altKeyTextColor
++        )
++    }
++
+     private fun setDeleteButtonShown(enabled: Boolean) {
+         deleteAllButton.visibility = if (enabled) View.VISIBLE else View.INVISIBLE
+     }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/clipboard/ClipboardWindow.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/clipboard/ClipboardWindow.kt
+index 6b6fac7..d68c25c 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/clipboard/ClipboardWindow.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/clipboard/ClipboardWindow.kt
+@@ -81,11 +81,23 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
+ 
+     private val clipboardEntryRadius by ThemeManager.prefs.clipboardEntryRadius
+ 
+-    private val clipboardEntriesPager by lazy {
+-        Pager(PagingConfig(pageSize = 16)) { ClipboardManager.allEntries() }
++    private var pinnedOnly: Boolean = false
++
++    private fun createPager() = Pager(PagingConfig(pageSize = 16)) {
++        if (pinnedOnly) ClipboardManager.pinnedEntries() else ClipboardManager.allEntries()
+     }
+     private var adapterSubmitJob: Job? = null
+ 
++    private fun reloadEntries() {
++        adapterSubmitJob?.cancel()
++        ui.setPinnedFilterActive(pinnedOnly)
++        adapterSubmitJob = service.lifecycleScope.launch {
++            createPager().flow.collect {
++                adapter.submitData(it)
++            }
++        }
++    }
++
+     private val adapter: ClipboardAdapter by lazy {
+         object : ClipboardAdapter(
+             theme,
+@@ -167,6 +179,13 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
+                     promptDeleteAll(ClipboardManager.haveUnpinned())
+                 }
+             }
++            pinnedFilterButton.setOnClickListener {
++                pinnedOnly = !pinnedOnly
++                reloadEntries()
++            }
++            addSnippetButton.setOnClickListener {
++                AppUtil.launchClipboardAddPinned(context)
++            }
+         }
+     }
+ 
+@@ -267,11 +286,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
+             val empty = it.append.endOfPaginationReached && adapter.itemCount < 1
+             stateMachine.push(ClipboardDbUpdated, ClipboardDbEmpty to empty)
+         }
+-        adapterSubmitJob = service.lifecycleScope.launch {
+-            clipboardEntriesPager.flow.collect {
+-                adapter.submitData(it)
+-            }
+-        }
++        reloadEntries()
+         clipboardEnabledPref.registerOnChangeListener(clipboardEnabledListener)
+     }
+ 
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
+index 84a2144..06f1d8c 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
+@@ -66,6 +66,8 @@ abstract class BaseKeyboard(
+     }
+ 
+     private val vivoKeypressWorkaround by prefs.advanced.vivoKeypressWorkaround
++    private val xiaoheHitboxAssist by prefs.keyboard.xiaoheHitboxAssist
++    private var hitboxIntercepted = false
+ 
+     private val hapticOnRepeat by prefs.keyboard.hapticOnRepeat
+ 
+@@ -162,6 +164,7 @@ abstract class BaseKeyboard(
+                 spaceKeys.add(this)
+                 swipeEnabled = spaceSwipeMoveCursor.getValue()
+                 swipeRepeatEnabled = true
++                swipeInitialDeadzoneX = dp(28f)
+                 swipeThresholdX = selectionSwipeThreshold
+                 swipeThresholdY = disabledSwipeThreshold
+                 onGestureListener = OnGestureListener { view, event ->
+@@ -186,22 +189,42 @@ abstract class BaseKeyboard(
+                 swipeEnabled = true
+                 swipeRepeatEnabled = true
+                 swipeThresholdX = selectionSwipeThreshold
+-                swipeThresholdY = disabledSwipeThreshold
++                swipeThresholdY = inputSwipeThreshold
++                var swipeUpArmed = false
++                var horizontalLocked = false
+                 onGestureListener = OnGestureListener { view, event ->
+                     when (event.type) {
++                        GestureType.Down -> {
++                            swipeUpArmed = false
++                            horizontalLocked = false
++                            false
++                        }
+                         GestureType.Move -> {
+-                            val count = event.countX
+-                            if (count != 0) {
+-                                onAction(KeyAction.MoveSelectionAction(count))
++                            if (!horizontalLocked && !swipeUpArmed && event.totalY < 0 && kotlin.math.abs(event.totalY) >= kotlin.math.abs(event.totalX)) {
++                                swipeUpArmed = true
++                                InputFeedbacks.hapticFeedback(view, longPress = true)
++                                true
++                            } else if (!swipeUpArmed && event.countX != 0) {
++                                horizontalLocked = true
++                                onAction(KeyAction.MoveSelectionAction(event.countX))
+                                 if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
+                                 true
+-                            } else false
++                            } else {
++                                swipeUpArmed
++                            }
+                         }
+                         GestureType.Up -> {
+-                            onAction(KeyAction.DeleteSelectionAction(event.totalX))
+-                            false
++                            val doClear = swipeUpArmed && event.totalY < 0
++                            swipeUpArmed = false
++                            horizontalLocked = false
++                            if (doClear) {
++                                onAction(KeyAction.ClearInputAction)
++                                true
++                            } else {
++                                onAction(KeyAction.DeleteSelectionAction(event.totalX))
++                                false
++                            }
+                         }
+-                        else -> false
+                     }
+                 }
+             }
+@@ -384,17 +407,92 @@ abstract class BaseKeyboard(
+         )
+     }
+ 
++    protected open fun expectedNextChars(): Set<Char>? = null
++
++    private fun keyAlphabetChar(view: View): Char? {
++        if (view !is KeyView) return null
++        val def = view.def
++        val txt = when (def) {
++            is KeyDef.Appearance.AltText -> def.displayText
++            is KeyDef.Appearance.Text -> def.displayText
++            else -> return null
++        }
++        if (txt.length != 1) return null
++        val ch = txt[0].lowercaseChar()
++        return if (ch in 'a'..'z') ch else null
++    }
++
++    /**
++     * When touching the outer 30% edge of an alphabet key that is NOT a valid Xiaohe final
++     * after the current initial, bias toward the nearest valid adjacent alphabet key.
++     */
++    private fun findBiasedTargetChild(x: Float, y: Float): View? {
++        val raw = findTargetChild(x, y) ?: return null
++        if (!xiaoheHitboxAssist) return raw
++        val expected = expectedNextChars() ?: return raw
++        val rawCh = keyAlphabetChar(raw) ?: return raw
++        if (rawCh in expected) return raw
++        val kv = raw as? KeyView ?: return raw
++        val b = kv.bounds
++        val w = b.width().toFloat()
++        val h = b.height().toFloat()
++        if (w <= 0f || h <= 0f) return raw
++
++        val x1 = x + bounds.left
++        val y1 = y + bounds.top
++        val relX = (x1 - b.left) / w
++        val relY = (y1 - b.top) / h
++        // Keep central 44%x44% core strictly literal so intentional taps are never hijacked
++        val nearEdge = relX < 0.28f || relX > 0.72f || relY < 0.26f || relY > 0.74f
++        if (!nearEdge) return raw
++
++        val maxDistSq = (w * 0.65f) * (w * 0.65f)
++        var best: View? = null
++        var bestDistSq = maxDistSq
++        for (row in keyRows) {
++            for (child in row.children) {
++                if (child === raw || child !is KeyView) continue
++                val ch = keyAlphabetChar(child) ?: continue
++                if (ch !in expected) continue
++                val cb = child.bounds
++                val cx = x1.coerceIn(cb.left.toFloat(), cb.right.toFloat())
++                val cy = y1.coerceIn(cb.top.toFloat(), cb.bottom.toFloat())
++                val dx = x1 - cx
++                val dy = y1 - cy
++                val dSq = dx * dx + dy * dy
++                if (dSq < bestDistSq) {
++                    bestDistSq = dSq
++                    best = child
++                }
++            }
++        }
++        return best ?: raw
++    }
++
+     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+-        // intercept ACTION_DOWN and all following events will go to parent's onTouchEvent
+-        return if (vivoKeypressWorkaround && ev.actionMasked == MotionEvent.ACTION_DOWN) true
+-        else super.onInterceptTouchEvent(ev)
++        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
++            if (vivoKeypressWorkaround) {
++                hitboxIntercepted = false
++                return true
++            }
++            if (xiaoheHitboxAssist && expectedNextChars() != null) {
++                val raw = findTargetChild(ev.x, ev.y)
++                val biased = findBiasedTargetChild(ev.x, ev.y)
++                if (biased != null && biased !== raw) {
++                    hitboxIntercepted = true
++                    return true
++                }
++            }
++            hitboxIntercepted = false
++        }
++        return super.onInterceptTouchEvent(ev)
+     }
+ 
+     override fun onTouchEvent(event: MotionEvent): Boolean {
+-        if (vivoKeypressWorkaround) {
++        if (vivoKeypressWorkaround || hitboxIntercepted) {
+             when (event.actionMasked) {
+                 MotionEvent.ACTION_DOWN -> {
+-                    val target = findTargetChild(event.x, event.y) ?: return false
++                    val target = findBiasedTargetChild(event.x, event.y) ?: return false
+                     touchTarget[event.getPointerId(0)] = target
+                     target.dispatchTouchEvent(
+                         transformMotionEventToChild(target, event, MotionEvent.ACTION_DOWN, 0)
+@@ -403,7 +501,7 @@ abstract class BaseKeyboard(
+                 }
+                 MotionEvent.ACTION_POINTER_DOWN -> {
+                     val i = event.actionIndex
+-                    val target = findTargetChild(event.getX(i), event.getY(i)) ?: return false
++                    val target = findBiasedTargetChild(event.getX(i), event.getY(i)) ?: return false
+                     touchTarget[event.getPointerId(i)] = target
+                     target.dispatchTouchEvent(
+                         transformMotionEventToChild(target, event, MotionEvent.ACTION_DOWN, i)
+@@ -427,6 +525,7 @@ abstract class BaseKeyboard(
+                         transformMotionEventToChild(target, event, MotionEvent.ACTION_UP, i)
+                     )
+                     touchTarget.remove(pid)
++                    if (touchTarget.isEmpty()) hitboxIntercepted = false
+                     return true
+                 }
+                 MotionEvent.ACTION_POINTER_UP -> {
+@@ -447,6 +546,7 @@ abstract class BaseKeyboard(
+                         transformMotionEventToChild(target, event, MotionEvent.ACTION_CANCEL, i)
+                     )
+                     touchTarget.remove(pid)
++                    if (touchTarget.isEmpty()) hitboxIntercepted = false
+                     return true
+                 }
+             }
+@@ -499,6 +599,10 @@ abstract class BaseKeyboard(
+         // do nothing by default
+     }
+ 
++    open fun onPreeditUpdate(preedit: String) {
++        // do nothing by default
++    }
++
+     open fun onDetach() {
+         // do nothing by default
+     }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
+index 3847b97..5c67dd3 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
+@@ -9,8 +9,10 @@ import androidx.core.content.ContextCompat
+ import androidx.lifecycle.lifecycleScope
+ import kotlinx.coroutines.launch
+ import org.fcitx.fcitx5.android.core.FcitxAPI
++import org.fcitx.fcitx5.android.core.FcitxKeyMapping
+ import org.fcitx.fcitx5.android.daemon.launchOnReady
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
++import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
+ import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
+ import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateComponent
+ import org.fcitx.fcitx5.android.input.dependency.context
+@@ -21,6 +23,7 @@ import org.fcitx.fcitx5.android.input.dialog.InputMethodPickerDialog
+ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Reset
+ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Selection
+ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Stopped
++import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ClearInputAction
+ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.CommitAction
+ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.DeleteSelectionAction
+ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.FcitxKeyAction
+@@ -31,7 +34,10 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.QuickPhraseAction
+ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ShowInputMethodPickerAction
+ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SpaceLongPressAction
+ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SymAction
++import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ToggleNumberRowAction
++import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ToggleOneHandedModeAction
+ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.UnicodeAction
++import org.fcitx.fcitx5.android.input.keyboard.KeyAction.VoiceInputAction
+ import org.fcitx.fcitx5.android.input.picker.PickerWindow
+ import org.fcitx.fcitx5.android.input.wm.InputWindowManager
+ import org.fcitx.fcitx5.android.utils.switchToNextIME
+@@ -54,6 +60,7 @@ class CommonKeyActionListener :
+     private val preeditState: PreeditEmptyStateComponent by manager.must()
+     private val horizontalCandidate: HorizontalCandidateComponent by manager.must()
+     private val windowManager: InputWindowManager by manager.must()
++    private val kawaiiBar: KawaiiBarComponent by manager.must()
+ 
+     private var lastPickerType by AppPrefs.getInstance().internal.lastPickerType
+ 
+@@ -87,18 +94,95 @@ class CommonKeyActionListener :
+         }
+     }
+ 
++    private suspend fun FcitxAPI.handleTouchscreenDigit(
++        digitChar: Char,
++        sendToEngine: suspend FcitxAPI.() -> Unit
++    ) {
++        val rawPreedit = (clientPreeditCached.toString() + inputPanelCached.preedit.toString()).trim()
++        val isToolPrefix = rawPreedit.startsWith("/=") ||
++            rawPreedit.startsWith("cC") ||
++            rawPreedit.startsWith("R") ||
++            rawPreedit.startsWith("dT") ||
++            rawPreedit.startsWith("/sym") ||
++            rawPreedit.startsWith("/em") ||
++            rawPreedit.startsWith("oem")
++        if (isToolPrefix) {
++            sendToEngine()
++        } else {
++            if (rawPreedit.isNotEmpty()) {
++                commitAndReset()
++            } else {
++                reset()
++            }
++            val digitStr = digitChar.toString()
++            service.lifecycleScope.launch { service.commitText(digitStr) }
++        }
++    }
++
+     val listener by lazy {
+-        KeyActionListener { action, _ ->
++        KeyActionListener { action, source ->
+             when (action) {
+-                is FcitxKeyAction -> service.postFcitxJob {
+-                    sendKey(action.act, action.states.states, action.code)
++                is FcitxKeyAction -> {
++                    service.resetDoubleSpaceTimer()
++                    // Swipe-up digits 1..0 on Q..P in TextKeyboard send FcitxKeyAction("1".."0"):
++                    // NEVER select candidates or next-word predictions!
++                    if (source == KeyActionListener.Source.Keyboard &&
++                        action.act.length == 1 &&
++                        action.act[0] in '0'..'9'
++                    ) {
++                        val digitChar = action.act[0]
++                        service.postFcitxJob {
++                            handleTouchscreenDigit(digitChar) {
++                                sendKey(action.act, action.states.states, action.code)
++                            }
++                        }
++                        return@KeyActionListener
++                    }
++                    service.postFcitxJob {
++                        sendKey(action.act, action.states.states, action.code)
++                    }
+                 }
+-                is SymAction -> service.postFcitxJob {
+-                    sendKey(action.sym, action.states)
++                is SymAction -> {
++                    val symVal = action.sym.sym
++                    if (symVal == FcitxKeyMapping.FcitxKey_space) {
++                        if (preeditState.isEmpty && horizontalCandidate.adapter.total <= 0) {
++                            val isZh = fcitx.runImmediately {
++                                inputMethodEntryCached.languageCode.startsWith("zh")
++                            }
++                            if (service.tryHandleDoubleSpacePeriod(isZh)) {
++                                return@KeyActionListener
++                            }
++                        } else {
++                            service.resetDoubleSpaceTimer()
++                        }
++                    } else {
++                        service.resetDoubleSpaceTimer()
++                    }
++                    // Touchscreen digits (NumberRow 0x30..0x39 or NumberKeyboard KP_0..KP_9 0xffb0..0xffb9):
++                    // NEVER hijack Chinese candidates/predictions!
++                    val digitChar: Char? = when (symVal) {
++                        in 0x30..0x39 -> symVal.toChar()
++                        in 0xffb0..0xffb9 -> ('0'.code + (symVal - 0xffb0)).toChar()
++                        else -> null
++                    }
++                    if (source == KeyActionListener.Source.Keyboard && digitChar != null) {
++                        service.postFcitxJob {
++                            handleTouchscreenDigit(digitChar) {
++                                sendKey(action.sym, action.states)
++                            }
++                        }
++                        return@KeyActionListener
++                    }
++                    service.postFcitxJob {
++                        sendKey(action.sym, action.states)
++                    }
+                 }
+-                is CommitAction -> service.postFcitxJob {
+-                    commitAndReset()
+-                    service.lifecycleScope.launch { service.commitText(action.text) }
++                is CommitAction -> {
++                    service.resetDoubleSpaceTimer()
++                    service.postFcitxJob {
++                        commitAndReset()
++                        service.lifecycleScope.launch { service.commitText(action.text) }
++                    }
+                 }
+                 is QuickPhraseAction -> service.postFcitxJob {
+                     commitAndReset()
+@@ -182,6 +266,28 @@ class CommonKeyActionListener :
+                         SpaceLongPressBehavior.ShowPicker -> showInputMethodPicker()
+                     }
+                 }
++                is ToggleNumberRowAction -> {
++                    kawaiiBar.toggleNumberRow()
++                }
++                is ToggleOneHandedModeAction -> {
++                    val cur = kbdPrefs.oneHandedMode.getValue()
++                    kbdPrefs.oneHandedMode.setValue(
++                        if (cur == OneHandedMode.Off) OneHandedMode.Right else OneHandedMode.Off
++                    )
++                }
++                is ClearInputAction -> {
++                    if (!preeditState.isEmpty || horizontalCandidate.adapter.total > 0) {
++                        service.postFcitxJob { reset() }
++                    } else {
++                        val cleared = service.clearCurrentInput()
++                        if (!cleared.isNullOrEmpty()) {
++                            kawaiiBar.showUndoClear(cleared)
++                        }
++                    }
++                }
++                is VoiceInputAction -> {
++                    kawaiiBar.triggerOfflineVoiceInput()
++                }
+                 else -> {}
+             }
+         }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CustomGestureView.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CustomGestureView.kt
+index b768044..20d1c3f 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CustomGestureView.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CustomGestureView.kt
+@@ -70,6 +70,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
+     var swipeRepeatEnabled = false
+     var swipeThresholdX = 24f
+     var swipeThresholdY = 24f
++    var swipeInitialDeadzoneX = 0f
+ 
+     private var swipeRepeatTriggered = false
+     private var swipeLastX = -1f
+@@ -265,6 +266,34 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
+         when (axis) {
+             SwipeAxis.X -> {
+                 unconsumed = current - swipeLastX + swipeXUnconsumed
++                // Anti-mistouch deadzone before the first horizontal repeat swipe activates
++                if (swipeRepeatEnabled && !swipeRepeatTriggered && swipeInitialDeadzoneX > 0f) {
++                    if (kotlin.math.abs(unconsumed) < swipeInitialDeadzoneX) {
++                        swipeXUnconsumed = unconsumed
++                        return 0
++                    }
++                    swipeRepeatTriggered = true
++                    val trimmed = if (unconsumed > 0f) {
++                        unconsumed - swipeInitialDeadzoneX + swipeThresholdX
++                    } else {
++                        unconsumed + swipeInitialDeadzoneX - swipeThresholdX
++                    }
++                    val remains = trimmed % swipeThresholdX
++                    val count = (trimmed / swipeThresholdX).toInt()
++                    if (count != 0) {
++                        if (longPressEnabled && !longPressTriggered) {
++                            longPressJob?.cancel()
++                            longPressJob = null
++                        }
++                        if (repeatEnabled && !repeatStarted) {
++                            repeatJob?.cancel()
++                            repeatJob = null
++                        }
++                    }
++                    swipeXUnconsumed = remains
++                    swipeTotalX += count
++                    return count
++                }
+                 threshold = swipeThresholdX
+             }
+             SwipeAxis.Y -> {
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyAction.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyAction.kt
+index 192cfba..d62cc64 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyAction.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyAction.kt
+@@ -40,4 +40,12 @@ sealed class KeyAction {
+     data class PickerSwitchAction(val key: PickerWindow.Key? = null) : KeyAction()
+ 
+     data object SpaceLongPressAction : KeyAction()
++
++    data object ToggleNumberRowAction : KeyAction()
++
++    data object ToggleOneHandedModeAction : KeyAction()
++
++    data object ClearInputAction : KeyAction()
++
++    data object VoiceInputAction : KeyAction()
+ }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt
+index c331341..14795f3 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt
+@@ -116,13 +116,20 @@ class LayoutSwitchKey(
+     Appearance.Text(
+         displayText,
+         textSize = 16f,
+-        textStyle = Typeface.BOLD,
++        textStyle = Typeface.NORMAL,
+         percentWidth = percentWidth,
+         variant = variant
+     ),
+-    setOf(
+-        Behavior.Press(KeyAction.LayoutSwitchAction(to))
+-    )
++    if (displayText == "?123") {
++        setOf(
++            Behavior.Press(KeyAction.LayoutSwitchAction(to)),
++            Behavior.LongPress(KeyAction.ToggleNumberRowAction)
++        )
++    } else {
++        setOf(
++            Behavior.Press(KeyAction.LayoutSwitchAction(to))
++        )
++    }
+ )
+ 
+ class BackspaceKey(
+@@ -160,16 +167,17 @@ class CommaKey(
+ ) : KeyDef(
+     Appearance.ImageText(
+         displayText = ",",
+-        textSize = 23f,
++        textSize = 18f,
+         percentWidth = percentWidth,
+         variant = variant,
+         src = R.drawable.ic_baseline_tag_faces_24
+     ),
+     setOf(
+-        Behavior.Press(KeyAction.FcitxKeyAction(","))
++        Behavior.Press(KeyAction.FcitxKeyAction(",")),
++        Behavior.Swipe(KeyAction.FcitxKeyAction("\\"))
+     ),
+     arrayOf(
+-        Popup.Preview(","),
++        Popup.AltPreview(",", "\\"),
+         Popup.Menu(
+             arrayOf(
+                 Popup.Menu.Item(
+@@ -192,10 +200,33 @@ class CommaKey(
+     )
+ )
+ 
++class PeriodKey(
++    percentWidth: Float = 0.1f,
++    variant: Variant = Variant.Alternative
++) : KeyDef(
++    Appearance.AltText(
++        displayText = ".",
++        altText = "?",
++        textSize = 23f,
++        percentWidth = percentWidth,
++        variant = variant
++    ),
++    setOf(
++        Behavior.Press(KeyAction.FcitxKeyAction(".")),
++        Behavior.Swipe(KeyAction.FcitxKeyAction("?"))
++    ),
++    arrayOf(
++        Popup.AltPreview(".", "?"),
++        Popup.Keyboard.Explicit(
++            arrayOf("！", "？", "……", "（）", "「」", "【】", "《》", "“”", "——", "：", "；", "、")
++        )
++    )
++)
++
+ class LanguageKey : KeyDef(
+     Appearance.Image(
+         src = R.drawable.ic_baseline_language_24,
+-        variant = Variant.AltForeground,
++        variant = Variant.Alternative,
+         viewId = R.id.button_lang
+     ),
+     setOf(
+@@ -204,6 +235,21 @@ class LanguageKey : KeyDef(
+     )
+ )
+ 
++class VoiceKey(
++    percentWidth: Float = 0.09f,
++    variant: Variant = Variant.Alternative
++) : KeyDef(
++    Appearance.Image(
++        src = R.drawable.ic_baseline_keyboard_voice_24,
++        percentWidth = percentWidth,
++        variant = variant,
++        viewId = R.id.button_voice
++    ),
++    setOf(
++        Behavior.Press(KeyAction.VoiceInputAction)
++    )
++)
++
+ class SpaceKey : KeyDef(
+     Appearance.Text(
+         displayText = " ",
+@@ -236,6 +282,12 @@ class ReturnKey(percentWidth: Float = 0.15f) : KeyDef(
+             arrayOf(
+                 Popup.Menu.Item(
+                     "Emoji", R.drawable.ic_baseline_tag_faces_24, KeyAction.PickerSwitchAction()
++                ),
++                Popup.Menu.Item(
++                    "单手模式", R.drawable.ic_baseline_keyboard_24, KeyAction.ToggleOneHandedModeAction
++                ),
++                Popup.Menu.Item(
++                    "数字行", R.drawable.ic_number_pad, KeyAction.ToggleNumberRowAction
+                 )
+             )
+         )
+@@ -329,3 +381,26 @@ class NumPadKey(
+         Behavior.Press(KeyAction.SymAction(KeySym(sym), NumLockState))
+     )
+ )
++
++class NumPeriodKey(
++    percentWidth: Float = 0.1f,
++    variant: Variant = Variant.Alternative
++) : KeyDef(
++    Appearance.AltText(
++        displayText = ".",
++        altText = ":",
++        textSize = 23f,
++        percentWidth = percentWidth,
++        variant = variant
++    ),
++    setOf(
++        Behavior.Press(KeyAction.SymAction(KeySym(0xffae), NumLockState)),
++        Behavior.Swipe(KeyAction.CommitAction(":"))
++    ),
++    arrayOf(
++        Popup.AltPreview(".", ":"),
++        Popup.Keyboard.Explicit(
++            arrayOf(":", "_", "-", "@", "#", "%", "~", "/")
++        )
++    )
++)
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDrawable.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDrawable.kt
+index 7bb9476..8b01f46 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDrawable.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDrawable.kt
+@@ -78,3 +78,33 @@ fun borderedKeyBackgroundDrawable(
+ ).apply {
+     setLayerInset(0, hMargin, vMargin, hMargin, vMargin)
+ }
++
++fun glassKeyBackgroundDrawable(
++    @ColorInt bkgColor: Int,
++    @ColorInt shadowColor: Int,
++    isDark: Boolean,
++    radius: Float,
++    strokeWidth: Int,
++    hMargin: Int,
++    vMargin: Int
++): Drawable {
++    val alphaScale = if (isDark) 0.78f else 0.88f
++    val glassFill = Color.argb(
++        (Color.alpha(bkgColor) * alphaScale).toInt().coerceIn(140, 240),
++        Color.red(bkgColor),
++        Color.green(bkgColor),
++        Color.blue(bkgColor)
++    )
++    val rimColor = if (isDark) 0x33FFFFFF else 0xA8FFFFFF.toInt()
++    val shadowLayer = radiusDrawable(radius, shadowColor)
++    val glassLayer = GradientDrawable().apply {
++        shape = GradientDrawable.RECTANGLE
++        cornerRadius = radius
++        setColor(glassFill)
++        setStroke(strokeWidth, rimColor)
++    }
++    return LayerDrawable(arrayOf(shadowLayer, glassLayer)).apply {
++        setLayerInset(0, hMargin, vMargin, hMargin, vMargin - strokeWidth)
++        setLayerInset(1, hMargin, vMargin, hMargin, vMargin)
++    }
++}
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
+index 9bfc478..0ab0b16 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
+@@ -25,6 +25,7 @@ import androidx.annotation.FloatRange
+ import androidx.constraintlayout.widget.ConstraintLayout
+ import androidx.core.view.updateLayoutParams
+ import org.fcitx.fcitx5.android.R
++import org.fcitx.fcitx5.android.data.theme.FontManager
+ import org.fcitx.fcitx5.android.data.theme.Theme
+ import org.fcitx.fcitx5.android.data.theme.ThemeManager
+ import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PunctuationPosition
+@@ -57,6 +58,7 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
+     val bordered: Boolean
+     val borderStroke: Boolean
+     val rippled: Boolean
++    val glassBlur: Boolean
+     val radius: Float
+     val hMargin: Int
+     val vMargin: Int
+@@ -66,6 +68,7 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
+         bordered = prefs.keyBorder.getValue()
+         borderStroke = prefs.keyBorderStroke.getValue()
+         rippled = prefs.keyRippleEffect.getValue()
++        glassBlur = prefs.glassBlur.getValue() && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+         radius = dp(prefs.keyRadius.getValue().toFloat())
+         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+         val hMarginPref =
+@@ -126,13 +129,20 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
+             }
+             val borderOrShadowWidth = dp(1)
+             // background: key border
+-            appearanceView.background = if (borderStroke) borderedKeyBackgroundDrawable(
+-                bkgColor, theme.keyShadowColor,
+-                radius, borderOrShadowWidth, hMargin, vMargin
+-            ) else shadowedKeyBackgroundDrawable(
+-                bkgColor, theme.keyShadowColor,
+-                radius, borderOrShadowWidth, hMargin, vMargin
+-            )
++            appearanceView.background = when {
++                glassBlur && def.variant != Variant.Accent -> glassKeyBackgroundDrawable(
++                    bkgColor, theme.keyShadowColor, theme.isDark,
++                    radius, borderOrShadowWidth, hMargin, vMargin
++                )
++                borderStroke -> borderedKeyBackgroundDrawable(
++                    bkgColor, theme.keyShadowColor,
++                    radius, borderOrShadowWidth, hMargin, vMargin
++                )
++                else -> shadowedKeyBackgroundDrawable(
++                    bkgColor, theme.keyShadowColor,
++                    radius, borderOrShadowWidth, hMargin, vMargin
++                )
++            }
+             // foreground: press highlight or ripple
+             setupPressHighlight()
+         } else {
+@@ -252,14 +262,30 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
+ open class TextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Text) :
+     KeyView(ctx, theme, def) {
+     val mainText = view(::AutoScaleTextView) {
++        val baseKeySize = ThemeManager.prefs.keyTextSize.getValue().toFloat()
++        val resolvedSize = when {
++            def.viewId == R.id.button_space -> 11.5f
++            def.textSize >= 28f -> (baseKeySize * 1.26f).coerceIn(18f, 32f)
++            def.textSize >= 20f -> baseKeySize
++            def.textSize >= 15f -> (baseKeySize * 0.72f).coerceIn(11f, 17f)
++            else -> def.textSize
++        }
+         isClickable = false
+         isFocusable = false
+         background = null
+         text = def.displayText
+-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.textSize)
++        setTextSize(TypedValue.COMPLEX_UNIT_DIP, resolvedSize)
++        includeFontPadding = false
+         textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+-        // keep original typeface, apply textStyle only
+-        setTypeface(typeface, def.textStyle)
++        val customTf = if (def.viewId == R.id.button_space) {
++            FontManager.candidateTypeface(ctx)
++        } else {
++            FontManager.keyTypeface(ctx, def.displayText)
++        }
++        setTypeface(customTf, if (def.textStyle == Typeface.BOLD && ThemeManager.prefs.fontStyle.getValue() != org.fcitx.fcitx5.android.data.theme.ThemePrefs.FontStyle.SystemDefault) Typeface.NORMAL else def.textStyle)
++        if (def.viewId == R.id.button_space) {
++            alpha = 0.68f
++        }
+         setTextColor(
+             when (def.variant) {
+                 Variant.Normal -> theme.keyTextColor
+@@ -284,9 +310,10 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+     val altText = view(::AutoScaleTextView) {
+         isClickable = false
+         isFocusable = false
+-        // TODO hardcoded alt text size
+-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.666667f)
+-        setTypeface(typeface, Typeface.BOLD)
++        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ThemeManager.prefs.altKeyTextSize.getValue().toFloat())
++        includeFontPadding = false
++        typeface = FontManager.altKeyTypeface(ctx)
++        alpha = 0.76f
+         text = def.altText
+         textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+         setTextColor(
+@@ -318,7 +345,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+             // reset
+             bottomToBottom = unset; bottomMargin = 0
+             // set
+-            topToTop = parentId; topMargin = vMargin
++            topToTop = parentId; topMargin = vMargin + dp(2)
+             leftToLeft = unset
+             rightToRight = parentId; rightMargin = hMargin + dp(4)
+         }
+@@ -392,6 +419,8 @@ class ImageKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Image) :
+ private fun ImageView.configure(theme: Theme, @DrawableRes src: Int, variant: Variant) = apply {
+     isClickable = false
+     isFocusable = false
++    scaleX = 0.88f
++    scaleY = 0.88f
+     imageTintList = ColorStateList.valueOf(
+         when (variant) {
+             Variant.Normal -> theme.keyTextColor
+@@ -407,16 +436,17 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
+     TextKeyView(ctx, theme, def) {
+     val img = imageView {
+         configure(theme, def.src, def.variant)
++        alpha = 0.58f
+     }
+ 
+     init {
+         appearanceView.apply {
+-            add(img, lParams(dp(13), dp(13)))
++            add(img, lParams(dp(11), dp(11)))
+         }
+         mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+             centerHorizontally()
+             bottomToBottom = parentId
+-            bottomMargin = vMargin + dp(4)
++            bottomMargin = vMargin + dp(2)
+             topToTop = unset
+         }
+         img.updateLayoutParams<ConstraintLayout.LayoutParams> {
+@@ -430,18 +460,18 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
+         when (orientation) {
+             Configuration.ORIENTATION_LANDSCAPE -> {
+                 mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+-                    bottomMargin = vMargin + dp(2)
++                    bottomMargin = vMargin + dp(1)
+                 }
+                 img.updateLayoutParams<ConstraintLayout.LayoutParams> {
+-                    topMargin = vMargin + dp(4)
++                    topMargin = vMargin + dp(3)
+                 }
+             }
+             else -> {
+                 mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+-                    bottomMargin = vMargin + dp(4)
++                    bottomMargin = vMargin + dp(2)
+                 }
+                 img.updateLayoutParams<ConstraintLayout.LayoutParams> {
+-                    topMargin = vMargin + dp(8)
++                    topMargin = vMargin + dp(4)
+                 }
+             }
+         }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyboardWindow.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyboardWindow.kt
+index 26dcded..8810ea7 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyboardWindow.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyboardWindow.kt
+@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
+ import androidx.transition.Slide
+ import org.fcitx.fcitx5.android.R
+ import org.fcitx.fcitx5.android.core.CapabilityFlags
++import org.fcitx.fcitx5.android.core.FcitxEvent
+ import org.fcitx.fcitx5.android.core.InputMethodEntry
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+ import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
+@@ -151,6 +152,10 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
+         currentKeyboard?.onInputMethodUpdate(ime)
+     }
+ 
++    override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
++        currentKeyboard?.onPreeditUpdate(data.preedit.toString())
++    }
++
+     override fun onPunctuationUpdate(mapping: Map<String, String>) {
+         currentKeyboard?.onPunctuationUpdate(mapping)
+     }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NumberKeyboard.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NumberKeyboard.kt
+index 89dff00..d0c52fd 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NumberKeyboard.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NumberKeyboard.kt
+@@ -27,7 +27,7 @@ class NumberKeyboard(
+                 NumPadKey("1", 0xffb1, 30f, 0f),
+                 NumPadKey("2", 0xffb2, 30f, 0f),
+                 NumPadKey("3", 0xffb3, 30f, 0f),
+-                NumPadKey("/", 0xffaf, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
++                BackspaceKey(),
+             ),
+             listOf(
+                 NumPadKey("-", 0xffad, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
+@@ -41,7 +41,7 @@ class NumberKeyboard(
+                 NumPadKey("7", 0xffb7, 30f, 0f),
+                 NumPadKey("8", 0xffb8, 30f, 0f),
+                 NumPadKey("9", 0xffb9, 30f, 0f),
+-                BackspaceKey()
++                NumPadKey("/", 0xffaf, 23f, 0.15f, KeyDef.Appearance.Variant.Alternative),
+             ),
+             listOf(
+                 LayoutSwitchKey("ABC", TextKeyboard.Name),
+@@ -49,7 +49,7 @@ class NumberKeyboard(
+                 LayoutSwitchKey("!?#", PickerWindow.Key.Symbol.name, 0.13333f, KeyDef.Appearance.Variant.AltForeground),
+                 NumPadKey("0", 0xffb0, 30f, 0.23334f),
+                 NumPadKey("=", 0xffbd, 23f, 0.13333f, KeyDef.Appearance.Variant.AltForeground),
+-                NumPadKey(".", 0xffae, 23f, 0.1f, KeyDef.Appearance.Variant.Alternative),
++                NumPeriodKey(0.1f, KeyDef.Appearance.Variant.Alternative),
+                 ReturnKey()
+             )
+         )
+@@ -65,7 +65,7 @@ class NumberKeyboard(
+ 
+     @SuppressLint("MissingSuperCall")
+     override fun onPopupAction(action: PopupAction) {
+-        // leave empty on purpose to disable popup in NumberKeyboard
++        super.onPopupAction(action)
+     }
+ 
+ }
+\ No newline at end of file
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/TextKeyboard.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/TextKeyboard.kt
+index 368cf6c..7218677 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/TextKeyboard.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/TextKeyboard.kt
+@@ -70,7 +70,8 @@ class TextKeyboard(
+                 CommaKey(0.1f, KeyDef.Appearance.Variant.Alternative),
+                 LanguageKey(),
+                 SpaceKey(),
+-                SymbolKey(".", 0.1f, KeyDef.Appearance.Variant.Alternative),
++                VoiceKey(0.09f, KeyDef.Appearance.Variant.Alternative),
++                PeriodKey(0.1f, KeyDef.Appearance.Variant.Alternative),
+                 ReturnKey()
+             )
+         )
+@@ -81,6 +82,7 @@ class TextKeyboard(
+     val quickphrase: ImageKeyView by lazy { findViewById(R.id.button_quickphrase) }
+     val lang: ImageKeyView by lazy { findViewById(R.id.button_lang) }
+     val space: TextKeyView by lazy { findViewById(R.id.button_space) }
++    val voice: ImageKeyView by lazy { findViewById(R.id.button_voice) }
+     val `return`: ImageKeyView by lazy { findViewById(R.id.button_return) }
+ 
+     private val showLangSwitchKey = AppPrefs.getInstance().keyboard.showLangSwitchKey
+@@ -102,6 +104,17 @@ class TextKeyboard(
+     }
+ 
+     private var capsState: CapsState = CapsState.None
++    private var isChineseRime: Boolean = true
++    private var currentPreedit: String = ""
++
++    override fun expectedNextChars(): Set<Char>? {
++        if (!isChineseRime || capsState != CapsState.None) return null
++        return XiaoheHitboxAssist.expectedFinalsForPreedit(currentPreedit)
++    }
++
++    override fun onPreeditUpdate(preedit: String) {
++        currentPreedit = preedit
++    }
+ 
+     private fun transformAlphabet(c: String): String {
+         return when (capsState) {
+@@ -165,9 +178,29 @@ class TextKeyboard(
+     }
+ 
+     override fun onInputMethodUpdate(ime: InputMethodEntry) {
+-        space.mainText.text = buildString {
+-            append(ime.displayName)
+-            ime.subMode.run { label.ifEmpty { name.ifEmpty { null } } }?.let { append(" ($it)") }
++        val fullSub = ime.subMode.name.ifEmpty { null }
++        val shortSub = ime.subMode.label.ifEmpty { null }
++        val isRimeLatin = ime.uniqueName == "rime" && (
++            ime.subMode.icon == "fcitx_rime_latin" ||
++                shortSub.equals("A", ignoreCase = true) ||
++                fullSub.equals("Latin", ignoreCase = true)
++            )
++        isChineseRime = ime.uniqueName == "rime" && !isRimeLatin
++        if (!isChineseRime) currentPreedit = ""
++        space.mainText.text = when {
++            isRimeLatin -> "英文"
++            ime.uniqueName == "rime" -> {
++                val sub = fullSub.orEmpty()
++                when {
++                    sub.startsWith("鹤") -> sub
++                    sub.contains("小鹤") -> "鹤·小鹤双拼"
++                    sub.isNotEmpty() -> sub
++                    else -> "鹤·小鹤双拼"
++                }
++            }
++            !fullSub.isNullOrEmpty() -> "${ime.displayName} · $fullSub"
++            !shortSub.isNullOrEmpty() -> "${ime.displayName} ($shortSub)"
++            else -> ime.displayName
+         }
+         if (capsState != CapsState.None) {
+             switchCapsState()
+@@ -248,6 +281,9 @@ class TextKeyboard(
+             if (it is AltTextKeyView) {
+                 it.def as KeyDef.Appearance.AltText
+                 it.altText.text = transformPunctuation(it.def.altText)
++                if (it.def.displayText.length == 1 && !it.def.displayText[0].isLetter()) {
++                    it.mainText.text = transformPunctuation(it.def.displayText)
++                }
+             } else {
+                 it.def as KeyDef.Appearance.Text
+                 it.mainText.text = it.def.displayText.let { str ->
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupEntryUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupEntryUi.kt
+index ed6a05f..c3d8406 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupEntryUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupEntryUi.kt
+@@ -8,7 +8,9 @@ import android.content.Context
+ import android.graphics.drawable.GradientDrawable
+ import android.view.ViewOutlineProvider
+ import android.widget.TextView
++import org.fcitx.fcitx5.android.data.theme.FontManager
+ import org.fcitx.fcitx5.android.data.theme.Theme
++import org.fcitx.fcitx5.android.data.theme.ThemeManager
+ import org.fcitx.fcitx5.android.input.AutoScaleTextView
+ import splitties.dimensions.dp
+ import splitties.views.dsl.constraintlayout.centerHorizontally
+@@ -26,7 +28,9 @@ class PopupEntryUi(override val ctx: Context, theme: Theme, keyHeight: Int, radi
+     var lastShowTime = -1L
+ 
+     val textView = view(::AutoScaleTextView) {
+-        textSize = 23f
++        textSize = (ThemeManager.prefs.keyTextSize.getValue() + 3f).coerceAtLeast(16f)
++        typeface = FontManager.keyTypeface(ctx)
++        includeFontPadding = false
+         gravity = gravityCenter
+         setTextColor(theme.popupTextColor)
+     }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupKeyboardUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupKeyboardUi.kt
+index f7ba9c4..9f70516 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupKeyboardUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupKeyboardUi.kt
+@@ -8,7 +8,9 @@ import android.content.Context
+ import android.graphics.Rect
+ import android.graphics.drawable.GradientDrawable
+ import android.view.ViewOutlineProvider
++import org.fcitx.fcitx5.android.data.theme.FontManager
+ import org.fcitx.fcitx5.android.data.theme.Theme
++import org.fcitx.fcitx5.android.data.theme.ThemeManager
+ import org.fcitx.fcitx5.android.input.AutoScaleTextView
+ import org.fcitx.fcitx5.android.input.keyboard.KeyAction
+ import splitties.dimensions.dp
+@@ -61,7 +63,9 @@ class PopupKeyboardUi(
+         val textView = view(::AutoScaleTextView) {
+             text = this@PopupKeyUi.text
+             scaleMode = AutoScaleTextView.Mode.Proportional
+-            textSize = 23f
++            textSize = ThemeManager.prefs.keyTextSize.getValue().toFloat()
++            typeface = FontManager.keyTypeface(ctx, this@PopupKeyUi.text)
++            includeFontPadding = false
+             setTextColor(theme.keyTextColor)
+         }
+ 
+@@ -219,7 +223,7 @@ class PopupKeyboardUi(
+ 
+     override fun onTrigger(): KeyAction? {
+         val key = keys.getOrNull(focusedIndex) ?: return null
+-        return KeyAction.FcitxKeyAction(key)
++        return if (key.length > 1) KeyAction.CommitAction(key) else KeyAction.FcitxKeyAction(key)
+     }
+ 
+ }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PreeditUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PreeditUi.kt
+index 7c7a8b4..b1f3c23 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PreeditUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PreeditUi.kt
+@@ -16,7 +16,9 @@ import android.widget.TextView
+ import androidx.annotation.ColorInt
+ import androidx.core.text.buildSpannedString
+ import org.fcitx.fcitx5.android.core.FcitxEvent
++import org.fcitx.fcitx5.android.data.theme.FontManager
+ import org.fcitx.fcitx5.android.data.theme.Theme
++import org.fcitx.fcitx5.android.data.theme.ThemeManager
+ import splitties.dimensions.dp
+ import splitties.views.dsl.core.Ui
+ import splitties.views.dsl.core.add
+@@ -46,7 +48,9 @@ open class PreeditUi(
+ 
+     private fun createTextView() = textView {
+         setTextColor(theme.keyTextColor)
+-        textSize = 16f
++        textSize = ThemeManager.prefs.preeditTextSize.getValue().toFloat()
++        typeface = FontManager.candidateTypeface(ctx)
++        includeFontPadding = false
+         setupTextView?.invoke(this)
+     }
+ 
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntry.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntry.kt
+index 464cde9..21a0bba 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntry.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaEntry.kt
+@@ -20,7 +20,12 @@ sealed class StatusAreaEntry(
+             InputMethod,
+             ReloadConfig,
+             Keyboard,
+-            ThemeList
++            ThemeList,
++            OneHanded,
++            CloudSync,
++            GlassBlur,
++            VoiceInput,
++            AiAssist
+         }
+     }
+ 
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt
+index 5e0c372..27a5e2c 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt
+@@ -18,6 +18,7 @@ import org.fcitx.fcitx5.android.core.SubtypeManager
+ import org.fcitx.fcitx5.android.daemon.FcitxConnection
+ import org.fcitx.fcitx5.android.daemon.launchOnReady
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
++import org.fcitx.fcitx5.android.data.sync.NasRimeSyncManager
+ import org.fcitx.fcitx5.android.data.theme.ThemeManager
+ import org.fcitx.fcitx5.android.input.FcitxInputMethodService
+ import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
+@@ -26,10 +27,17 @@ import org.fcitx.fcitx5.android.input.dependency.fcitx
+ import org.fcitx.fcitx5.android.input.dependency.inputMethodService
+ import org.fcitx.fcitx5.android.input.dependency.theme
+ import org.fcitx.fcitx5.android.input.editorinfo.EditorInfoWindow
++import org.fcitx.fcitx5.android.input.keyboard.OneHandedMode
++import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.AiAssist
++import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.CloudSync
++import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.GlassBlur
+ import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.InputMethod
+ import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.Keyboard
++import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.OneHanded
+ import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.ReloadConfig
+ import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.ThemeList
++import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.VoiceInput
++import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
+ import org.fcitx.fcitx5.android.input.wm.InputWindow
+ import org.fcitx.fcitx5.android.input.wm.InputWindowManager
+ import org.fcitx.fcitx5.android.utils.AppUtil
+@@ -52,6 +60,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
+     private val fcitx: FcitxConnection by manager.fcitx()
+     private val theme by manager.theme()
+     private val windowManager: InputWindowManager by manager.must()
++    private val bar: KawaiiBarComponent by manager.must()
+ 
+     private val editorInfoInspector by AppPrefs.getInstance().internal.editorInfoInspector
+ 
+@@ -76,6 +85,31 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
+                 context.getString(R.string.virtual_keyboard),
+                 R.drawable.ic_baseline_keyboard_24,
+                 Keyboard
++            ),
++            StatusAreaEntry.Android(
++                "单手模式",
++                R.drawable.ic_cursor_move,
++                OneHanded
++            ),
++            StatusAreaEntry.Android(
++                "三端同步",
++                R.drawable.ic_baseline_sync_24,
++                CloudSync
++            ),
++            StatusAreaEntry.Android(
++                "玻璃键帽",
++                R.drawable.ic_baseline_palette_24,
++                GlassBlur
++            ),
++            StatusAreaEntry.Android(
++                "语音输入",
++                R.drawable.ic_baseline_keyboard_voice_24,
++                VoiceInput
++            ),
++            StatusAreaEntry.Android(
++                "AI 润色",
++                R.drawable.ic_baseline_auto_awesome_24,
++                AiAssist
+             )
+         )
+     }
+@@ -152,6 +186,45 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
+                         }
+                         Keyboard -> AppUtil.launchMainToKeyboard(context)
+                         ThemeList -> AppUtil.launchMainToThemeList(context)
++                        OneHanded -> {
++                            val pref = AppPrefs.getInstance().keyboard.oneHandedMode
++                            val next = when (pref.getValue()) {
++                                OneHandedMode.Off -> OneHandedMode.Right
++                                OneHandedMode.Right -> OneHandedMode.Left
++                                OneHandedMode.Left -> OneHandedMode.Off
++                            }
++                            pref.setValue(next)
++                            val tip = when (next) {
++                                OneHandedMode.Off -> "单手模式：已关闭"
++                                OneHandedMode.Right -> "单手模式：右手"
++                                OneHandedMode.Left -> "单手模式：左手"
++                            }
++                            Toast.makeText(service, tip, Toast.LENGTH_SHORT).show()
++                        }
++                        CloudSync -> {
++                            Toast.makeText(service, "正在三端同步…", Toast.LENGTH_SHORT).show()
++                            service.lifecycleScope.launch {
++                                val res = NasRimeSyncManager.syncNow(service, fcitx)
++                                Toast.makeText(service, res.message, Toast.LENGTH_SHORT).show()
++                            }
++                        }
++                        GlassBlur -> {
++                            val pref = ThemeManager.prefs.glassBlur
++                            val next = !pref.getValue()
++                            pref.setValue(next)
++                            Toast.makeText(
++                                service,
++                                if (next) "玻璃质感键帽：已开启" else "玻璃质感键帽：已关闭",
++                                Toast.LENGTH_SHORT
++                            ).show()
++                        }
++                        VoiceInput -> {
++                            windowManager.attachWindow(org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow)
++                            bar.triggerOfflineVoiceInput()
++                        }
++                        AiAssist -> {
++                            bar.showAiMenu(view)
++                        }
+                     }
+                 }
+             }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/ui/main/ClipboardEditActivity.kt b/app/src/main/java/org/fcitx/fcitx5/android/ui/main/ClipboardEditActivity.kt
+index 3f9716a..c13a190 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/ui/main/ClipboardEditActivity.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/ui/main/ClipboardEditActivity.kt
+@@ -29,6 +29,7 @@ class ClipboardEditActivity : Activity() {
+     private lateinit var editText: EditText
+ 
+     private var entryId: Int = -1
++    private var createPinned: Boolean = false
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+@@ -47,7 +48,11 @@ class ClipboardEditActivity : Activity() {
+     private fun finishEditing(copy: Boolean = false) {
+         val str = editText.str
+         scope.launch {
+-            ClipboardManager.updateText(entryId, str)
++            if (createPinned) {
++                ClipboardManager.insertPinned(str)
++            } else if (entryId >= 0) {
++                ClipboardManager.updateText(entryId, str)
++            }
+             if (copy) {
+                 clipboardManager.setPrimaryClip(ClipData.newPlainText("", str))
+             }
+@@ -66,6 +71,13 @@ class ClipboardEditActivity : Activity() {
+     }
+ 
+     private fun processIntent(intent: Intent) {
++        createPinned = intent.getBooleanExtra(CREATE_PINNED, false)
++        if (createPinned) {
++            entryId = -1
++            editText.setText("")
++            editText.hint = "输入要永久收藏的常用短语（仅存本地）"
++            return
++        }
+         scope.launch {
+             intent.run {
+                 if (getBooleanExtra(LAST_ENTRY, false)) {
+@@ -90,5 +102,6 @@ class ClipboardEditActivity : Activity() {
+     companion object {
+         const val ENTRY_ID = "id"
+         const val LAST_ENTRY = "last_entry"
++        const val CREATE_PINNED = "create_pinned"
+     }
+ }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/ui/main/MainActivity.kt b/app/src/main/java/org/fcitx/fcitx5/android/ui/main/MainActivity.kt
+index b7a8ee1..4a31d6b 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/ui/main/MainActivity.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/ui/main/MainActivity.kt
+@@ -18,18 +18,22 @@ import androidx.appcompat.graphics.drawable.DrawerArrowDrawable
+ import androidx.core.view.ViewCompat
+ import androidx.core.view.WindowInsetsCompat
+ import androidx.core.view.updateLayoutParams
++import androidx.lifecycle.lifecycleScope
+ import androidx.navigation.NavController
+ import androidx.navigation.NavDestination.Companion.hasRoute
+ import androidx.navigation.fragment.NavHostFragment
++import kotlinx.coroutines.launch
+ import org.fcitx.fcitx5.android.BuildConfig
+ import org.fcitx.fcitx5.android.R
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
++import org.fcitx.fcitx5.android.data.sync.NasRimeSyncManager
+ import org.fcitx.fcitx5.android.databinding.ActivityMainBinding
+ import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
+ import org.fcitx.fcitx5.android.ui.setup.SetupActivity
+ import org.fcitx.fcitx5.android.utils.navigateWithAnim
+ import org.fcitx.fcitx5.android.utils.parcelable
+ import org.fcitx.fcitx5.android.utils.startActivity
++import org.fcitx.fcitx5.android.utils.toast
+ import splitties.dimensions.dp
+ import splitties.views.topPadding
+ 
+@@ -114,6 +118,12 @@ class MainActivity : AppCompatActivity() {
+                 navController.popBackStack(SettingsRoute.Index, false)
+                 navController.navigateWithAnim(route)
+             }
++            ACTION_NAS_SYNC -> {
++                lifecycleScope.launch {
++                    val res = NasRimeSyncManager.syncNow(this@MainActivity, viewModel.fcitx)
++                    toast(res.message)
++                }
++            }
+         }
+     }
+ 
+@@ -164,6 +174,7 @@ class MainActivity : AppCompatActivity() {
+ 
+     companion object {
+         const val EXTRA_SETTINGS_ROUTE = "${BuildConfig.APPLICATION_ID}.EXTRA_SETTINGS_ROUTE"
++        const val ACTION_NAS_SYNC = "${BuildConfig.APPLICATION_ID}.ACTION_NAS_SYNC"
+     }
+ 
+ }
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/behavior/AdvancedSettingsFragment.kt b/app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/behavior/AdvancedSettingsFragment.kt
+index 40d1da1..3222cb1 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/behavior/AdvancedSettingsFragment.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/behavior/AdvancedSettingsFragment.kt
+@@ -21,6 +21,7 @@ import org.fcitx.fcitx5.android.daemon.FcitxDaemon
+ import org.fcitx.fcitx5.android.data.UserDataManager
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+ import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceFragment
++import org.fcitx.fcitx5.android.data.sync.NasRimeSyncManager
+ import org.fcitx.fcitx5.android.ui.common.withLoadingDialog
+ import org.fcitx.fcitx5.android.ui.main.MainViewModel
+ import org.fcitx.fcitx5.android.utils.AppUtil
+@@ -98,6 +99,16 @@ class AdvancedSettingsFragment : ManagedPreferenceFragment(AppPrefs.getInstance(
+ 
+     override fun onPreferenceUiCreated(screen: PreferenceScreen) {
+         val ctx = requireContext()
++        screen.addPreference(
++            R.string.nas_rime_sync,
++            summary = ctx.getString(R.string.nas_rime_sync_summary),
++            onClick = {
++                lifecycleScope.withLoadingDialog(ctx) {
++                    val res = NasRimeSyncManager.syncNow(ctx, viewModel.fcitx)
++                    ctx.toast(res.message)
++                }
++            }
++        )
+         screen.addPreference(
+             R.string.browse_user_data_dir,
+             onClick = {
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/utils/AppUtil.kt b/app/src/main/java/org/fcitx/fcitx5/android/utils/AppUtil.kt
+index a425df0..a959ac1 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/utils/AppUtil.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/utils/AppUtil.kt
+@@ -53,6 +53,13 @@ object AppUtil {
+         }
+     }
+ 
++    fun launchClipboardAddPinned(context: Context) {
++        context.startActivity<ClipboardEditActivity> {
++            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++            putExtra(ClipboardEditActivity.CREATE_PINNED, true)
++        }
++    }
++
+     fun exit() {
+         exitProcess(0)
+     }
+diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
+index 40ef2c9..160e8bf 100644
+--- a/app/src/main/res/values-zh-rCN/strings.xml
++++ b/app/src/main/res/values-zh-rCN/strings.xml
+@@ -321,4 +321,31 @@
+     <string name="keyboard_height_percent_base">键盘高度百分比</string>
+     <string name="display_metrics">显示指标 (Resources.getDisplayMetrics)</string>
+     <string name="real_size">真实尺寸 (Display.getRealSize)</string>
++    <string name="font_style">字体风格</string>
++    <string name="font_style_inter_slim">Inter 纤细清秀（推荐）</string>
++    <string name="font_style_inter_regular">Inter 清晰标准</string>
++    <string name="font_style_system_light">系统轻盈细体</string>
++    <string name="font_style_system_default">系统默认字体</string>
++    <string name="font_style_custom_file">自定义字体文件（files/font/*.ttf）</string>
++    <string name="key_text_size">按键主字号</string>
++    <string name="alt_key_text_size">按键副标字号</string>
++    <string name="candidate_text_size">候选词字号</string>
++    <string name="candidate_font_weight">候选词字重（粗细）</string>
++    <string name="preedit_text_size">拼音预览字号</string>
++    <string name="one_handed_mode">单手模式</string>
++    <string name="one_handed_mode_off">关闭（全宽）</string>
++    <string name="one_handed_mode_left">左手单手</string>
++    <string name="one_handed_mode_right">右手单手</string>
++    <string name="toggle_number_row">顶部数字行</string>
++    <string name="nas_rime_sync">同步 NAS 词库（三端互通）</string>
++    <string name="nas_rime_sync_summary">在家庭内网/Tailscale 下每 4 小时自动同步，点此立即同步</string>
++    <string name="glass_blur">轻透玻璃质感键帽</string>
++    <string name="glass_blur_summary">仅作用于键盘底板与玻璃高光描边按键（不虚化上方应用画面）</string>
++    <string name="voice_ai_polish">语音识别后自动 AI 补标点纠错</string>
++    <string name="ai_assist">AI 润色与翻译</string>
++    <string name="clipboard_clear_urls">自动净化链接追踪参数</string>
++    <string name="xiaohe_hitbox_assist">小鹤双拼动态热区容错</string>
++    <string name="pinned_snippets">常用收藏短语</string>
++    <string name="add_snippet">新增收藏短语</string>
++    <string name="offline_voice_input">离线语音输入</string>
+ </resources>
+diff --git a/app/src/main/res/values/keyboard_26_ids.xml b/app/src/main/res/values/keyboard_26_ids.xml
+index e296d9f..35291fb 100644
+--- a/app/src/main/res/values/keyboard_26_ids.xml
++++ b/app/src/main/res/values/keyboard_26_ids.xml
+@@ -5,6 +5,7 @@
+     <item name="button_quickphrase" type="id"/>
+     <item name="button_lang" type="id"/>
+     <item name="button_space" type="id"/>
++    <item name="button_voice" type="id"/>
+     <item name="button_punctuation" type="id"/>
+     <item name="button_return" type="id"/>
+ </resources>
+\ No newline at end of file
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index fe1fd3a..8361700 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -321,4 +321,31 @@
+     <string name="keyboard_height_percent_base">Keyboard height percent base</string>
+     <string name="display_metrics">Display metrics (Resources.getDisplayMetrics)</string>
+     <string name="real_size">Real size (Display.getRealSize)</string>
++    <string name="font_style">Font style</string>
++    <string name="font_style_inter_slim">Inter Slim (Recommended)</string>
++    <string name="font_style_inter_regular">Inter Regular</string>
++    <string name="font_style_system_light">System Light</string>
++    <string name="font_style_system_default">System Default</string>
++    <string name="font_style_custom_file">Custom Font (files/font/*.ttf)</string>
++    <string name="key_text_size">Key label font size</string>
++    <string name="alt_key_text_size">Key sub-symbol font size</string>
++    <string name="candidate_text_size">Candidate font size</string>
++    <string name="candidate_font_weight">Candidate font weight</string>
++    <string name="preedit_text_size">Preedit font size</string>
++    <string name="one_handed_mode">One-handed mode</string>
++    <string name="one_handed_mode_off">Off (Full width)</string>
++    <string name="one_handed_mode_left">Left hand</string>
++    <string name="one_handed_mode_right">Right hand</string>
++    <string name="toggle_number_row">Number row</string>
++    <string name="nas_rime_sync">Sync Rime with NAS</string>
++    <string name="nas_rime_sync_summary">Auto-syncs every 4h on LAN/Tailscale; tap to sync now</string>
++    <string name="glass_blur">Translucent glass keycaps</string>
++    <string name="glass_blur_summary">Applies frosted tint &amp; rim highlights strictly inside keyboard bounds</string>
++    <string name="voice_ai_polish">AI punctuation &amp; hotword cleanup after voice input</string>
++    <string name="ai_assist">AI Polish &amp; Translate</string>
++    <string name="clipboard_clear_urls">Auto-strip URL trackers</string>
++    <string name="xiaohe_hitbox_assist">Xiaohe dynamic hitbox tolerance</string>
++    <string name="pinned_snippets">Pinned snippets</string>
++    <string name="add_snippet">Add pinned snippet</string>
++    <string name="offline_voice_input">Offline voice input</string>
+ </resources>
+diff --git a/plugin/clipboard-filter/src/main/java/org/fcitx/fcitx5/android/plugin/clipboard_filter/MainService.kt b/plugin/clipboard-filter/src/main/java/org/fcitx/fcitx5/android/plugin/clipboard_filter/MainService.kt
+index d901903..41c60bf 100644
+--- a/plugin/clipboard-filter/src/main/java/org/fcitx/fcitx5/android/plugin/clipboard_filter/MainService.kt
++++ b/plugin/clipboard-filter/src/main/java/org/fcitx/fcitx5/android/plugin/clipboard_filter/MainService.kt
+@@ -1,9 +1,11 @@
+ /*
+- * SPDX-License-Identifier: LGPL-2.1-or-later
+- * SPDX-FileCopyrightText: Copyright 2021-2025 Fcitx5 for Android Contributors
++ * Enhanced Clipboard Transformer:
++ * 1. ClearURLs + extra Chinese app tracking parameter stripping (in-place for any embedded URLs)
++ * 2. Smart SMS OTP / verification code extraction (pure 4-8 digit code when copying short OTP SMS)
+  */
+ package org.fcitx.fcitx5.android.plugin.clipboard_filter
+ 
++import android.net.Uri
+ import android.util.Log
+ import org.fcitx.fcitx5.android.common.FcitxPluginService
+ import org.fcitx.fcitx5.android.common.ipc.FcitxRemoteConnection
+@@ -14,13 +16,85 @@ class MainService : FcitxPluginService() {
+ 
+     private lateinit var connection: FcitxRemoteConnection
+ 
++    private val embeddedUrlRegex = Regex("https?://[^\\s\\u4e00-\\u9fff<>\"'\\]）】》]+", RegexOption.IGNORE_CASE)
++
++    private val extraTrackingParams = setOf(
++        "vd_source", "spm_id_from", "from_spmid", "share_source", "share_medium",
++        "share_plat", "share_session_id", "share_tag", "share_from", "bbid",
++        "buvid", "is_story_h5", "plat_id", "unique_k", "up_id", "mid",
++        "igsh", "igshid", "si", "fbclid", "gclid", "ref_src", "ref_url",
++        "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
++        "utm_id", "utm_psn", "from_source", "wx_header", "chksm"
++    )
++
++    private val otpHintRegex = Regex(
++        "(验证码|校验码|动态码|安全码|口令码|登录码|确认码|verification\\s*code|security\\s*code|passcode|\\botp\\b)",
++        RegexOption.IGNORE_CASE
++    )
++    private val otpNearAfterRegex = Regex(
++        "(?:验证码|校验码|动态码|安全码|口令码|登录码|确认码|code|otp)[\\s:：为是\\(\\[【「\"']{0,10}(\\d{4,8})(?!\\d)",
++        RegexOption.IGNORE_CASE
++    )
++    private val otpStandaloneRegex = Regex("(?<!\\d)(\\d{4,8})(?!\\d)")
++
++    private fun stripExtraTracking(url: String): String {
++        return runCatching {
++            val uri = Uri.parse(url)
++            val query = uri.encodedQuery ?: return url
++            val kept = query.split("&").filter { pair ->
++                val key = pair.substringBefore("=").lowercase()
++                key.isNotEmpty() && key !in extraTrackingParams && !key.startsWith("utm_")
++            }
++            if (kept.size == query.split("&").size) url
++            else uri.buildUpon()
++                .encodedQuery(if (kept.isEmpty()) null else kept.joinToString("&"))
++                .build()
++                .toString()
++        }.getOrDefault(url)
++    }
++
++    private fun cleanSingleUrl(url: String): String {
++        val cleared = runCatching { ClearURLs.transform(url) }.getOrDefault(url)
++        return stripExtraTracking(cleared)
++    }
++
++    private fun extractOtpIfApplicable(text: String): String? {
++        val trimmed = text.trim()
++        if (trimmed.length > 180 || trimmed.length < 6) return null
++        if (embeddedUrlRegex.containsMatchIn(trimmed)) return null
++        if (!otpHintRegex.containsMatchIn(trimmed)) return null
++        otpNearAfterRegex.find(trimmed)?.groupValues?.getOrNull(1)?.let { return it }
++        val candidates = otpStandaloneRegex.findAll(trimmed)
++            .map { it.groupValues[1] }
++            .filter { code ->
++                // Avoid common 4-digit years (2020-2035) or short hotline numbers
++                !(code.length == 4 && code.toIntOrNull() in 2020..2035) &&
++                    code !in setOf("10086", "10010", "10000", "95533", "95588", "95555", "95599")
++            }
++            .toList()
++        return if (candidates.size == 1) candidates.first() else null
++    }
++
++    private fun smartTransform(clipboardText: String): String {
++        extractOtpIfApplicable(clipboardText)?.let { otp ->
++            log("Extracted OTP code (${otp.length} digits)")
++            return otp
++        }
++        if (!embeddedUrlRegex.containsMatchIn(clipboardText)) {
++            return clipboardText
++        }
++        return embeddedUrlRegex.replace(clipboardText) { match ->
++            cleanSingleUrl(match.value)
++        }
++    }
++
+     private val transformer = object : IClipboardEntryTransformer.Stub() {
+         override fun getPriority(): Int = 100
+ 
+         override fun transform(clipboardText: String): String =
+-            ClearURLs.transform(clipboardText)
++            smartTransform(clipboardText)
+ 
+-        override fun getDescription(): String = "ClearURLs"
++        override fun getDescription(): String = "ClearURLs + 验证码提取"
+     }
+ 
+     override fun onCreate() {
+@@ -46,4 +120,4 @@ class MainService : FcitxPluginService() {
+         Log.d("ClearURLsService", msg)
+     }
+ 
+-}
+\ No newline at end of file
++}
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 53f1eb8..a16ece0 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -77,6 +77,8 @@ ksp {
+ }
+ 
+ dependencies {
++    // Optional offline SenseVoice ASR (download sherpa-onnx AAR into app/libs/)
++    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+     ksp(project(":codegen"))
+     implementation(project(":lib:fcitx5"))
+     implementation(project(":lib:fcitx5-lua"))

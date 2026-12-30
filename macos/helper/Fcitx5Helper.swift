@@ -1,0 +1,1901 @@
+import AVFoundation
+import AppKit
+import ApplicationServices
+import Carbon
+import CryptoKit
+import Foundation
+import IOKit
+import Speech
+
+private let syntheticMarker: Int64 = 0x4635_4150
+private let bridgeBaseURL = "http://127.0.0.1:19876"
+
+// 模拟 key 外观但不抢焦点的无边框浮窗（确保 macOS 26 NSGlassEffectView 保持真液态玻璃折射，不退化为实心灰白）
+final class GlassHudPanel: NSPanel {
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+// iOS 风格通透液态玻璃悬浮胶囊：
+// - macOS 26+: GlassHudPanel + 原生 NSGlassEffectView 真实光学通透折射 + 胶囊外阴影
+// - macOS 15 及以下: 半透明 NSVisualEffectView + 独立全不透明前景字 + 玻璃高光边 + 胶囊外阴影
+final class InputHudPanel {
+    private var panel: GlassHudPanel?
+    private var shadowContainer: NSView?
+    private var shadowMaskLayer: CAShapeLayer?
+    private var glassBackdropView: NSView?
+    private var visualEffectView: NSVisualEffectView?
+    private var contentHolder: NSView?
+    private var outerBorderLayer: CAShapeLayer?
+    private var innerRimMaskLayer: CAShapeLayer?
+    private var innerRimGradient: CAGradientLayer?
+    private var dotView: NSView?
+    private var label: NSTextField?
+    private var hideWorkItem: DispatchWorkItem?
+    private var lastMaskSize: NSSize = .zero
+    private let outerPad: CGFloat = 20.0
+
+    private func makePillMask(size: NSSize) -> NSImage {
+        let img = NSImage(size: size, flipped: false) { rect in
+            NSColor.clear.set()
+            rect.fill()
+            NSColor.black.setFill()
+            let radius = rect.height / 2.0
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        img.isTemplate = false
+        return img
+    }
+
+    private func ensurePanel() -> GlassHudPanel {
+        if let p = panel { return p }
+        let pillW: CGFloat = 152
+        let pillH: CGFloat = 36
+        let winW = pillW + outerPad * 2
+        let winH = pillH + outerPad * 2
+        let p = GlassHudPanel(
+            contentRect: NSRect(x: 0, y: 0, width: winW, height: winH),
+            styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        p.level = NSWindow.Level(rawValue: max(Int(CGShieldingWindowLevel()), Int(CGWindowLevelForKey(.popUpMenuWindow))) + 1)
+        p.hidesOnDeactivate = false
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.ignoresMouseEvents = true
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        p.alphaValue = 0
+
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: winW, height: winH))
+        root.wantsLayer = true
+        root.layer?.backgroundColor = NSColor.clear.cgColor
+
+        let pillFrame = NSRect(x: outerPad, y: outerPad, width: pillW, height: pillH)
+
+        // Foreground holder sits as sibling ABOVE glass backdrop (matching fcitx5-webview macos.mm)
+        let holder = NSView(frame: pillFrame)
+        holder.wantsLayer = true
+        holder.layer?.backgroundColor = NSColor.clear.cgColor
+
+        let dot = NSView(frame: NSRect(x: 16, y: (pillH - 9) / 2, width: 9, height: 9))
+        dot.wantsLayer = true
+        dot.layer?.cornerRadius = 4.5
+        dot.layer?.shadowRadius = 4.0
+        dot.layer?.shadowOpacity = 0.55
+        dot.layer?.shadowOffset = .zero
+        holder.addSubview(dot)
+
+        let tf = NSTextField(labelWithString: "")
+        tf.font = NSFont.systemFont(ofSize: 13.5, weight: .medium)
+        tf.textColor = .labelColor
+        tf.alignment = .left
+        tf.lineBreakMode = .byTruncatingHead
+        tf.frame = NSRect(x: 33, y: (pillH - 19) / 2, width: pillW - 44, height: 19)
+        holder.addSubview(tf)
+
+        #if compiler(>=6.3)
+        if #available(macOS 26.0, *) {
+            // Exact fcitx5-webview macOS 26 Liquid Glass recipe:
+            // NSGlassEffectView + _variant=15 + tintColor=nil + empty contentView + sibling foreground above
+            let glass = NSGlassEffectView(frame: pillFrame)
+            glass.wantsLayer = true
+            glass.cornerRadius = pillH / 2.0
+            glass.tintColor = nil
+            glass.contentView = NSView()
+            if glass.responds(to: NSSelectorFromString("set_variant:")) {
+                glass.setValue(15, forKey: "_variant")
+            }
+            root.addSubview(holder)
+            root.addSubview(glass, positioned: .below, relativeTo: holder)
+            self.glassBackdropView = glass
+        } else {
+            setupTranslucentFrostedGlass(root: root, winBounds: NSRect(x: 0, y: 0, width: winW, height: winH), pillFrame: pillFrame, holder: holder)
+        }
+        #else
+        setupTranslucentFrostedGlass(root: root, winBounds: NSRect(x: 0, y: 0, width: winW, height: winH), pillFrame: pillFrame, holder: holder)
+        #endif
+
+        p.contentView = root
+        self.panel = p
+        self.contentHolder = holder
+        self.dotView = dot
+        self.label = tf
+        return p
+    }
+
+    private func setupTranslucentFrostedGlass(root: NSView, winBounds: NSRect, pillFrame: NSRect, holder: NSView) {
+        let shadowHost = NSView(frame: winBounds)
+        shadowHost.wantsLayer = true
+        shadowHost.layer?.backgroundColor = NSColor.clear.cgColor
+        shadowHost.layer?.shadowColor = NSColor.black.cgColor
+        shadowHost.layer?.shadowOpacity = 0.14
+        shadowHost.layer?.shadowRadius = 12.0
+        shadowHost.layer?.shadowOffset = CGSize(width: 0, height: -4)
+        let shadowMask = CAShapeLayer()
+        shadowMask.fillRule = .evenOdd
+        shadowHost.layer?.mask = shadowMask
+        root.addSubview(shadowHost)
+        self.shadowContainer = shadowHost
+        self.shadowMaskLayer = shadowMask
+
+        let effect = NSVisualEffectView(frame: pillFrame)
+        effect.material = .hudWindow
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.backgroundColor = NSColor.clear.cgColor
+        effect.layer?.cornerRadius = pillFrame.height / 2.0
+        effect.layer?.masksToBounds = true
+        effect.layer?.opacity = 0.72
+        effect.maskImage = makePillMask(size: pillFrame.size)
+        lastMaskSize = pillFrame.size
+        root.addSubview(effect)
+        self.visualEffectView = effect
+        self.glassBackdropView = effect
+
+        let innerGrad = CAGradientLayer()
+        innerGrad.startPoint = CGPoint(x: 0.5, y: 1.0)
+        innerGrad.endPoint = CGPoint(x: 0.5, y: 0.0)
+        let innerMask = CAShapeLayer()
+        innerMask.fillColor = NSColor.clear.cgColor
+        innerMask.strokeColor = NSColor.black.cgColor
+        innerMask.lineWidth = 1.15
+        innerGrad.mask = innerMask
+        holder.layer?.insertSublayer(innerGrad, at: 0)
+
+        let outerBorder = CAShapeLayer()
+        outerBorder.fillColor = NSColor.clear.cgColor
+        outerBorder.lineWidth = 0.75
+        holder.layer?.insertSublayer(outerBorder, at: 1)
+
+        root.addSubview(holder)
+        self.innerRimGradient = innerGrad
+        self.innerRimMaskLayer = innerMask
+        self.outerBorderLayer = outerBorder
+    }
+
+    func show(isChinese: Bool) {
+        let title = isChinese ? "鹤 · 小鹤双拼" : "EN · ABC"
+        let dotColor = isChinese
+            ? NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0) // #2F6BFF
+            : NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0) // #10B981
+        showMessage(title, dotColor: dotColor, duration: 0.65)
+    }
+
+    func showMessage(_ title: String, dotColor: NSColor, duration: Double = 1.2) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            let p = self.ensurePanel()
+            self.hideWorkItem?.cancel()
+
+            let displayTitle = title.count > 44 ? "…" + String(title.suffix(42)) : title
+            self.label?.stringValue = displayTitle
+            self.label?.sizeToFit()
+            let textW = min(460, self.label?.frame.width ?? 80)
+            let pillW = ceil(max(116, textW + 48))
+            let pillH: CGFloat = 36
+            let pillSize = NSSize(width: pillW, height: pillH)
+            let winW = pillW + self.outerPad * 2
+            let winH = pillH + self.outerPad * 2
+            let winSize = NSSize(width: winW, height: winH)
+            let winBounds = NSRect(origin: .zero, size: winSize)
+            let pillFrame = NSRect(x: self.outerPad, y: self.outerPad, width: pillW, height: pillH)
+            let pillLocal = NSRect(origin: .zero, size: pillSize)
+            let radius = pillH / 2.0
+
+            let mouseLoc = NSEvent.mouseLocation
+            let screen = NSScreen.screens.first(where: { NSMouseInRect(mouseLoc, $0.frame, false) }) ?? NSScreen.main
+            if let vf = screen?.visibleFrame {
+                let x = round(vf.midX - winW / 2)
+                let y = round(vf.minY + max(48, vf.height * 0.12 - self.outerPad))
+                p.setFrame(NSRect(x: x, y: y, width: winW, height: winH), display: true)
+            }
+            p.contentView?.frame = winBounds
+
+            let isDark = p.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+
+            // Exterior-only pill shadow
+            if let sh = self.shadowContainer {
+                sh.frame = winBounds
+                let pillPath = CGPath(roundedRect: pillFrame, cornerWidth: radius, cornerHeight: radius, transform: nil)
+                sh.layer?.shadowPath = pillPath
+                sh.layer?.shadowOpacity = isDark ? 0.40 : 0.13
+                sh.layer?.shadowRadius = isDark ? 14.0 : 10.0
+                if let mask = self.shadowMaskLayer {
+                    let cutout = CGMutablePath()
+                    cutout.addRect(winBounds)
+                    cutout.addPath(pillPath)
+                    mask.frame = winBounds
+                    mask.path = cutout
+                }
+            }
+
+            self.glassBackdropView?.frame = pillFrame
+            self.contentHolder?.frame = pillFrame
+
+            #if compiler(>=6.3)
+            if #available(macOS 26.0, *), let glass = self.glassBackdropView as? NSGlassEffectView {
+                glass.cornerRadius = radius
+                glass.tintColor = nil
+            }
+            #endif
+
+            if let ev = self.visualEffectView {
+                ev.frame = pillFrame
+                ev.material = isDark ? .hudWindow : .popover
+                ev.layer?.cornerRadius = radius
+                ev.layer?.opacity = isDark ? 0.76 : 0.70
+                if self.lastMaskSize != pillSize {
+                    ev.maskImage = self.makePillMask(size: pillSize)
+                    self.lastMaskSize = pillSize
+                }
+            }
+
+            if let innerGrad = self.innerRimGradient, let innerMask = self.innerRimMaskLayer {
+                innerGrad.frame = pillLocal
+                innerGrad.colors = isDark
+                    ? [
+                        NSColor.white.withAlphaComponent(0.32).cgColor,
+                        NSColor.white.withAlphaComponent(0.05).cgColor,
+                    ]
+                    : [
+                        NSColor.white.withAlphaComponent(0.90).cgColor,
+                        NSColor.white.withAlphaComponent(0.18).cgColor,
+                    ]
+                let innerRect = pillLocal.insetBy(dx: 1.0, dy: 1.0)
+                let ir = innerRect.height / 2.0
+                innerMask.frame = pillLocal
+                innerMask.path = CGPath(roundedRect: innerRect, cornerWidth: ir, cornerHeight: ir, transform: nil)
+            }
+
+            if let outer = self.outerBorderLayer {
+                let outerRect = pillLocal.insetBy(dx: 0.4, dy: 0.4)
+                let or = outerRect.height / 2.0
+                outer.frame = pillLocal
+                outer.path = CGPath(roundedRect: outerRect, cornerWidth: or, cornerHeight: or, transform: nil)
+                outer.strokeColor = isDark
+                    ? NSColor.white.withAlphaComponent(0.22).cgColor
+                    : NSColor(srgbRed: 0.06, green: 0.09, blue: 0.16, alpha: 0.10).cgColor
+            }
+
+            self.dotView?.frame = NSRect(x: 16, y: (pillH - 9) / 2, width: 9, height: 9)
+            self.dotView?.layer?.backgroundColor = dotColor.cgColor
+            self.dotView?.layer?.shadowColor = dotColor.cgColor
+            self.label?.frame = NSRect(x: 32, y: (pillH - 18) / 2, width: textW + 6, height: 18)
+
+            p.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.12
+                p.animator().alphaValue = 1.0
+            }
+
+            if duration > 0 {
+                let work = DispatchWorkItem { [weak self] in
+                    guard let p = self?.panel else { return }
+                    NSAnimationContext.runAnimationGroup({ ctx in
+                        ctx.duration = 0.24
+                        p.animator().alphaValue = 0.0
+                    }, completionHandler: {
+                        if p.alphaValue <= 0.01 {
+                            p.orderOut(nil)
+                        }
+                    })
+                }
+                self.hideWorkItem = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+            }
+        }
+    }
+
+    func hide() {
+        DispatchQueue.main.async { [weak self] in
+            self?.hideWorkItem?.cancel()
+            guard let p = self?.panel else { return }
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.18
+                p.animator().alphaValue = 0.0
+            }, completionHandler: {
+                if p.alphaValue <= 0.01 { p.orderOut(nil) }
+            })
+        }
+    }
+}
+
+// 划词只读文本时弹出的悬浮玻璃译文/润色卡片（自动复制剪贴板 + 支持选词/重复制/手动尝试替换）
+final class AiResultPanel: NSObject {
+    private var panel: NSPanel?
+    private var titleLabel: NSTextField?
+    private var textView: NSTextView?
+    private var copyButton: NSButton?
+    private var replaceButton: NSButton?
+    private var outsideMonitor: Any?
+    private var keyMonitor: Any?
+    private var currentText: String = ""
+    private var onReplaceAction: ((String) -> Void)?
+
+    func show(title: String, text: String, onReplace: @escaping (String) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.dismiss()
+            self.currentText = text
+            self.onReplaceAction = onReplace
+
+            let cardW: CGFloat = 396
+            let font = NSFont.systemFont(ofSize: 13.5, weight: .regular)
+            let measureAttr: [NSAttributedString.Key: Any] = [.font: font]
+            let textRect = (text as NSString).boundingRect(
+                with: NSSize(width: cardW - 36, height: 1200),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: measureAttr
+            )
+            let bodyH = min(230, max(44, ceil(textRect.height) + 14))
+            let headerH: CGFloat = 36
+            let footerH: CGFloat = 34
+            let cardH = headerH + bodyH + footerH + 14
+
+            let p = NSPanel(
+                contentRect: NSRect(x: 0, y: 0, width: cardW, height: cardH),
+                styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
+            p.level = NSWindow.Level(rawValue: max(Int(CGShieldingWindowLevel()), Int(CGWindowLevelForKey(.popUpMenuWindow))) + 2)
+            p.hidesOnDeactivate = false
+            p.isOpaque = false
+            p.backgroundColor = .clear
+            p.hasShadow = true
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+
+            let bounds = NSRect(x: 0, y: 0, width: cardW, height: cardH)
+            let root = NSView(frame: bounds)
+            root.wantsLayer = true
+            root.layer?.cornerRadius = 14
+            root.layer?.masksToBounds = true
+
+            let effect = NSVisualEffectView(frame: bounds)
+            effect.material = .popover
+            effect.blendingMode = .behindWindow
+            effect.state = .active
+            effect.wantsLayer = true
+            effect.layer?.cornerRadius = 14
+            effect.layer?.masksToBounds = true
+            root.addSubview(effect)
+
+            let isDark = p.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let borderLayer = CALayer()
+            borderLayer.frame = bounds
+            borderLayer.cornerRadius = 14
+            borderLayer.borderWidth = 0.8
+            borderLayer.borderColor = isDark
+                ? NSColor.white.withAlphaComponent(0.20).cgColor
+                : NSColor(srgbRed: 0.06, green: 0.09, blue: 0.16, alpha: 0.12).cgColor
+            root.layer?.addSublayer(borderLayer)
+
+            // Header
+            let tl = NSTextField(labelWithString: title)
+            tl.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+            tl.textColor = .secondaryLabelColor
+            tl.frame = NSRect(x: 14, y: cardH - headerH + 8, width: cardW - 56, height: 18)
+            root.addSubview(tl)
+            self.titleLabel = tl
+
+            let closeBtn = NSButton(title: "✕", target: self, action: #selector(self.onCloseClicked))
+            closeBtn.isBordered = false
+            closeBtn.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+            closeBtn.contentTintColor = .secondaryLabelColor
+            closeBtn.frame = NSRect(x: cardW - 34, y: cardH - headerH + 5, width: 24, height: 24)
+            root.addSubview(closeBtn)
+
+            // Divider
+            let div = NSView(frame: NSRect(x: 12, y: cardH - headerH, width: cardW - 24, height: 0.5))
+            div.wantsLayer = true
+            div.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.45).cgColor
+            root.addSubview(div)
+
+            // Scrollable selectable result body
+            let scrollFrame = NSRect(x: 12, y: footerH + 6, width: cardW - 24, height: bodyH)
+            let scroll = NSScrollView(frame: scrollFrame)
+            scroll.hasVerticalScroller = textRect.height > 210
+            scroll.drawsBackground = false
+            scroll.borderType = .noBorder
+            let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: scrollFrame.width, height: bodyH))
+            tv.isEditable = false
+            tv.isSelectable = true
+            tv.drawsBackground = false
+            tv.font = font
+            tv.textColor = .labelColor
+            tv.textContainerInset = NSSize(width: 4, height: 4)
+            tv.string = text
+            scroll.documentView = tv
+            root.addSubview(scroll)
+            self.textView = tv
+
+            // Footer buttons
+            let copyBtn = NSButton(title: "📋 重新复制", target: self, action: #selector(self.onCopyClicked))
+            copyBtn.bezelStyle = .rounded
+            copyBtn.controlSize = .small
+            copyBtn.frame = NSRect(x: 12, y: 7, width: 92, height: 22)
+            root.addSubview(copyBtn)
+            self.copyButton = copyBtn
+
+            let repBtn = NSButton(title: "↵ 尝试粘贴替换", target: self, action: #selector(self.onReplaceClicked))
+            repBtn.bezelStyle = .rounded
+            repBtn.controlSize = .small
+            repBtn.frame = NSRect(x: 110, y: 7, width: 114, height: 22)
+            root.addSubview(repBtn)
+            self.replaceButton = repBtn
+
+            let hint = NSTextField(labelWithString: "已自动复制 · 点外部关闭")
+            hint.font = NSFont.systemFont(ofSize: 11, weight: .regular)
+            hint.textColor = .tertiaryLabelColor
+            hint.alignment = .right
+            hint.frame = NSRect(x: cardW - 154, y: 10, width: 140, height: 16)
+            root.addSubview(hint)
+
+            p.contentView = root
+
+            // Position cleanly near cursor without leaving visible screen bounds
+            let mouse = NSEvent.mouseLocation
+            let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
+            if let vf = screen?.visibleFrame {
+                var x = round(mouse.x - cardW / 2)
+                var y = round(mouse.y - cardH - 18)
+                if y < vf.minY + 12 {
+                    y = round(mouse.y + 22)
+                }
+                x = min(max(vf.minX + 12, x), vf.maxX - cardW - 12)
+                y = min(max(vf.minY + 12, y), vf.maxY - cardH - 12)
+                p.setFrame(NSRect(x: x, y: y, width: cardW, height: cardH), display: true)
+            }
+
+            p.alphaValue = 0
+            p.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.12
+                p.animator().alphaValue = 1.0
+            }
+            self.panel = p
+
+            outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                guard let self = self, let p = self.panel else { return }
+                if !p.frame.contains(NSEvent.mouseLocation) {
+                    self.dismiss()
+                }
+            }
+            keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] ev in
+                if ev.keyCode == 53 { // Escape
+                    self?.dismiss()
+                }
+            }
+        }
+    }
+
+    @objc private func onCloseClicked() {
+        dismiss()
+    }
+
+    @objc private func onCopyClicked() {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(currentText, forType: .string)
+        copyButton?.title = "✅ 已复制"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.copyButton?.title = "📋 重新复制"
+        }
+    }
+
+    @objc private func onReplaceClicked() {
+        let txt = currentText
+        let cb = onReplaceAction
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            cb?(txt)
+        }
+    }
+
+    func dismiss() {
+        if let m = outsideMonitor { NSEvent.removeMonitor(m); outsideMonitor = nil }
+        if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
+        if let p = panel {
+            p.orderOut(nil)
+            panel = nil
+        }
+    }
+}
+
+// 原生 macOS Apple Speech 实时语音识别 + 静音自动收尾
+final class VoiceDictationController {
+    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    private let audioEngine = AVAudioEngine()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var silenceTimer: Timer?
+    private var latestTranscript = ""
+    private var isListening = false
+    private let hud: InputHudPanel
+    private let onComplete: (String) -> Void
+
+    init(hud: InputHudPanel, onComplete: @escaping (String) -> Void) {
+        self.hud = hud
+        self.onComplete = onComplete
+    }
+
+    var active: Bool { isListening }
+
+    func toggle() {
+        if isListening {
+            finishListening()
+        } else {
+            startListening()
+        }
+    }
+
+    private func startListening() {
+        let auth = SFSpeechRecognizer.authorizationStatus()
+        if auth == .notDetermined {
+            SFSpeechRecognizer.requestAuthorization { [weak self] status in
+                DispatchQueue.main.async {
+                    if status == .authorized {
+                        self?.startAudioCapture()
+                    } else {
+                        self?.hud.showMessage("请在系统设置开启语音识别权限", dotColor: .systemRed, duration: 2.2)
+                    }
+                }
+            }
+            return
+        }
+        guard auth == .authorized else {
+            hud.showMessage("语音识别权限未开启", dotColor: .systemRed, duration: 2.2)
+            return
+        }
+        startAudioCapture()
+    }
+
+    private func startAudioCapture() {
+        guard let recognizer = recognizer, recognizer.isAvailable else {
+            hud.showMessage("系统语音识别服务暂不可用", dotColor: .systemRed, duration: 2.0)
+            return
+        }
+        stopEngineOnly()
+        latestTranscript = ""
+        isListening = true
+
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        if #available(macOS 13.0, *) {
+            req.addsPunctuation = true
+        }
+        self.request = req
+
+        let inputNode = audioEngine.inputNode
+        let fmt = inputNode.outputFormat(forBus: 0)
+        guard fmt.sampleRate > 0 else {
+            isListening = false
+            hud.showMessage("未检测到可用麦克风", dotColor: .systemRed, duration: 2.0)
+            return
+        }
+        inputNode.removeTap(onBus: 0)
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak req] buffer, _ in
+            req?.append(buffer)
+        }
+
+        do {
+            audioEngine.prepare()
+            try audioEngine.start()
+        } catch {
+            isListening = false
+            hud.showMessage("无法启动麦克风录音", dotColor: .systemRed, duration: 2.0)
+            return
+        }
+
+        hud.showMessage("🎙️ 正在聆听…（再按 ⌃⌥V 或停顿结束）", dotColor: .systemRed, duration: 0)
+        resetSilenceTimer(seconds: 6.0)
+
+        self.task = recognizer.recognitionTask(with: req) { [weak self] result, error in
+            guard let self = self else { return }
+            if let r = result {
+                let txt = r.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !txt.isEmpty {
+                    self.latestTranscript = txt
+                    self.hud.showMessage("🎙️ " + txt, dotColor: .systemRed, duration: 0)
+                    self.resetSilenceTimer(seconds: 1.9)
+                }
+                if r.isFinal {
+                    DispatchQueue.main.async { self.finishListening() }
+                }
+            } else if error != nil && self.isListening {
+                DispatchQueue.main.async { self.finishListening() }
+            }
+        }
+    }
+
+    private func resetSilenceTimer(seconds: Double) {
+        DispatchQueue.main.async { [weak self] in
+            self?.silenceTimer?.invalidate()
+            self?.silenceTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+                self?.finishListening()
+            }
+        }
+    }
+
+    private func stopEngineOnly() {
+        silenceTimer?.invalidate()
+        silenceTimer = nil
+        if audioEngine.isRunning {
+            audioEngine.stop()
+            audioEngine.inputNode.removeTap(onBus: 0)
+        }
+        request?.endAudio()
+        request = nil
+        task?.cancel()
+        task = nil
+    }
+
+    private func finishListening() {
+        guard isListening else { return }
+        isListening = false
+        let finalText = latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        stopEngineOnly()
+        if finalText.isEmpty {
+            hud.showMessage("🎙️ 未识别到语音", dotColor: .systemOrange, duration: 1.2)
+            return
+        }
+        onComplete(finalText)
+    }
+}
+
+final class Fcitx5Helper: NSObject {
+    private let abcID = "com.apple.keylayout.ABC"
+    private let zhID = "org.fcitx.inputmethod.Fcitx5.zhHans"
+    private let configPath = NSString(string: "~/.config/fcitx5-app-rules.conf").expandingTildeInPath
+    private let enableAutoPair: Bool
+    private let enableHud: Bool
+    private let enableRemoteToggleHotkey: Bool
+    private var rules: [String: String] = [:]
+    private var lastMtime: Date?
+    private var lastNotifiedInputSource: String?
+    private var lastActiveBundleID: String?
+    private var cachedIsChinese: Bool = false
+    private var preRemoteInputSource: String?
+    private let remoteOverlayApps: Set<String> = [
+        "com.carriez.rustdesk",
+        "com.youqu.todesk.mac",
+        "com.todesk.mac",
+        "com.oray.sunlogin.macclient",
+        "com.netease.uuremote",
+        "com.microsoft.rdc.macos",
+        "com.utmapp.UTM",
+    ]
+    private let hud = InputHudPanel()
+    private let aiResultPanel = AiResultPanel()
+    private lazy var voiceController = VoiceDictationController(hud: hud) { [weak self] rawText in
+        self?.polishAndCommitVoice(rawText)
+    }
+
+    private var eventTap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+    private var axPollTimer: Timer?
+    private var hotKeyRefs: [EventHotKeyRef?] = []
+    private var remoteToggleHotKeyRef: EventHotKeyRef?
+    private var hotKeyHandlerRef: EventHandlerRef?
+    private var aiBusy = false
+    private var pendingMenuText: String = ""
+    private var pendingMenuEditable: Bool = false
+    private var pendingSavedClipboard: String? = nil
+    private var axSettingsPrompted = false
+
+    // Cross-device cloud clipboard sync (text + image) via localhost bridge -> WebDAV
+    private let deviceId: String = {
+        let p = NSString(string: "~/.local/share/fcitx5/rime/installation.yaml").expandingTildeInPath
+        if let txt = try? String(contentsOfFile: p, encoding: .utf8) {
+            for line in txt.split(separator: "\n") {
+                if line.hasPrefix("installation_id:") {
+                    let val = line.dropFirst("installation_id:".count)
+                        .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'")))
+                    if !val.isEmpty { return val }
+                }
+            }
+        }
+        return ProcessInfo.processInfo.hostName
+    }()
+    private var cloudClipEnabled = true
+    private var lastLocalChangeCount: Int = NSPasteboard.general.changeCount
+    private var lastClipSha: String = ""
+    private var recentClipShas: [String] = []
+    private var lastClipEtag: String = ""
+    private var suppressClipPushUntil: Date = .distantPast
+    private var clipWatchTimer: Timer?
+    private var clipPollTimer: Timer?
+    private var clipPollBusy = false
+    private var lastTSMReinforceTime: Date = .distantPast
+    private var lastSecureAlertTime: Date = .distantPast
+    private let chromiumElectronApps: Set<String> = [
+        "com.google.antigravity",
+        "com.google.Chrome",
+        "com.microsoft.VSCode",
+        "com.todesktop.230313mzl4w4u92",
+        "com.trae.app",
+        "com.electron.lark",
+        "org.tabby",
+    ]
+    private let passwordManagerApps: Set<String> = [
+        "com.apple.Passwords",
+        "org.keepassxc.keepassxc",
+        "com.1password.1password",
+        "com.agilebits.onepassword7",
+        "com.bitwarden.desktop",
+    ]
+    private let concealedPasteboardTypes: Set<String> = [
+        "org.nspasteboard.ConcealedType",
+        "org.nspasteboard.TransientType",
+        "org.nspasteboard.AutoGeneratedType",
+        "com.agilebits.onepassword",
+        "de.petermaurer.TransientPasteboardType",
+    ]
+
+    private let excludedAutoPairApps: Set<String> = [
+        "com.apple.Terminal",
+        "com.googlecode.iterm2",
+        "com.mitchellh.ghostty",
+        "dev.warp.Warp-Stable",
+        "org.tabby",
+        "com.termius-dmg.mac",
+        "com.microsoft.VSCode",
+        "com.todesktop.230313mzl4w4u92",
+        "com.trae.app",
+        "com.jetbrains.intellij.ce",
+        "com.apple.dt.Xcode",
+        "com.google.android.studio",
+        "com.sublimetext.4",
+        "com.carriez.rustdesk",
+        "com.netease.uuremote",
+        "com.microsoft.rdc.macos",
+        "com.utmapp.UTM",
+    ]
+
+    // Shift + openKeyCode -> Shift + closeKeyCode (ANSI US virtual key codes)
+    private let shiftPairMap: [CGKeyCode: CGKeyCode] = [
+        25: 29, // Shift+9 ( -> Shift+0 ) => （|）
+        33: 30, // Shift+[ { -> Shift+] } => 「|」
+        43: 47, // Shift+, < -> Shift+. > => 《|》
+        39: 39, // Shift+quote " -> Shift+quote " => “|”
+    ]
+
+    init(enableAutoPair: Bool, enableHud: Bool, enableRemoteToggleHotkey: Bool) {
+        self.enableAutoPair = enableAutoPair
+        self.enableHud = enableHud
+        self.enableRemoteToggleHotkey = enableRemoteToggleHotkey
+        super.init()
+        reloadRulesIfNeeded()
+        lastNotifiedInputSource = currentInputSourceID()
+        cachedIsChinese = lastNotifiedInputSource?.hasPrefix("org.fcitx.inputmethod.Fcitx5") == true
+        lastActiveBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(appActivated(_:)),
+            name: NSWorkspace.didActivateApplicationNotification,
+            object: nil
+        )
+        if enableHud {
+            DistributedNotificationCenter.default().addObserver(
+                self,
+                selector: #selector(inputSourceChanged(_:)),
+                name: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+                object: nil
+            )
+        }
+        installCarbonHotKeys()
+        installDarwinCommitObserver()
+        startCloudClipboardSync()
+
+        NSLog(
+            "[Fcitx5Helper] v2.7 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=on)",
+            deviceId,
+            rules.count,
+            enableHud ? "on" : "off",
+            enableAutoPair ? "on" : "off",
+            enableAutoPair ? "zero-ipc" : "disabled",
+            enableRemoteToggleHotkey ? "dynamic" : "off"
+        )
+        if enableAutoPair {
+            tryInstallEventTapOrPoll()
+        } else {
+            NSLog("[Fcitx5Helper] CGEventTap disabled (--no-autopair); AXTrusted=%@", AXIsProcessTrusted() ? "true" : "false")
+        }
+    }
+
+    private func installDarwinCommitObserver() {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        let observer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(
+            center,
+            observer,
+            { _, obs, _, _, _ in
+                guard let obs = obs else { return }
+                let helper = Unmanaged<Fcitx5Helper>.fromOpaque(obs).takeUnretainedValue()
+                DispatchQueue.main.async {
+                    helper.commitLatestAiTranslation()
+                }
+            },
+            "org.fcitx5suite.commitLatest" as CFString,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    private func installCarbonHotKeys() {
+        var eventSpec = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: UInt32(kEventHotKeyPressed)
+        )
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        let handler: EventHandlerUPP = { _, event, userData in
+            guard let userData = userData, let event = event else { return noErr }
+            var hkID = EventHotKeyID()
+            GetEventParameter(
+                event,
+                EventParamName(kEventParamDirectObject),
+                EventParamType(typeEventHotKeyID),
+                nil,
+                MemoryLayout<EventHotKeyID>.size,
+                nil,
+                &hkID
+            )
+            let helper = Unmanaged<Fcitx5Helper>.fromOpaque(userData).takeUnretainedValue()
+            DispatchQueue.main.async {
+                helper.handleHotKey(id: hkID.id)
+            }
+            return noErr
+        }
+        InstallEventHandler(GetApplicationEventTarget(), handler, 1, &eventSpec, refcon, &hotKeyHandlerRef)
+
+        func reg(_ id: UInt32, _ keyCode: UInt32, _ mods: UInt32, _ label: String) {
+            var ref: EventHotKeyRef?
+            let hkID = EventHotKeyID(signature: 0x4635_484B, id: id)
+            let st = RegisterEventHotKey(keyCode, mods, hkID, GetApplicationEventTarget(), 0, &ref)
+            hotKeyRefs.append(ref)
+            NSLog("[Fcitx5Helper] RegisterEventHotKey(%@) status=%d", label, st)
+        }
+
+        let ctrlOpt = UInt32(controlKey | optionKey)
+        if enableRemoteToggleHotkey {
+            updateRemoteToggleRegistration(forBundleID: lastActiveBundleID)
+        }
+        reg(2, 8, ctrlOpt, "Ctrl+Opt+C")  // Commit latest ofy/oai/converter WebPanel result
+        reg(3, 14, ctrlOpt, "Ctrl+Opt+E") // AI Translate selected text (CN <-> EN)
+        reg(4, 15, ctrlOpt, "Ctrl+Opt+R") // AI Polish selected text
+        reg(5, 9, ctrlOpt, "Ctrl+Opt+V")  // AI Voice Input (Speech + AI punctuation)
+        reg(6, 13, ctrlOpt, "Ctrl+Opt+W") // AI Multi-tone Rewrite menu
+        reg(7, 11, ctrlOpt, "Ctrl+Opt+B") // Wrap selection in paired brackets/quotes
+        reg(8, 4, ctrlOpt, "Ctrl+Opt+H")  // Cross-device cloud clipboard history menu
+    }
+
+    // 当本机前台正在用 RustDesk 等远控另一台设备时，动态注销本机 Ctrl+Opt+Space，确保热键 100% 透传给远端（兼容 map 与 Translate 模式）；切出远控立刻恢复注册以接收另一台设备的远控切换
+    private func updateRemoteToggleRegistration(forBundleID bid: String?) {
+        guard enableRemoteToggleHotkey else { return }
+        let inRemoteClient = bid.map { remoteOverlayApps.contains($0) } ?? false
+        if inRemoteClient {
+            if let ref = remoteToggleHotKeyRef {
+                UnregisterEventHotKey(ref)
+                remoteToggleHotKeyRef = nil
+                NSLog("[Fcitx5Helper] remote hotkey paused locally (frontmost=%@)", bid ?? "nil")
+            }
+        } else {
+            if remoteToggleHotKeyRef == nil {
+                var ref: EventHotKeyRef?
+                let hkID = EventHotKeyID(signature: 0x4635_484B, id: 1)
+                let ctrlOpt = UInt32(controlKey | optionKey)
+                let st = RegisterEventHotKey(49, ctrlOpt, hkID, GetApplicationEventTarget(), 0, &ref)
+                remoteToggleHotKeyRef = ref
+                NSLog("[Fcitx5Helper] RegisterEventHotKey(Ctrl+Opt+Space) status=%d", st)
+            }
+        }
+    }
+
+    private func handleHotKey(id: UInt32) {
+        switch id {
+        case 1:
+            if let bid = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+               remoteOverlayApps.contains(bid) {
+                return
+            }
+            toggleChineseEnglish()
+        case 2:
+            commitLatestAiTranslation()
+        case 3:
+            runSelectedTextAi(endpoint: "/translate", loadingLabel: "⏳ AI 翻译中…", doneLabel: "🌐 已替换译文")
+        case 4:
+            runSelectedTextAi(endpoint: "/polish", loadingLabel: "✨ AI 润色中…", doneLabel: "✨ 已替换为润色文本")
+        case 5:
+            voiceController.toggle()
+        case 6:
+            showRewriteToneMenu()
+        case 7:
+            showWrapSelectionMenu()
+        case 8:
+            showCloudClipboardMenu()
+        default:
+            break
+        }
+    }
+
+    // MARK: - AI Bridge & Clipboard Injection
+
+    private func callBridge(endpoint: String, payload: [String: Any]?, timeout: TimeInterval, completion: @escaping ([String: Any]?) -> Void) {
+        guard let url = URL(string: bridgeBaseURL + endpoint) else {
+            completion(nil)
+            return
+        }
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        if let payload = payload {
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        } else {
+            req.httpMethod = "GET"
+        }
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            guard let data = data,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                DispatchQueue.main.async { completion(nil) }
+                return
+            }
+            DispatchQueue.main.async { completion(obj) }
+        }.resume()
+    }
+
+    private func pasteTextRestoringClipboard(_ text: String, cancelPreeditFirst: Bool = false) {
+        let pb = NSPasteboard.general
+        let savedItems: [NSPasteboardItem] = pb.pasteboardItems?.compactMap { item in
+            let copy = NSPasteboardItem()
+            for t in item.types {
+                if let d = item.data(forType: t) { copy.setData(d, forType: t) }
+            }
+            return copy
+        } ?? []
+
+        suppressClipPushUntil = Date().addingTimeInterval(2.0)
+        if cancelPreeditFirst {
+            postKey(53, flags: []) // Escape clears Rime ofy preedit
+        }
+        let delayBeforePaste = cancelPreeditFirst ? 0.05 : 0.03
+        DispatchQueue.main.asyncAfter(deadline: .now() + delayBeforePaste) { [weak self] in
+            guard let self = self else { return }
+            self.suppressClipPushUntil = Date().addingTimeInterval(2.0)
+            pb.clearContents()
+            pb.setString(text, forType: .string)
+            self.lastLocalChangeCount = pb.changeCount
+            self.postKey(9, flags: .maskCommand) // Cmd+V
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                if !savedItems.isEmpty {
+                    self.suppressClipPushUntil = Date().addingTimeInterval(1.5)
+                    pb.clearContents()
+                    pb.writeObjects(savedItems)
+                    self.lastLocalChangeCount = pb.changeCount
+                }
+            }
+        }
+    }
+
+    private func commitLatestAiTranslation() {
+        callBridge(endpoint: "/last-translation", payload: nil, timeout: 1.5) { [weak self] res in
+            guard let self = self else { return }
+            guard let text = res?["result"] as? String, !text.isEmpty else {
+                self.hud.showMessage("暂无待上屏译文（先敲 ofy/oai + 双拼）", dotColor: .systemOrange, duration: 1.4)
+                return
+            }
+            self.pasteTextRestoringClipboard(text, cancelPreeditFirst: true)
+            self.hud.showMessage("🌐 已上屏：" + text, dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 1.1)
+        }
+    }
+
+    private func ensureAccessibilityForSelection() -> Bool {
+        if AXIsProcessTrusted() { return true }
+        hud.showMessage("⚠️ 请在「系统设置 → 辅助功能」勾选 Fcitx5Helper", dotColor: .systemOrange, duration: 3.0)
+        if !axSettingsPrompted {
+            axSettingsPrompted = true
+            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(opts)
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+        return false
+    }
+
+    private func isFocusedElementEditable() -> Bool {
+        let sysWide = AXUIElementCreateSystemWide()
+        var focusedRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(sysWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
+              let focused = focusedRef else { return false }
+        let ax = focused as! AXUIElement
+
+        var editableAttr: CFTypeRef?
+        if AXUIElementCopyAttributeValue(ax, "AXEditable" as CFString, &editableAttr) == .success,
+           let flag = editableAttr as? Bool {
+            return flag
+        }
+
+        var roleRef: CFTypeRef?
+        let role = (AXUIElementCopyAttributeValue(ax, kAXRoleAttribute as CFString, &roleRef) == .success)
+            ? (roleRef as? String ?? "")
+            : ""
+        let editableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
+        if editableRoles.contains(role) {
+            var settable: DarwinBoolean = false
+            if AXUIElementIsAttributeSettable(ax, kAXValueAttribute as CFString, &settable) == .success {
+                return settable.boolValue
+            }
+            return true
+        }
+        return false
+    }
+
+    private func deliverAiResult(_ out: String, cardTitle: String, replacedHudLabel: String, isEditable: Bool) {
+        if isEditable {
+            pasteTextRestoringClipboard(out, cancelPreeditFirst: false)
+            hud.showMessage(replacedHudLabel, dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.2)
+        } else {
+            // Read-only selection (webpage, chat reply, PDF, docs): copy to clipboard AND show floating glass card!
+            hud.hide()
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.setString(out, forType: .string)
+            lastLocalChangeCount = pb.changeCount
+            aiResultPanel.show(title: cardTitle, text: out) { [weak self] txt in
+                self?.pasteTextRestoringClipboard(txt, cancelPreeditFirst: false)
+            }
+        }
+    }
+
+    private func runSelectedTextAi(endpoint: String, loadingLabel: String, doneLabel: String) {
+        if aiBusy { return }
+        guard ensureAccessibilityForSelection() else { return }
+        let isEditable = isFocusedElementEditable()
+        aiBusy = true
+        captureSelectedText { [weak self] grabbed, savedText in
+            guard let self = self else { return }
+            if grabbed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.aiBusy = false
+                self.hud.showMessage("请先选中一段文本再触发", dotColor: .systemOrange, duration: 1.5)
+                return
+            }
+            self.hud.showMessage(loadingLabel, dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+            self.callBridge(endpoint: endpoint, payload: ["text": grabbed], timeout: 8.5) { res in
+                self.aiBusy = false
+                if let out = res?["result"] as? String, !out.isEmpty {
+                    let cardTitle = (endpoint == "/translate") ? "🌐 AI 译文" : "✨ AI 润色结果"
+                    self.deliverAiResult(out, cardTitle: cardTitle, replacedHudLabel: doneLabel, isEditable: isEditable)
+                } else {
+                    if let s = savedText {
+                        self.suppressClipPushUntil = Date().addingTimeInterval(1.5)
+                        let pb = NSPasteboard.general
+                        pb.clearContents()
+                        pb.setString(s, forType: .string)
+                        self.lastLocalChangeCount = pb.changeCount
+                    }
+                    self.hud.showMessage("AI 服务响应超时", dotColor: .systemRed, duration: 1.6)
+                }
+            }
+        }
+    }
+
+    private func captureSelectedText(_ completion: @escaping (String, String?) -> Void) {
+        let pb = NSPasteboard.general
+        let savedText = pb.string(forType: .string)
+        // Layer 1: Direct macOS Accessibility read (1ms, zero clipboard conflict, immune to held modifier keys)
+        if let axSel = readAXSelectedText(), !axSel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            completion(axSel, savedText)
+            return
+        }
+        // Layer 2: Clean .privateState Cmd+C fallback for Electron/WebView/Word with retry polling (up to 360ms)
+        suppressClipPushUntil = Date().addingTimeInterval(2.5)
+        let prevCount = pb.changeCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            guard let self = self else { return }
+            self.postKey(8, flags: .maskCommand) // clean Cmd+C without leaked Ctrl/Opt
+            var attempts = 0
+            func poll() {
+                attempts += 1
+                if pb.changeCount != prevCount {
+                    self.lastLocalChangeCount = pb.changeCount
+                    let grabbed = pb.string(forType: .string) ?? ""
+                    completion(grabbed, savedText)
+                    return
+                }
+                if attempts >= 12 {
+                    completion("", savedText)
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { poll() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { poll() }
+        }
+    }
+
+    private func showRewriteToneMenu() {
+        if aiBusy { return }
+        guard ensureAccessibilityForSelection() else { return }
+        let isEditable = isFocusedElementEditable()
+        captureSelectedText { [weak self] grabbed, saved in
+            guard let self = self else { return }
+            if grabbed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.hud.showMessage("请先选中一段文本再按 ⌃⌥W", dotColor: .systemOrange, duration: 1.4)
+                return
+            }
+            self.pendingMenuText = grabbed
+            self.pendingMenuEditable = isEditable
+            self.pendingSavedClipboard = saved
+            let menu = NSMenu(title: "AI 语气改写")
+            let styles: [(String, String)] = [
+                ("📊 专业简洁汇报", "report"),
+                ("💬 高情商委婉沟通", "polite"),
+                ("📧 地道英文邮件", "email_en"),
+                ("🏷️ 精炼 Git Commit", "commit"),
+            ]
+            for (title, mode) in styles {
+                let item = NSMenuItem(title: title, action: #selector(self.onRewriteMenuSelected(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = mode
+                menu.addItem(item)
+            }
+            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        }
+    }
+
+    @objc private func onRewriteMenuSelected(_ sender: NSMenuItem) {
+        guard let mode = sender.representedObject as? String, !pendingMenuText.isEmpty else { return }
+        let text = pendingMenuText
+        let isEditable = pendingMenuEditable
+        let savedText = pendingSavedClipboard
+        pendingMenuText = ""
+        pendingSavedClipboard = nil
+        if aiBusy { return }
+        aiBusy = true
+        hud.showMessage("✨ AI 改写中…", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+        callBridge(endpoint: "/rewrite", payload: ["text": text, "mode": mode], timeout: 8.5) { [weak self] res in
+            guard let self = self else { return }
+            self.aiBusy = false
+            if let out = res?["result"] as? String, !out.isEmpty {
+                self.deliverAiResult(out, cardTitle: "✨ AI 改写结果", replacedHudLabel: "✨ 已替换为改写文本", isEditable: isEditable)
+            } else {
+                if let s = savedText {
+                    self.suppressClipPushUntil = Date().addingTimeInterval(2.0)
+                    let pb = NSPasteboard.general
+                    pb.clearContents()
+                    pb.setString(s, forType: .string)
+                    self.lastLocalChangeCount = pb.changeCount
+                }
+                self.hud.showMessage("AI 改写响应超时", dotColor: .systemRed, duration: 1.6)
+            }
+        }
+    }
+
+    private func showWrapSelectionMenu() {
+        guard ensureAccessibilityForSelection() else { return }
+        captureSelectedText { [weak self] grabbed, saved in
+            guard let self = self else { return }
+            if grabbed.isEmpty {
+                self.hud.showMessage("请先选中文本再按 ⌃⌥B 包裹", dotColor: .systemOrange, duration: 1.4)
+                return
+            }
+            self.pendingMenuText = grabbed
+            self.pendingSavedClipboard = saved
+            let menu = NSMenu(title: "成对符号包裹")
+            let pairs: [(String, String)] = [
+                ("（ ） 全角括号", "（|）"),
+                ("“ ” 中文双引号", "“|”"),
+                ("「 」 直角引号", "「|」"),
+                ("《 》 书名号", "《|》"),
+                ("【 】 方头括号", "【|】"),
+                ("` ` 行内代码", "`|`"),
+                ("( ) 英文括号", "(|)"),
+                ("\" \" 英文双引号", "\"|\""),
+            ]
+            for (title, spec) in pairs {
+                let item = NSMenuItem(title: title, action: #selector(self.onWrapMenuSelected(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = spec
+                menu.addItem(item)
+            }
+            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        }
+    }
+
+    @objc private func onWrapMenuSelected(_ sender: NSMenuItem) {
+        guard let spec = sender.representedObject as? String, !pendingMenuText.isEmpty else { return }
+        let parts = spec.split(separator: "|", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        let wrapped = parts[0] + pendingMenuText + parts[1]
+        pendingMenuText = ""
+        pendingSavedClipboard = nil
+        pasteTextRestoringClipboard(wrapped, cancelPreeditFirst: false)
+        hud.showMessage("已包裹 " + parts[0] + "…" + parts[1], dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 0.9)
+    }
+
+    // MARK: - Cross-Device Cloud Clipboard Sync (Text + Image)
+
+    private func sha256Hex(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private lazy var customDeviceLabels: [String: String] = {
+        var map: [String: String] = [:]
+        var raw = ProcessInfo.processInfo.environment["FCITX5_DEVICE_LABELS"] ?? ""
+        if raw.isEmpty {
+            let envPath = NSString(string: "~/.config/fcitx5-suite/suite.env").expandingTildeInPath
+            if let txt = try? String(contentsOfFile: envPath, encoding: .utf8) {
+                for line in txt.split(separator: "\n") {
+                    let s = line.trimmingCharacters(in: .whitespaces)
+                    if s.hasPrefix("FCITX5_DEVICE_LABELS=") {
+                        raw = String(s.dropFirst("FCITX5_DEVICE_LABELS=".count))
+                            .trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+                        break
+                    }
+                }
+            }
+        }
+        for pair in raw.split(separator: ",") {
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            if parts.count == 2 {
+                let k = parts[0].trimmingCharacters(in: .whitespaces)
+                let v = parts[1].trimmingCharacters(in: .whitespaces)
+                if !k.isEmpty && !v.isEmpty { map[k] = v }
+            }
+        }
+        return map
+    }()
+
+    private func deviceLabel(_ id: String) -> String {
+        if let mapped = customDeviceLabels[id] { return mapped }
+        return id
+    }
+
+    private func rememberClipSha(_ sha: String) {
+        guard !sha.isEmpty else { return }
+        lastClipSha = sha
+        recentClipShas.removeAll { $0 == sha }
+        recentClipShas.append(sha)
+        if recentClipShas.count > 40 {
+            recentClipShas.removeFirst(recentClipShas.count - 40)
+        }
+    }
+
+    private func isKnownClipSha(_ sha: String) -> Bool {
+        !sha.isEmpty && (sha == lastClipSha || recentClipShas.contains(sha))
+    }
+
+    private func startCloudClipboardSync() {
+        let pb = NSPasteboard.general
+        lastLocalChangeCount = pb.changeCount
+        // Seed current pasteboard SHA so startup never re-pushes stale clipboard content
+        if let (png, _) = extractPasteboardPng(pb) {
+            rememberClipSha(sha256Hex(png))
+        } else if let str = pb.string(forType: .string), !str.isEmpty {
+            rememberClipSha(sha256Hex(Data(str.utf8)))
+        }
+        clipWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
+            self?.checkLocalPasteboardAndPush()
+        }
+        clipPollTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
+            self?.pollRemoteClipboard()
+        }
+    }
+
+    private func extractPasteboardPng(_ pb: NSPasteboard) -> (Data, String)? {
+        // Avoid treating Finder file icon thumbnails as pasted images when copying file URLs
+        let types = Set((pb.types ?? []).map { $0.rawValue })
+        if types.contains(NSPasteboard.PasteboardType.fileURL.rawValue) && !types.contains(NSPasteboard.PasteboardType.png.rawValue) {
+            return nil
+        }
+        var rawPng: Data?
+        var dims = ""
+        if let d = pb.data(forType: .png), !d.isEmpty {
+            rawPng = d
+            if let rep = NSBitmapImageRep(data: d) {
+                dims = "\(rep.pixelsWide)×\(rep.pixelsHigh)"
+            }
+        } else if let d = pb.data(forType: .tiff), !d.isEmpty, let rep = NSBitmapImageRep(data: d) {
+            dims = "\(rep.pixelsWide)×\(rep.pixelsHigh)"
+            rawPng = rep.representation(using: .png, properties: [:])
+        }
+        guard var png = rawPng, !png.isEmpty else { return nil }
+        // Downscale oversized Retina screenshots if > 5.5MB so sync stays fast across 5G/WAN
+        if png.count > 5_500_000, let img = NSImage(data: png) {
+            let maxSide: CGFloat = 1920
+            let scale = min(1.0, maxSide / max(img.size.width, img.size.height))
+            let newSize = NSSize(width: max(1, round(img.size.width * scale)), height: max(1, round(img.size.height * scale)))
+            let resized = NSImage(size: newSize)
+            resized.lockFocus()
+            img.draw(in: NSRect(origin: .zero, size: newSize), from: NSRect(origin: .zero, size: img.size), operation: .copy, fraction: 1.0)
+            resized.unlockFocus()
+            if let tiff = resized.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let smaller = rep.representation(using: .png, properties: [:]) {
+                png = smaller
+                dims = "\(Int(newSize.width))×\(Int(newSize.height))"
+            }
+        }
+        guard png.count <= 8_000_000 else { return nil }
+        let label = dims.isEmpty ? "图片 (\(png.count / 1024) KB)" : "图片 \(dims) (\(png.count / 1024) KB)"
+        return (png, label)
+    }
+
+    private func checkLocalPasteboardAndPush() {
+        guard cloudClipEnabled else { return }
+        let pb = NSPasteboard.general
+        let curCount = pb.changeCount
+        if curCount == lastLocalChangeCount { return }
+        lastLocalChangeCount = curCount
+        if Date() < suppressClipPushUntil { return }
+
+        // Skip password managers / concealed clipboard entries
+        let typeNames = Set((pb.types ?? []).map { $0.rawValue })
+        if !concealedPasteboardTypes.isDisjoint(with: typeNames) { return }
+
+        // Prefer Image if screenshot/image copied without plain text (or pure PNG/TIFF)
+        if let (png, label) = extractPasteboardPng(pb) {
+            let sha = sha256Hex(png)
+            if isKnownClipSha(sha) { return }
+            rememberClipSha(sha)
+            let b64 = png.base64EncodedString()
+            callBridge(
+                endpoint: "/clip/push",
+                payload: ["device": deviceId, "type": "image", "image_b64": b64, "preview": label],
+                timeout: 22.0
+            ) { res in
+                if res?["ok"] as? Bool == true {
+                    let ms = res?["ms"] as? Int ?? 0
+                    NSLog("[Fcitx5Helper] cloudClip pushed image (%d KB, %d ms)", png.count / 1024, ms)
+                }
+            }
+            return
+        }
+
+        if let str = pb.string(forType: .string) {
+            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || str.utf8.count > 250_000 { return }
+            let data = Data(str.utf8)
+            let sha = sha256Hex(data)
+            if isKnownClipSha(sha) { return }
+            rememberClipSha(sha)
+            callBridge(
+                endpoint: "/clip/push",
+                payload: ["device": deviceId, "type": "text", "text": str],
+                timeout: 12.0
+            ) { res in
+                if res?["ok"] as? Bool == true {
+                    let ms = res?["ms"] as? Int ?? 0
+                    NSLog("[Fcitx5Helper] cloudClip pushed text (%d bytes, %d ms)", data.count, ms)
+                }
+            }
+        }
+    }
+
+    private func pollRemoteClipboard() {
+        guard cloudClipEnabled, !clipPollBusy, !aiBusy else { return }
+        clipPollBusy = true
+        let qEtag = lastClipEtag.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let qDev = deviceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let qSha = lastClipSha.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let ep = "/clip/poll?device=\(qDev)&etag=\(qEtag)&sha=\(qSha)"
+        callBridge(endpoint: ep, payload: nil, timeout: 10.0) { [weak self] res in
+            guard let self = self else { return }
+            self.clipPollBusy = false
+            guard let res = res, res["ok"] as? Bool == true else { return }
+            if let et = res["etag"] as? String, !et.isEmpty {
+                self.lastClipEtag = et
+            }
+            guard res["changed"] as? Bool == true,
+                  let item = res["item"] as? [String: Any] else { return }
+            let sha = item["sha256"] as? String ?? ""
+            if self.isKnownClipSha(sha) { return }
+            let fromDev = self.deviceLabel(item["device"] as? String ?? "其他设备")
+            let ctype = item["type"] as? String ?? "text"
+            let pb = NSPasteboard.general
+
+            if ctype == "image", let b64 = res["image_b64"] as? String, let data = Data(base64Encoded: b64) {
+                self.rememberClipSha(sha.isEmpty ? self.sha256Hex(data) : sha)
+                self.rememberClipSha(self.sha256Hex(data))
+                self.suppressClipPushUntil = Date().addingTimeInterval(3.5)
+                pb.clearContents()
+                pb.setData(data, forType: .png)
+                self.lastLocalChangeCount = pb.changeCount
+                if let (rePng, _) = self.extractPasteboardPng(pb) {
+                    self.rememberClipSha(self.sha256Hex(rePng))
+                }
+                let prev = item["preview"] as? String ?? "图片"
+                self.hud.showMessage("🖼️ 已同步 [\(fromDev)] \(prev)", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 1.6)
+            } else if let text = res["text"] as? String, !text.isEmpty {
+                let tSha = self.sha256Hex(Data(text.utf8))
+                self.rememberClipSha(sha.isEmpty ? tSha : sha)
+                self.rememberClipSha(tSha)
+                self.suppressClipPushUntil = Date().addingTimeInterval(3.5)
+                pb.clearContents()
+                pb.setString(text, forType: .string)
+                self.lastLocalChangeCount = pb.changeCount
+                if let reStr = pb.string(forType: .string) {
+                    self.rememberClipSha(self.sha256Hex(Data(reStr.utf8)))
+                }
+                let oneLine = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+                let short = oneLine.count > 26 ? String(oneLine.prefix(26)) + "…" : oneLine
+                self.hud.showMessage("📋 已同步 [\(fromDev)] \(short)", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.6)
+            }
+        }
+    }
+
+    private func showCloudClipboardMenu() {
+        callBridge(endpoint: "/clip/history", payload: nil, timeout: 6.0) { [weak self] res in
+            guard let self = self else { return }
+            let menu = NSMenu(title: "☁️ 跨端云剪贴板")
+            let toggleTitle = self.cloudClipEnabled ? "✅ 跨端自动同步：已开启（点击暂停）" : "⏸ 跨端自动同步：已暂停（点击开启）"
+            let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(self.onToggleCloudClip(_:)), keyEquivalent: "")
+            toggleItem.target = self
+            menu.addItem(toggleItem)
+            menu.addItem(NSMenuItem.separator())
+
+            let items = res?["items"] as? [[String: Any]] ?? []
+            if items.isEmpty {
+                let empty = NSMenuItem(title: "暂无跨端同步记录", action: nil, keyEquivalent: "")
+                empty.isEnabled = false
+                menu.addItem(empty)
+            } else {
+                for it in items.prefix(15) {
+                    let ctype = it["type"] as? String ?? "text"
+                    let dev = self.deviceLabel(it["device"] as? String ?? "")
+                    let prev = it["preview"] as? String ?? ""
+                    let icon = (ctype == "image") ? "🖼️" : "📋"
+                    let title = "\(icon) [\(dev)] \(prev)"
+                    let mi = NSMenuItem(title: title, action: #selector(self.onSelectCloudClipItem(_:)), keyEquivalent: "")
+                    mi.target = self
+                    mi.representedObject = it
+                    menu.addItem(mi)
+                }
+            }
+            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        }
+    }
+
+    @objc private func onToggleCloudClip(_ sender: NSMenuItem) {
+        cloudClipEnabled.toggle()
+        hud.showMessage(
+            cloudClipEnabled ? "☁️ 跨端剪贴板同步已开启" : "⏸ 跨端剪贴板同步已暂停",
+            dotColor: cloudClipEnabled ? NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0) : .systemOrange,
+            duration: 1.3
+        )
+    }
+
+    @objc private func onSelectCloudClipItem(_ sender: NSMenuItem) {
+        guard let it = sender.representedObject as? [String: Any],
+              let file = it["file"] as? String,
+              let ctype = it["type"] as? String else { return }
+        let sha = it["sha256"] as? String ?? ""
+        callBridge(endpoint: "/clip/fetch", payload: ["file": file, "type": ctype], timeout: 15.0) { [weak self] res in
+            guard let self = self, res?["ok"] as? Bool == true else { return }
+            let pb = NSPasteboard.general
+            self.suppressClipPushUntil = Date().addingTimeInterval(3.5)
+            if ctype == "image", let b64 = res?["image_b64"] as? String, let data = Data(base64Encoded: b64) {
+                self.rememberClipSha(sha.isEmpty ? self.sha256Hex(data) : sha)
+                self.rememberClipSha(self.sha256Hex(data))
+                pb.clearContents()
+                pb.setData(data, forType: .png)
+                self.lastLocalChangeCount = pb.changeCount
+                if let (rePng, _) = self.extractPasteboardPng(pb) {
+                    self.rememberClipSha(self.sha256Hex(rePng))
+                }
+                self.hud.showMessage("🖼️ 图片已复制到剪贴板，可 ⌘V 粘贴", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 1.3)
+            } else if let text = res?["text"] as? String {
+                let tSha = self.sha256Hex(Data(text.utf8))
+                self.rememberClipSha(sha.isEmpty ? tSha : sha)
+                self.rememberClipSha(tSha)
+                pb.clearContents()
+                pb.setString(text, forType: .string)
+                self.lastLocalChangeCount = pb.changeCount
+                if let reStr = pb.string(forType: .string) {
+                    self.rememberClipSha(self.sha256Hex(Data(reStr.utf8)))
+                }
+                self.hud.showMessage("📋 文本已复制到剪贴板，可 ⌘V 粘贴", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.3)
+            }
+        }
+    }
+
+    private func readAXSelectedText() -> String? {
+        let sysWide = AXUIElementCreateSystemWide()
+        var focusedRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(sysWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
+              let focused = focusedRef else { return nil }
+        var selRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXSelectedTextAttribute as CFString, &selRef) == .success,
+              let str = selRef as? String,
+              !str.isEmpty,
+              str.count <= 2000 else { return nil }
+        return str
+    }
+
+    private func polishAndCommitVoice(_ rawText: String) {
+        hud.showMessage("✨ AI 标点与热词纠错中…", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+        callBridge(endpoint: "/asr-polish", payload: ["text": rawText], timeout: 7.5) { [weak self] res in
+            guard let self = self else { return }
+            let finalOut = (res?["result"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? rawText
+            self.pasteTextRestoringClipboard(finalOut, cancelPreeditFirst: false)
+            self.hud.showMessage("🎙️ " + finalOut, dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.4)
+        }
+    }
+
+    // MARK: - App Auto Switch & Remote Toggle (Native TSM Port-7 for CJK Reliability)
+
+    private typealias KeyFocusFn = @convention(c) (
+        UnsafeMutablePointer<ProcessSerialNumber>,
+        UnsafeMutablePointer<DarwinBoolean>
+    ) -> Int32
+    private typealias PSNToPIDFn = @convention(c) (
+        UnsafePointer<ProcessSerialNumber>,
+        UnsafeMutablePointer<pid_t>
+    ) -> OSStatus
+    private typealias RemotePortFn = @convention(c) (
+        CFAllocator?, CFString, pid_t
+    ) -> Unmanaged<CFMessagePort>?
+    private typealias FlattenFn = @convention(c) (
+        TISInputSource, UnsafeMutablePointer<Unmanaged<AnyObject>?>
+    ) -> DarwinBoolean
+
+    private func dlsymTyped<T>(_ name: String, _: T.Type) -> T? {
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        return dlsym(rtldDefault, name).map { ptr in unsafeBitCast(ptr, to: T.self) }
+    }
+
+    private func keyFocusPID() -> pid_t? {
+        guard let keyFocus = dlsymTyped("CPSGetKeyFocusProcess", KeyFocusFn.self),
+              let psnToPID = dlsymTyped("GetProcessPID", PSNToPIDFn.self) else { return nil }
+        var psn = ProcessSerialNumber()
+        var ignored: DarwinBoolean = false
+        var pid: pid_t = -1
+        guard keyFocus(&psn, &ignored) == 0,
+              psnToPID(&psn, &pid) == noErr,
+              pid > 0,
+              pid != getpid() else { return nil }
+        return pid
+    }
+
+    // 与 macOS 菜单栏点击输入法相同的底层通路（Text Services Manager port msgID=7）：
+    // 彻底避开后台进程调 TISSelectInputSource 切换 CJK 输入法时「菜单栏已变小企鹅、前台 Electron/App 却仍卡英文」的系统 Bug
+    private func sendTSMInputSource(_ source: TISInputSource, to pid: pid_t) -> Bool {
+        guard pid > 0, pid != getpid(),
+              let remotePort = dlsymTyped("CFMessagePortCreatePerProcessRemote", RemotePortFn.self),
+              let flatten = dlsymTyped("_CreateFlattenedInputSource", FlattenFn.self) else { return false }
+        var flatRef: Unmanaged<AnyObject>?
+        guard flatten(source, &flatRef).boolValue,
+              let flat = flatRef?.takeRetainedValue() else { return false }
+        let request = ["tsmInputSourceSelectedInpSrcKey": flat] as CFDictionary
+        guard let data = CFPropertyListCreateData(nil, request, .xmlFormat_v1_0, 0, nil)?.takeRetainedValue(),
+              let port = remotePort(nil, "com.apple.tsm.portname" as CFString, pid)?.takeRetainedValue() else {
+            return false
+        }
+        var reply: Unmanaged<CFData>?
+        let status = CFMessagePortSendRequest(
+            port, 7, data, 0.3, 0.3, CFRunLoopMode.defaultMode.rawValue, &reply
+        )
+        guard status == kCFMessagePortSuccess else { return false }
+        if let replyData = reply?.takeRetainedValue(),
+           let dict = CFPropertyListCreateWithData(nil, replyData, 0, nil, nil)?.takeRetainedValue() as? [String: Any],
+           let err = dict["tsmInputModeReplyToServerErrorKey"] as? Int,
+           err != 0 {
+            return false
+        }
+        return true
+    }
+
+    func toggleChineseEnglish() {
+        let cur = currentInputSourceID() ?? abcID
+        let target = cur.hasPrefix("org.fcitx.inputmethod.Fcitx5") ? abcID : zhID
+        let method = selectInputSource(target, forceTSM: true)
+        NSLog("[Fcitx5Helper] remote toggle [%@] %@ -> %@", method, cur, target)
+    }
+
+    private func reloadRulesIfNeeded() {
+        let fm = FileManager.default
+        guard let attrs = try? fm.attributesOfItem(atPath: configPath),
+              let mtime = attrs[.modificationDate] as? Date else { return }
+        if lastMtime == mtime { return }
+        lastMtime = mtime
+        guard let text = try? String(contentsOfFile: configPath, encoding: .utf8) else { return }
+        var next: [String: String] = [:]
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            let parts = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+            if parts.count == 2 {
+                let mode = String(parts[0]).lowercased()
+                let bid = String(parts[1])
+                if mode == "en" || mode == "zh" {
+                    next[bid] = mode
+                }
+            }
+        }
+        rules = next
+    }
+
+    private func currentInputSourceID() -> String? {
+        guard let cur = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+              let ptr = TISGetInputSourceProperty(cur, kTISPropertyInputSourceID) else { return nil }
+        return Unmanaged<CFString>.fromOpaque(ptr).takeUnretainedValue() as String
+    }
+
+    @discardableResult
+    private func selectInputSource(_ targetID: String, preferredPID: pid_t? = nil, forceTSM: Bool = false) -> String {
+        let isCJK = targetID.hasPrefix("org.fcitx.inputmethod.Fcitx5")
+        if !forceTSM && !isCJK && currentInputSourceID() == targetID {
+            return "noop"
+        }
+        let filter = [kTISPropertyInputSourceID as String: targetID] as CFDictionary
+        guard let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource],
+              let src = list.first else {
+            return "missing"
+        }
+
+        var candidatePIDs: [pid_t] = []
+        if let p = preferredPID, p > 0, p != getpid() {
+            candidatePIDs.append(p)
+        }
+        if let k = keyFocusPID(), !candidatePIDs.contains(k) {
+            candidatePIDs.append(k)
+        }
+        if let f = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+           f > 0, f != getpid(), !candidatePIDs.contains(f) {
+            candidatePIDs.append(f)
+        }
+
+        for pid in candidatePIDs {
+            if sendTSMInputSource(src, to: pid) {
+                return "tsm(pid=\(pid))"
+            }
+        }
+        TISSelectInputSource(src)
+        return "tis-fallback"
+    }
+
+    private func secureInputOwnerDescription() -> String {
+        let root = IORegistryGetRootEntry(kIOMainPortDefault)
+        guard root != 0 else { return "未知进程" }
+        defer { IOObjectRelease(root) }
+        guard let prop = IORegistryEntryCreateCFProperty(root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [[String: Any]] else {
+            return "未知进程"
+        }
+        for user in prop {
+            if let pidNum = user["kCGSSessionSecureInputPID"] as? NSNumber {
+                let pid = pid_t(pidNum.int32Value)
+                if pid > 0 {
+                    if let app = NSRunningApplication(processIdentifier: pid), let name = app.localizedName {
+                        return "\(name)(PID \(pid))"
+                    }
+                    return "已退进程(PID \(pid))"
+                }
+            }
+        }
+        return "未知进程"
+    }
+
+    private func warnIfSecureInputLeaked(frontBundleID: String?) {
+        if let bid = frontBundleID, passwordManagerApps.contains(bid) { return }
+        guard IsSecureEventInputEnabled() else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastSecureAlertTime) >= 18.0 else { return }
+        lastSecureAlertTime = now
+        let owner = secureInputOwnerDescription()
+        NSLog("[Fcitx5Helper] WARNING: SecureEventInput leaked by %@ (front=%@)", owner, frontBundleID ?? "nil")
+        hud.showMessage("⚠️ 安全输入锁死(\(owner)) · 按 ⌃⌘Q 锁屏秒解", dotColor: .systemRed, duration: 3.2)
+    }
+
+    @objc private func inputSourceChanged(_ note: Notification) {
+        guard let cur = currentInputSourceID() else { return }
+        cachedIsChinese = cur.hasPrefix("org.fcitx.inputmethod.Fcitx5")
+        if cur == lastNotifiedInputSource { return }
+        lastNotifiedInputSource = cur
+        if cachedIsChinese {
+            hud.show(isChinese: true)
+            if let front = NSWorkspace.shared.frontmostApplication,
+               let bid = front.bundleIdentifier,
+               chromiumElectronApps.contains(bid),
+               !IsSecureEventInputEnabled(),
+               Date().timeIntervalSince(lastTSMReinforceTime) > 0.6 {
+                lastTSMReinforceTime = Date()
+                let pid = front.processIdentifier
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+                    guard let self = self,
+                          NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bid,
+                          self.currentInputSourceID()?.hasPrefix("org.fcitx.inputmethod.Fcitx5") == true else { return }
+                    self.selectInputSource(self.zhID, preferredPID: pid, forceTSM: true)
+                }
+            }
+            warnIfSecureInputLeaked(frontBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        } else if cur == abcID {
+            hud.show(isChinese: false)
+        }
+    }
+
+    @objc private func appActivated(_ note: Notification) {
+        reloadRulesIfNeeded()
+        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              let bid = app.bundleIdentifier else { return }
+        let appPID = app.processIdentifier
+        let prevBid = lastActiveBundleID
+        lastActiveBundleID = bid
+        updateRemoteToggleRegistration(forBundleID: bid)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
+            guard let self = self,
+                  NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bid else { return }
+            self.warnIfSecureInputLeaked(frontBundleID: bid)
+        }
+
+        if remoteOverlayApps.contains(bid) {
+            if prevBid == nil || !remoteOverlayApps.contains(prevBid!) {
+                preRemoteInputSource = currentInputSourceID()
+            }
+            selectInputSource(abcID, preferredPID: appPID)
+            return
+        }
+
+        var desiredTarget: String? = nil
+        if let mode = rules[bid] {
+            preRemoteInputSource = nil
+            desiredTarget = (mode == "en") ? abcID : zhID
+        } else if let prev = prevBid, remoteOverlayApps.contains(prev), let saved = preRemoteInputSource {
+            preRemoteInputSource = nil
+            desiredTarget = saved
+        } else if chromiumElectronApps.contains(bid),
+                  currentInputSourceID()?.hasPrefix("org.fcitx.inputmethod.Fcitx5") == true,
+                  !IsSecureEventInputEnabled() {
+            // Proactively reinforce TSM Port-7 when returning to Chromium/Electron apps while already in Chinese
+            lastTSMReinforceTime = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self = self,
+                      NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bid,
+                      self.currentInputSourceID()?.hasPrefix("org.fcitx.inputmethod.Fcitx5") == true else { return }
+                self.selectInputSource(self.zhID, preferredPID: appPID, forceTSM: true)
+            }
+            return
+        }
+
+        guard let target = desiredTarget else { return }
+        let method = selectInputSource(target, preferredPID: appPID)
+        // 若刚切入前台 App 时其 TSM 端口尚未就绪且目标是中文，60ms 后补发一次 TSM 确保不假切
+        if target == zhID && !method.hasPrefix("tsm(") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                guard let self = self,
+                      NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bid else { return }
+                self.selectInputSource(target, preferredPID: appPID, forceTSM: true)
+            }
+        }
+    }
+
+    private func tryInstallEventTapOrPoll() {
+        if installEventTap() {
+            axPollTimer?.invalidate()
+            axPollTimer = nil
+            return
+        }
+        NSLog("[Fcitx5Helper] Accessibility permission not yet granted; auto-pair waiting (app-switcher+HUD active)")
+        axPollTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            if AXIsProcessTrusted(), self.installEventTap() {
+                self.axPollTimer?.invalidate()
+                self.axPollTimer = nil
+            }
+        }
+    }
+
+    private func installEventTap() -> Bool {
+        if eventTap != nil { return true }
+        guard AXIsProcessTrusted() else { return false }
+        let mask = (1 << CGEventType.keyDown.rawValue)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: CGEventMask(mask),
+            callback: { _, type, event, userInfo in
+                guard let userInfo = userInfo else { return Unmanaged.passUnretained(event) }
+                let helper = Unmanaged<Fcitx5Helper>.fromOpaque(userInfo).takeUnretainedValue()
+                return helper.handleEvent(type: type, event: event)
+            },
+            userInfo: refcon
+        ) else {
+            return false
+        }
+        let src = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), src, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        self.eventTap = tap
+        self.runLoopSource = src
+        NSLog("[Fcitx5Helper] auto-pair CGEventTap active")
+        return true
+    }
+
+    private func postKey(_ keyCode: CGKeyCode, flags: CGEventFlags) {
+        // Use .privateState so physically held Ctrl/Option keys never bleed into synthetic Cmd+C / Cmd+V!
+        guard let src = CGEventSource(stateID: .privateState),
+              let down = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: true),
+              let up = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: false) else { return }
+        down.flags = flags
+        up.flags = flags
+        down.setIntegerValueField(.eventSourceUserData, value: syntheticMarker)
+        up.setIntegerValueField(.eventSourceUserData, value: syntheticMarker)
+        down.post(tap: .cgSessionEventTap)
+        up.post(tap: .cgSessionEventTap)
+    }
+
+    private func handleEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+        guard enableAutoPair, type == .keyDown else { return Unmanaged.passUnretained(event) }
+        if event.getIntegerValueField(.eventSourceUserData) == syntheticMarker {
+            return Unmanaged.passUnretained(event)
+        }
+        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+            return Unmanaged.passUnretained(event)
+        }
+        let flags = event.flags
+        // Fast-path exit (zero IPC, zero TIS/AX calls): only touch Shift + the 4 paired punctuation keys
+        guard flags.contains(.maskShift),
+              !flags.contains(.maskCommand),
+              !flags.contains(.maskControl),
+              !flags.contains(.maskAlternate) else {
+            return Unmanaged.passUnretained(event)
+        }
+        let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
+        guard let closeCode = shiftPairMap[keyCode], cachedIsChinese else {
+            return Unmanaged.passUnretained(event)
+        }
+        if let bid = lastActiveBundleID, excludedAutoPairApps.contains(bid) {
+            return Unmanaged.passUnretained(event)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.018) { [weak self] in
+            self?.postKey(closeCode, flags: .maskShift)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.036) { [weak self] in
+            self?.postKey(123, flags: [])
+        }
+        return Unmanaged.passUnretained(event)
+    }
+}
+
+let noAutoPair = CommandLine.arguments.contains("--no-autopair")
+let noHud = CommandLine.arguments.contains("--no-hud")
+let remoteToggleHotkey = CommandLine.arguments.contains("--remote-toggle-hotkey")
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let helper = Fcitx5Helper(
+    enableAutoPair: !noAutoPair,
+    enableHud: !noHud,
+    enableRemoteToggleHotkey: remoteToggleHotkey
+)
+withExtendedLifetime(helper) {
+    app.run()
+}

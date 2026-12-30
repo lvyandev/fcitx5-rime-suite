@@ -1,0 +1,48 @@
+# 常用状态图标
+ok ✅
+warn ⚠️
+err ❌
+fire 🔥
+rocket 🚀
+pin 📌
+bug 🐛
+bulb 💡
+check ✓
+cross ✗
+arr →
+larr ←
+uarr ↑
+darr ↓
+harr ↔
+
+# Git Conventional Commits
+feat feat: 
+fix fix: 
+ref refactor: 
+docs docs: 
+perf perf: 
+chore chore: 
+test test: 
+ci ci: 
+
+# Markdown & 文档多行模板（QuickPhrase 原生支持 \n 多行展开）
+mdcode ```\n\n```
+mdsh ```bash\n\n```
+mdpy ```python\n\n```
+mddart ```dart\n\n```
+mdsql ```sql\n\n```
+mdjson ```json\n\n```
+mdtable | 列1 | 列2 | 列3 |\n| :--- | :--- | :--- |\n|  |  |  |
+mdcheck - [ ] 
+mdquote > 
+mdnote > [!NOTE]\n> 
+mdwarn > [!WARNING]\n> 
+mddetails <details><summary>展开详情</summary>\n\n</details>
+
+# PR / Issue / 排查记录多行模板
+prdesc ## 变更背景\n\n\n## 核心改动\n- \n\n## 验证方式\n- [ ] 本地自测通过\n- [ ] 边界场景回归
+bugrep ## 现象描述\n\n\n## 复现步骤\n1. \n2. \n\n## 期望结果与日志\n
+review LGTM 👍 已复核，逻辑清晰无回归。
+done 已完成并真机/实测验证通过。
+later 收到，稍后处理完同步你。
+thanks 感谢反馈，我这边核查一下。

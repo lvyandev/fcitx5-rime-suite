@@ -1,0 +1,7 @@
+# One-time staging file: push to /sdcard/Android/data/org.fcitx.fcitx5.android/files/config/ai-gateway.properties
+# On first AI request, Fcitx5-Android automatically imports this into app-private filesDir (mode 0600)
+# and deletes the external staging copy.
+url=https://api.openai.com/v1/chat/completions
+apiKey=sk-replace-with-your-api-key
+models=gpt-4o-mini,deepseek-chat
+hotwords=Docker, Kubernetes, Nginx, Flutter, Dart, Swift, Kotlin, GitHub, Fcitx5, Rime, 小鹤双拼, 雾凇拼音, 万象, RustDesk, Tailscale, WebDAV

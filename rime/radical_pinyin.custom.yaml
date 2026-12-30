@@ -1,0 +1,4 @@
+patch:
+  # 部件拆字反查适配小鹤双拼
+  speller/algebra:
+    __include: radical_pinyin.schema.yaml:/algebra_double_pinyin_flypy

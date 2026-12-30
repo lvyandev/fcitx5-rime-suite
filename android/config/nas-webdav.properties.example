@@ -1,0 +1,8 @@
+# Push to: /sdcard/Android/data/org.fcitx.fcitx5.android/files/config/nas-webdav.properties
+# HTTPS WebDAV root (used anywhere over WAN / cellular)
+url=https://webdav.example.com/RimeSync
+# Optional LAN WebDAV root for <30ms local clipboard sync on home Wi-Fi (leave empty to disable)
+lanUrl=
+username=your-webdav-user
+password=your-webdav-password
+deviceId=android

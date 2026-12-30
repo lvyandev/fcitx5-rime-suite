@@ -1,0 +1,39 @@
+patch:
+  # 仅保留小鹤双拼方案
+  schema_list:
+    - schema: double_pinyin_flypy
+
+  # 每页 5 个候选词（Fcitx5-macOS 支持 = / ↓ 卷轴展开最多 36 词）
+  menu/page_size: 5
+
+  # 习惯 A：英文统一用系统 ABC，彻底禁用 Rime 内部中英切换，消灭双层英文精分
+  ascii_composer:
+    good_old_caps_lock: true
+    switch_key:
+      Caps_Lock: noop
+      Shift_L: noop
+      Shift_R: noop
+      Control_L: noop
+      Control_R: noop
+
+  # 候选词自由控制：Ctrl+P 置顶/取消置顶 | Ctrl+J 降权 | Ctrl+X 隐藏 | Ctrl+D 永久拉黑
+  key_binder/pin_cand: "Control+p"
+  key_binder/reduce_freq_cand: "Control+j"
+  key_binder/hide_cand: "Control+x"
+  key_binder/drop_cand: "Control+d"
+
+  # 快捷键开关：
+  # Ctrl+Shift+E Emoji | Ctrl+Shift+L 下一词联想 | Ctrl+Shift+U 8105字集降噪 | Ctrl+Shift+P 带调注音 | Ctrl+Shift+T 自造词打标
+  "key_binder/bindings/+":
+    - { when: always, toggle: emoji, accept: Control+Shift+E }
+    - { when: always, toggle: emoji, accept: Control+Shift+e }
+    - { when: always, toggle: prediction, accept: Control+Shift+L }
+    - { when: always, toggle: prediction, accept: Control+Shift+l }
+    - { when: always, toggle: charset_filter, accept: Control+Shift+U }
+    - { when: always, toggle: charset_filter, accept: Control+Shift+u }
+    - { when: always, toggle: tone_hint, accept: Control+Shift+P }
+    - { when: always, toggle: tone_hint, accept: Control+Shift+p }
+    - { when: always, toggle: user_dict_tag, accept: Control+Shift+T }
+    - { when: always, toggle: user_dict_tag, accept: Control+Shift+t }
+    - { when: always, toggle: en_case_upper, accept: Control+Shift+A }
+    - { when: always, toggle: en_case_upper, accept: Control+Shift+a }

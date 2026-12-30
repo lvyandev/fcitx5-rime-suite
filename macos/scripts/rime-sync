@@ -1,0 +1,428 @@
+#!/usr/bin/env bash
+# Rime + Fcitx5-macOS 跨端同步脚本（纯 Apple 平台 /usr/bin/curl + /usr/bin/python3 WebDAV）
+# 兼容 macOS 15+ launchd 局域网隐私策略；凭据从 ~/.config/fcitx5-suite/suite.env (0600) 读取并经 curl -K - stdin 传递，绝不暴露到 argv/ps
+set -euo pipefail
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+
+ENV_FILE="${FCITX5_SUITE_ENV:-$HOME/.config/fcitx5-suite/suite.env}"
+if [[ -f "$ENV_FILE" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+  set +a
+fi
+
+RIME_DIR="$HOME/.local/share/fcitx5/rime"
+SYNC_DIR="$HOME/.local/share/fcitx5/rime-sync"
+FCITX_CONF="$HOME/.config/fcitx5"
+WEBDAV_BASE="${WEBDAV_BASE_URL:-}"
+WEBDAV_USER="${WEBDAV_USERNAME:-}"
+WEBDAV_PASS="${WEBDAV_PASSWORD:-}"
+
+if [[ -z "$WEBDAV_BASE" || -z "$WEBDAV_USER" || -z "$WEBDAV_PASS" ]]; then
+  echo "[error] 请先配置 $ENV_FILE（设置 WEBDAV_BASE_URL / WEBDAV_USERNAME / WEBDAV_PASSWORD）" >&2
+  exit 1
+fi
+
+WEBDAV_BASE="${WEBDAV_BASE%/}"
+
+if ! /usr/bin/curl -sS -o /dev/null --max-time 4 "${WEBDAV_BASE}/" >/dev/null 2>&1; then
+  echo "[skip] $(date '+%F %T') WebDAV (${WEBDAV_BASE}) 当前不可达，跳过本次同步"
+  exit 0
+fi
+
+DEVICE_ID="$(awk -F': ' '/^installation_id:/ {gsub(/"/, "", $2); print $2}' "$RIME_DIR/installation.yaml" 2>/dev/null || hostname -s)"
+CMD="${1:-sync}"
+mkdir -p "$RIME_DIR" "$SYNC_DIR" "$FCITX_CONF"
+
+export RIME_SYNC_CMD="$CMD"
+export RIME_SYNC_DEVICE_ID="$DEVICE_ID"
+export RIME_SYNC_RIME_DIR="$RIME_DIR"
+export RIME_SYNC_SYNC_DIR="$SYNC_DIR"
+export RIME_SYNC_FCITX_CONF="$FCITX_CONF"
+export RIME_SYNC_WEBDAV_BASE="$WEBDAV_BASE"
+export RIME_SYNC_WEBDAV_USER="$WEBDAV_USER"
+export RIME_SYNC_WEBDAV_PASS="$WEBDAV_PASS"
+
+/usr/bin/python3 - <<'PY'
+import concurrent.futures, datetime, email.utils, hashlib, os, subprocess, sys, time, urllib.parse, xml.etree.ElementTree as ET
+
+CMD = os.environ["RIME_SYNC_CMD"]
+DEVICE_ID = os.environ["RIME_SYNC_DEVICE_ID"]
+RIME_DIR = os.environ["RIME_SYNC_RIME_DIR"]
+SYNC_DIR = os.environ["RIME_SYNC_SYNC_DIR"]
+FCITX_CONF = os.environ["RIME_SYNC_FCITX_CONF"]
+BASE = os.environ["RIME_SYNC_WEBDAV_BASE"].rstrip("/")
+HOME = os.path.expanduser("~")
+AUTH = os.environ["RIME_SYNC_WEBDAV_USER"] + ":" + os.environ["RIME_SYNC_WEBDAV_PASS"]
+
+CUSTOM_RIME_FILES = [
+    "default.custom.yaml",
+    "double_pinyin_flypy.custom.yaml",
+    "melt_eng.custom.yaml",
+    "radical_pinyin.custom.yaml",
+    "custom_phrase_double.txt",
+]
+
+CUSTOM_LUA_FILES = [
+    "smart_cn_en_spacer.lua",
+    "dev_helper_translator.lua",
+    "smart_ascii_translator.lua",
+    "number_punct_processor.lua",
+    "partial_commit.lua",
+    "select_character.lua",
+    "flypy_aux/translator.lua",
+    "cmd_palette/shared.lua",
+    "cmd_palette/processor.lua",
+    "cmd_palette/translator.lua",
+    "emoji_search.lua",
+    "charset_tone_filter.lua",
+    "code_length_guard.lua",
+    "user_dict_tag.lua",
+    "super_tips.lua",
+    "syllable_jump.lua",
+    "super_symbols.lua",
+    "random_holiday_tools.lua",
+    "super_english_filter.lua",
+    "aux_code/flypy_full.txt",
+    "data/tone_pinyin.txt",
+    "data/super_tips.txt",
+    "data/super_symbols.txt",
+    "data/emoji_index.txt",
+    "super_pin/store.lua",
+    "super_pin/processor.lua",
+    "super_pin/filter.lua",
+    "typing_stats/store.lua",
+    "typing_stats/processor.lua",
+    "typing_stats/translator.lua",
+    "commit_history/store.lua",
+    "commit_history/processor.lua",
+    "commit_history/translator.lua",
+    "smart_predict/store.lua",
+    "smart_predict/processor.lua",
+    "smart_predict/translator.lua",
+]
+
+def curl_cmd(args, check=False):
+    # Pass auth via -K - stdin so credentials never appear in argv/ps
+    p = subprocess.run(
+        ["/usr/bin/curl", "-sS", "--max-time", "30", "-K", "-"] + args,
+        input=f"user = \"{AUTH}\"\n".encode("utf-8"),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if check and p.returncode != 0:
+        raise RuntimeError(p.stderr.decode("utf-8", "replace").strip())
+    return p
+
+def enc_rel(rel):
+    return "/".join(urllib.parse.quote(seg) for seg in rel.strip("/").split("/") if seg)
+
+def url_for(rel):
+    r = enc_rel(rel)
+    return f"{BASE}/{r}" if r else BASE
+
+CREATED_DIRS = {}
+
+def mkcol(rel_dir):
+    parts = [p for p in rel_dir.strip("/").split("/") if p]
+    acc = ""
+    for p in parts:
+        acc = f"{acc}/{p}" if acc else p
+        if acc in CREATED_DIRS:
+            continue
+        curl_cmd(["-X", "MKCOL", url_for(acc) + "/"])
+        CREATED_DIRS[acc] = True
+
+def propfind(rel_dir, depth="1"):
+    p = curl_cmd(["-X", "PROPFIND", "-H", f"Depth: {depth}", "-w", "\n%{http_code}", url_for(rel_dir) + "/"])
+    if p.returncode != 0:
+        return []
+    out = p.stdout.decode("utf-8", "replace")
+    body, _, code = out.rpartition("\n")
+    if not code.startswith("2"):
+        return []
+    items = []
+    try:
+        root = ET.fromstring(body)
+    except Exception:
+        return []
+    base_path = urllib.parse.urlparse(url_for(rel_dir)).path.rstrip("/")
+    for resp in root.findall(".//{DAV:}response"):
+        href_el = resp.find("{DAV:}href")
+        if href_el is None or not href_el.text:
+            continue
+        href = urllib.parse.unquote(href_el.text).rstrip("/")
+        if href == base_path:
+            continue
+        is_dir = resp.find(".//{DAV:}collection") is not None
+        lm_el = resp.find(".//{DAV:}getlastmodified")
+        mtime = 0.0
+        if lm_el is not None and lm_el.text:
+            try:
+                mtime = email.utils.parsedate_to_datetime(lm_el.text).timestamp()
+            except Exception:
+                pass
+        rel = href[len(base_path):].lstrip("/") if href.startswith(base_path) else os.path.basename(href)
+        items.append((rel, is_dir, mtime))
+    return items
+
+def remote_mtime(rel_file):
+    p = curl_cmd(["-I", url_for(rel_file)])
+    if p.returncode != 0:
+        return None
+    hdrs = p.stdout.decode("utf-8", "replace")
+    first = hdrs.splitlines()[0] if hdrs.splitlines() else ""
+    if " 200 " not in first and " 204 " not in first:
+        return None
+    for line in hdrs.splitlines():
+        if line.lower().startswith("last-modified:"):
+            try:
+                return email.utils.parsedate_to_datetime(line.split(":", 1)[1].strip()).timestamp()
+            except Exception:
+                return 0.0
+    return 0.0
+
+def upload_file(local_path, rel_file):
+    parent = os.path.dirname(rel_file)
+    if parent:
+        mkcol(parent)
+    last_err = ""
+    for _ in range(2):
+        p = curl_cmd(["-f", "-T", local_path, url_for(rel_file)])
+        if p.returncode == 0:
+            return
+        last_err = p.stderr.decode("utf-8", "replace")
+    raise RuntimeError("upload failed " + rel_file + ": " + last_err)
+
+def download_file(rel_file, local_path, mtime=None):
+    os.makedirs(os.path.dirname(local_path), exist_ok=True)
+    tmp = local_path + ".tmp"
+    for _ in range(2):
+        p = curl_cmd(["-f", "-o", tmp, url_for(rel_file)])
+        if p.returncode == 0 and os.path.exists(tmp):
+            os.replace(tmp, local_path)
+            if mtime and mtime > 0:
+                try:
+                    os.utime(local_path, (mtime, mtime))
+                except Exception:
+                    pass
+            return True
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return False
+
+def file_sha256(path):
+    if not os.path.isfile(path):
+        return ""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def sync_bidirectional(local_path, rel_file):
+    rm = remote_mtime(rel_file)
+    lm = os.path.getmtime(local_path) if os.path.exists(local_path) else None
+    if rm is not None and (lm is None or rm > lm + 2):
+        before_sha = file_sha256(local_path)
+        if download_file(rel_file, local_path, rm):
+            after_sha = file_sha256(local_path)
+            return 1 if after_sha != before_sha else 0
+        return 0
+    elif lm is not None and (rm is None or lm > rm + 2):
+        upload_file(local_path, rel_file)
+        return -1
+    return 0
+
+def fcitx5_post(path, timeout=5):
+    sock = "/tmp/fcitx5.sock"
+    if not os.path.exists(sock):
+        return False
+    try:
+        p = subprocess.run(
+            ["/usr/bin/curl", "-sS", "--max-time", str(timeout), "--unix-socket", sock, "-X", "POST", "-d", "{}", f"http://fcitx{path}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return p.returncode == 0
+    except Exception:
+        return False
+
+def get_remote_text(rel_file):
+    p = curl_cmd(["-f", url_for(rel_file)])
+    if p.returncode != 0:
+        return None
+    return p.stdout.decode("utf-8", "replace").strip()
+
+def latest_local_userdb_mtime():
+    udb = os.path.join(RIME_DIR, "rime_ice.userdb")
+    best = 0.0
+    if os.path.isdir(udb):
+        for fn in os.listdir(udb):
+            fp = os.path.join(udb, fn)
+            try:
+                best = max(best, os.path.getmtime(fp))
+            except Exception:
+                pass
+    for extra in ("custom_phrase_double.txt", "next_word_user.dat", "pinned_words.dat"):
+        fp = os.path.join(RIME_DIR, extra)
+        if os.path.isfile(fp):
+            try:
+                best = max(best, os.path.getmtime(fp))
+            except Exception:
+                pass
+    return best
+
+now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+if CMD in ("sync", "auto"):
+    rev_file = os.path.join(HOME, ".local", "share", "fcitx5", ".last-remote-rev")
+    last_sync_file = os.path.join(HOME, ".local", "share", "fcitx5", ".last-full-sync")
+    remote_rev = get_remote_text("meta/revision.txt") or ""
+    last_rev = open(rev_file, encoding="utf-8").read().strip() if os.path.isfile(rev_file) else ""
+    last_sync_ts = os.path.getmtime(last_sync_file) if os.path.isfile(last_sync_file) else 0.0
+    local_changed = latest_local_userdb_mtime() > (last_sync_ts + 5)
+    periodic_due = (time.time() - last_sync_ts) >= 14100  # fallback full sync every ~4h
+
+    if CMD == "auto" and remote_rev == last_rev and not local_changed and not periodic_due:
+        print(f"==> [auto-skip] {now_str} 云端版本({remote_rev or 'none'})与本机均无变更，跳过全量同步")
+        sys.exit(0)
+
+    print(f"==> [{CMD}] {now_str} 设备 ID: {DEVICE_ID}")
+    if fcitx5_post("/config/addon/rime/sync", timeout=5):
+        time.sleep(1.5)
+        print("==> 0/4 已自动导出本机最新 Rime 词频快照")
+    print(f"==> 1/4 拉取其他设备的词频快照 (排除本机 {DEVICE_ID}) ...")
+    pulled_userdb = False
+    for dev, is_dir, _ in propfind("sync", depth="1"):
+        if not is_dir or dev == DEVICE_ID:
+            continue
+        for fname, f_is_dir, rm in propfind(f"sync/{dev}", depth="1"):
+            if f_is_dir:
+                continue
+            dst = os.path.join(SYNC_DIR, dev, fname)
+            lm = os.path.getmtime(dst) if os.path.exists(dst) else 0.0
+            if rm > lm + 2 or not os.path.exists(dst):
+                if download_file(f"sync/{dev}/{fname}", dst, rm) and fname.endswith(".userdb.txt"):
+                    pulled_userdb = True
+
+    local_dev_dir = os.path.join(SYNC_DIR, DEVICE_ID)
+    if os.path.isdir(local_dev_dir):
+        print(f"==> 2/4 上传本机 ({DEVICE_ID}) 词频快照到 WebDAV ...")
+        mkcol(f"sync/{DEVICE_ID}")
+        remote_map = {fn: rm for fn, is_d, rm in propfind(f"sync/{DEVICE_ID}", depth="1") if not is_d}
+        for fname in sorted(os.listdir(local_dev_dir)):
+            fp = os.path.join(local_dev_dir, fname)
+            if not os.path.isfile(fp):
+                continue
+            lm = os.path.getmtime(fp)
+            if fname not in remote_map or lm > remote_map[fname] + 2:
+                upload_file(fp, f"sync/{DEVICE_ID}/{fname}")
+    else:
+        print(f"==> 2/4 本机尚未生成 {local_dev_dir} 快照（在 Fcitx5 菜单点一次「同步」后即会自动生成）")
+
+    print("==> 3/4 双向同步自定义短语、置顶词、联想记忆与屏蔽词 ...")
+    need_deploy = False
+    if sync_bidirectional(os.path.join(RIME_DIR, "custom_phrase_double.txt"), "config/rime/custom_phrase_double.txt") > 0:
+        need_deploy = True
+    sync_bidirectional(os.path.join(RIME_DIR, "pinned_words.dat"), "shared/pinned_words.dat")
+    sync_bidirectional(os.path.join(RIME_DIR, "next_word_user.dat"), "shared/next_word_user.dat")
+    for fn in ("drop_words.lua", "hide_words.lua", "reduce_freq_words.lua"):
+        if sync_bidirectional(os.path.join(RIME_DIR, "lua", "cold_word_drop", fn), f"shared/cold_word_drop/{fn}") > 0:
+            need_deploy = True
+
+    print("==> 4/4 双向同步按 App 自动切中英规则、QuickPhrase、共享短语与主题样式 ...")
+    sync_bidirectional(os.path.join(HOME, ".config", "fcitx5-app-rules.conf"), "config/fcitx5/fcitx5-app-rules.conf")
+    sync_bidirectional(os.path.join(HOME, ".local", "share", "fcitx5", "data", "quickphrase.d", "dev.mb"), "config/fcitx5/dev.mb")
+    sync_bidirectional(os.path.join(HOME, ".local", "share", "fcitx5", "www", "custom.css"), "config/fcitx5/custom.css")
+    sync_bidirectional(os.path.join(HOME, ".local", "share", "fcitx5", "www", "plugin", "dict-assist", "dist", "index.js"), "config/fcitx5/dict-assist-index.js")
+
+    # 跨端共享常用短语（shared/snippets.txt <-> Mac quickphrase.d/shared.mb <-> Android 剪贴板置顶 📌）
+    qp_shared = os.path.join(HOME, ".local", "share", "fcitx5", "data", "quickphrase.d", "shared.mb")
+    snip_local = os.path.join(HOME, ".local", "share", "fcitx5", "shared-snippets.txt")
+    sync_bidirectional(snip_local, "shared/snippets.txt")
+    if os.path.isfile(snip_local):
+        os.makedirs(os.path.dirname(qp_shared), exist_ok=True)
+        mb_lines = ["# 自动从跨端共享短语（shared/snippets.txt）生成，按 Ctrl+Alt+; 呼出\n"]
+        with open(snip_local, encoding="utf-8") as sf:
+            idx = 1
+            for raw in sf:
+                s = raw.strip()
+                if not s or s.startswith("#"):
+                    continue
+                parts = s.split("\t", 1)
+                if len(parts) == 2:
+                    key, val = parts[0].strip(), parts[1].strip()
+                else:
+                    key, val = f"s{idx}", parts[0].strip()
+                idx += 1
+                if key and val:
+                    mb_lines.append(f"{key} {val}\n")
+        with open(qp_shared, "w", encoding="utf-8") as mf:
+            mf.writelines(mb_lines)
+    if pulled_userdb:
+        if fcitx5_post("/config/addon/rime/sync", timeout=5):
+            print("==> 已触发本机 Rime 自动合并云端词频（含 AI 词库）")
+    if need_deploy:
+        if fcitx5_post("/config/addon/rime/deploy", timeout=6):
+            print("==> 已触发本机 Rime 重新部署使最新短语与屏蔽词生效")
+    try:
+        with open(rev_file, "w", encoding="utf-8") as rf:
+            rf.write(remote_rev)
+        with open(last_sync_file, "w", encoding="utf-8") as sf:
+            sf.write(now_str + "\n")
+    except Exception:
+        pass
+    done_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    print(f"==> [done] {done_str} 跨端同步完成！")
+
+elif CMD == "push-config":
+    print(f"==> [push-config] 上传自定义 Rime 配置、Lua 插件与 App 规则到 WebDAV ({BASE}/config/) ...")
+    tasks = []
+    for f in CUSTOM_RIME_FILES:
+        lp = os.path.join(RIME_DIR, f)
+        if os.path.isfile(lp):
+            tasks.append((lp, f"config/rime/{f}"))
+    for f in CUSTOM_LUA_FILES:
+        lp = os.path.join(RIME_DIR, "lua", f)
+        if os.path.isfile(lp):
+            tasks.append((lp, f"config/rime/lua/{f}"))
+    for lp, rel in (
+        (os.path.join(HOME, ".config", "fcitx5-app-rules.conf"), "config/fcitx5/fcitx5-app-rules.conf"),
+        (os.path.join(HOME, ".local", "share", "fcitx5", "data", "quickphrase.d", "dev.mb"), "config/fcitx5/dev.mb"),
+        (os.path.join(HOME, ".local", "share", "fcitx5", "www", "custom.css"), "config/fcitx5/custom.css"),
+        (os.path.join(HOME, ".local", "share", "fcitx5", "www", "plugin", "dict-assist", "dist", "index.js"), "config/fcitx5/dict-assist-index.js"),
+    ):
+        if os.path.isfile(lp):
+            tasks.append((lp, rel))
+    for parent in sorted({os.path.dirname(rel) for _, rel in tasks if os.path.dirname(rel)}):
+        mkcol(parent)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        futs = [pool.submit(upload_file, lp, rel) for lp, rel in tasks]
+        for fut in futs:
+            fut.result()
+    print(f"==> [done] {len(tasks)} 个配置文件已上传完成！")
+
+elif CMD == "pull-config":
+    print(f"==> [pull-config] 从 WebDAV 拉取自定义 Rime 配置与 Lua 插件到 {RIME_DIR} ...")
+    for f in CUSTOM_RIME_FILES:
+        download_file(f"config/rime/{f}", os.path.join(RIME_DIR, f))
+    for f in CUSTOM_LUA_FILES:
+        download_file(f"config/rime/lua/{f}", os.path.join(RIME_DIR, "lua", f))
+    print("==> [done] 自定义配置与 Lua 已更新，重启或重新部署 Fcitx5 后生效。")
+
+elif CMD == "pull-model":
+    print("==> [pull-model] 从 WebDAV 拉取万象语法模型 wanxiang-lts-zh-hans.gram ...")
+    download_file("model/wanxiang-lts-zh-hans.gram", os.path.join(RIME_DIR, "wanxiang-lts-zh-hans.gram"))
+    print("==> [done] 模型已就位。")
+
+elif CMD == "status":
+    print(f"==> [status] 设备 ID: {DEVICE_ID}")
+    for rel, is_dir, _ in propfind("", depth="2"):
+        print(("  [dir]  " if is_dir else "  [file] ") + rel)
+
+else:
+    print("用法: rime-sync [sync | auto | push-config | pull-config | pull-model | status]")
+    sys.exit(1)
+PY

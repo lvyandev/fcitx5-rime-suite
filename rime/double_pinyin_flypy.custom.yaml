@@ -1,0 +1,154 @@
+patch:
+  # 三端统一简称「鹤」（状态栏/空格键/HUD 均显示「鹤」而非「小」）
+  schema/name: "鹤·小鹤双拼"
+
+  # 万象 LTS 离线语法模型（48GB 语料，显著提升整句准确率，杜绝邻键乱纠错）
+  grammar:
+    language: wanxiang-lts-zh-hans
+    collocation_max_length: 5
+    collocation_min_length: 2
+    collocation_penalty: -12
+    non_collocation_penalty: -12
+    weak_collocation_penalty: -24
+    rear_penalty: -18
+  translator/contextual_suggestions: true
+  translator/max_homophones: 7
+  translator/max_homographs: 7
+  translator/max_sentences: 3
+
+  # 始终默认中文模式，不进入 Rime 内部英文态
+  # 下一词联想默认状态由 smart_predict.processor 自动按平台初始化（Android 开 / macOS 关；可 Ctrl+Shift+L 随时手动开关）
+  "switches/@0/reset": 0
+  "switches/+":
+    - name: prediction
+      states: [ 联想关, 联想开 ]
+    - name: charset_filter
+      states: [ 全字, 通用 ]
+      reset: 1
+    - name: tone_hint
+      states: [ 注音关, 注音开 ]
+      reset: 0
+    - name: user_dict_tag
+      states: [ 词标关, 词标开 ]
+      reset: 0
+    - name: en_case_upper
+      states: [ 英原样, 英大写 ]
+      reset: 0
+
+  # 高效选词热键：分号 ; 选第2候选、单引号 ' 选第3候选（仅候选菜单出现时生效，平时正常输出标点）
+  "key_binder/bindings/+":
+    - { when: has_menu, accept: semicolon, send: 2 }
+    - { when: has_menu, accept: apostrophe, send: 3 }
+
+  # 显式完整管线（零索引漂移，三端完全一致）
+  engine/processors:
+    - lua_processor@*smart_predict.processor
+    - predictor
+    - lua_processor@*code_length_guard
+    - lua_processor@*super_tips
+    - lua_processor@*syllable_jump
+    - lua_processor@*partial_commit
+    - lua_processor@*number_punct_processor
+    - lua_processor@*cmd_palette.processor
+    - lua_processor@*super_pin.processor
+    - lua_processor@*cold_word_drop.processor
+    - lua_processor@*typing_stats.processor
+    - lua_processor@*commit_history.processor
+    - lua_processor@*select_character
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+
+  engine/segmentors:
+    - ascii_segmentor
+    - matcher
+    - affix_segmentor@ai_translate
+    - affix_segmentor@ai_cmd
+    - abc_segmentor
+    - affix_segmentor@radical_lookup
+    - punct_segmentor
+    - fallback_segmentor
+
+  engine/translators:
+    - lua_translator@*smart_predict.translator
+    - predict_translator
+    - punct_translator
+    - script_translator
+    - lua_translator@*date_translator
+    - lua_translator@*lunar
+    - lua_translator@*uuid
+    - table_translator@custom_phrase
+    - table_translator@melt_eng
+    - table_translator@cn_en
+    - table_translator@radical_lookup
+    - lua_translator@*unicode
+    - lua_translator@*number_translator
+    - lua_translator@*calc_translator
+    - lua_translator@*cmd_palette.translator
+    - lua_translator@*emoji_search
+    - lua_translator@*flypy_aux.translator
+    - lua_translator@*super_symbols
+    - lua_translator@*random_holiday_tools
+    - lua_translator@*dev_helper_translator
+    - lua_translator@*typing_stats.translator
+    - lua_translator@*commit_history.translator
+    - lua_translator@*smart_ascii_translator
+    - lua_translator@*force_gc
+
+  engine/filters:
+    - lua_filter@*corrector
+    - reverse_lookup_filter@radical_reverse_lookup
+    - lua_filter@*autocap_filter
+    - lua_filter@*pin_cand_filter
+    - lua_filter@*reduce_english_filter
+    - simplifier@emoji
+    - lua_filter@*super_pin.filter
+    - simplifier@traditionalize
+    - lua_filter@*charset_tone_filter
+    - lua_filter@*cold_word_drop.filter
+    - lua_filter@*user_dict_tag
+    - lua_filter@*super_english_filter
+    - lua_filter@*smart_cn_en_spacer
+    - uniquifier
+
+  # AI 实时译英前缀触发（敲 ofy + 小鹤双拼，正常组中文词并由 Mac 候选窗异步给出地道英文）
+  ai_translate:
+    tag: ai_translate
+    prefix: "ofy"
+    tips: " 〔🌐 译英〕"
+    extra_tags:
+      - abc
+
+  # AI 实时生成命令/正则前缀触发（敲 oai + 小鹤双拼，由 Mac 候选窗异步生成 Shell/正则/SQL）
+  ai_cmd:
+    tag: ai_cmd
+    prefix: "oai"
+    tips: " 〔🤖 AI命令〕"
+    extra_tags:
+      - abc
+
+  recognizer/patterns/ai_translate: "^ofy[a-z']*$"
+  recognizer/patterns/ai_cmd: "^oai[a-z0-9']*$"
+  recognizer/patterns/cmd_palette: "^/(?:h|help|\\?)?$"
+  recognizer/patterns/quick_calc: "^/=[0-9.+\\-*/()%^a-zA-Z, ]*$"
+  recognizer/patterns/emoji_search: "^(?:/em([./?a-z0-9_\\-\\x80-\\xff]*)|oem[a-z0-9_\\-]*)$"
+  recognizer/patterns/flypy_aux: "^[a-z']+`[a-z]*$"
+  recognizer/patterns/super_symbols: "^/sym([./?a-z0-9_-]*)$"
+  recognizer/patterns/random_tools: "^/(mima|mimas|uuid7|ulid)$"
+  recognizer/patterns/dev_helper: "^(dT|odt)[#0-9a-zA-Z.]*$"
+  recognizer/patterns/unix_path: "^[/~][A-Za-z0-9._/~-]*$"
+  recognizer/patterns/cli_flag: "^--[a-z][a-z0-9-]*$"
+
+  # 下一词联想引擎参数（14.8万前缀 / 24.2万条原生词库，单手可连续接龙最多 5 词）
+  predictor:
+    db: predict.db
+    max_candidates: 8
+    max_iterations: 5
+
+  # Emoji 仅在正常拼字候选生效，不占用下一词联想栏宝贵槽位
+  emoji/tags: [ abc ]

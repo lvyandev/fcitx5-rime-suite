@@ -1,0 +1,19 @@
+[Unit]
+Description=Rime AI Dictionary Curator Service (Mode B + Bot Outbox)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rime-curator
+Group=rime-curator
+WorkingDirectory=/opt/rime-curator
+EnvironmentFile=/opt/rime-curator/config.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/rime-curator/server.py
+Restart=on-failure
+RestartSec=5
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,30 @@
+# Rime 定制短语示例（小鹤双拼）
+# 使用方式：复制为 custom_phrase_double.txt 放到 Rime 用户目录并重新部署
+# 格式：词条<Tab>小鹤双拼码<Tab>权重（越高越靠前，一般 80~100 即可压过默认候选）
+
+# === 成对符号快打（Android 端自动光标回中） ===
+（）	okh	100
+「」	ojk	100
+【】	ofk	100
+《》	osm	100
+“”	oyh	100
+『』	osj	100
+
+# === 高频状态标记 ===
+→	ojt	100
+✅	odg	100
+❌	ocw	100
+⚠️	ojg	100
+💡	obz	100
+📌	ozd	100
+
+# === 常用口语与技术短语示例（按需增删） ===
+为了控产出	wwleksijiu	100
+没问题	mwwfti	90
+辛苦看下	xbkukjxx	90
+已修复	yixqfu	90
+请查收	qkisuz	90
+
+# === 个人高频片段模板（取消注释后按需填写，切勿放密码/Token） ===
+# your.name@example.com	oyx	100
+# https://github.com/yourname	ogh	100

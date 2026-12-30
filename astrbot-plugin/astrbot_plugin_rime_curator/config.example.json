@@ -1,0 +1,7 @@
+{
+  "api_base": "http://127.0.0.1:18923",
+  "api_token": "replace-with-contents-of-rime-curator-state-api.token",
+  "official_owner_id": "replace-with-qq-official-openid-or-leave-empty",
+  "onebot_owner_id": "replace-with-qq-number-or-leave-empty",
+  "poll_interval_seconds": 15
+}

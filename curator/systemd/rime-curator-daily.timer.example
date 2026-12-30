@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Mode-B Rime AI Dictionary Curation (21:00)
+
+[Timer]
+OnCalendar=*-*-* 21:00:00
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

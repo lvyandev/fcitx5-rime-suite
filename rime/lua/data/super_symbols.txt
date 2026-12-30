@@ -1,0 +1,161 @@
+# 超级符号模糊搜索库（格式：category<TAB>keywords<TAB>symbol<TAB>label）
+# 用法：/sym 或 /sym/arrow 或 /sym/jt 或 /sym/math 或 /sym/mac 或 /sym/check
+arrow	arrow,arr,jt,right,you,jiantou	→	右箭头
+arrow	arrow,arr,jt,left,zuo,jiantou	←	左箭头
+arrow	arrow,arr,jt,up,shang,jiantou	↑	上箭头
+arrow	arrow,arr,jt,down,xia,jiantou	↓	下箭头
+arrow	arrow,arr,jt,both,lr,shuang,jiantou	↔	左右箭头
+arrow	arrow,arr,jt,swap,exchange,jh,jiantou	⇄	双向交换
+arrow	arrow,arr,jt,double,implies,tuidao	⇒	推导
+arrow	arrow,arr,jt,iff,dengjia	⇔	等价
+arrow	arrow,arr,jt,ur,ne,youshang	↗	右上
+arrow	arrow,arr,jt,dr,se,youxia	↘	右下
+arrow	arrow,arr,jt,return,enter,huiche	↵	回车
+arrow	arrow,arr,jt,undo,back,fanhui	↩	返回
+arrow	arrow,arr,jt,redo,forward,chongzuo	↪	前进
+arrow	arrow,arr,jt,refresh,loop,xunhuan	↻	刷新
+arrow	arrow,arr,jt,wide,cu	➔	粗箭头
+
+check	check,ok,yes,dui,duihao,dh,status	✅	完成
+check	check,no,err,fail,cuo,cuohao,ch,status	❌	错误
+check	check,warn,alert,jg,jinggao,status	⚠️	警告
+check	check,tick,gou,dui,dh	✓	对勾
+check	check,cross,cha,cuo,ch	✗	叉号
+check	check,box,todo,done,fuxuan	☑	已勾选
+check	check,box,todo,empty,weixuan	☐	未勾选
+check	check,star,xing,favor	★	实心星
+check	check,star,xing,empty	☆	空心星
+check	check,fire,hot,huo,status	🔥	热门
+check	check,rocket,launch,huojian,fabu	🚀	发布
+check	check,pin,ding,zhiding	📌	置顶
+check	check,bulb,idea,tip,tishi	💡	提示
+check	check,target,goal,mubiao	🎯	目标
+check	check,bug,chong,quexian	🐛	缺陷
+check	check,lock,suo,safe	🔒	锁定
+check	check,key,yaoshi,miyao	🔑	密钥
+check	check,zap,fast,shandian	⚡	极速
+check	check,spark,ai,xingxing	✨	AI/亮点
+
+mac	mac,key,aj,cmd,command,jian	⌘	Command
+mac	mac,key,aj,opt,alt,option	⌥	Option
+mac	mac,key,aj,ctrl,control	⌃	Control
+mac	mac,key,aj,shift	⇧	Shift
+mac	mac,key,aj,caps,capslock	⇪	Caps Lock
+mac	mac,key,aj,enter,return	⏎	Return
+mac	mac,key,aj,backspace,del,delete	⌫	Backspace
+mac	mac,key,aj,fdel,delete	⌦	Forward Delete
+mac	mac,key,aj,tab	⇥	Tab
+mac	mac,key,aj,esc,escape	⎋	Esc
+mac	mac,key,aj,space,kongge	␣	Space
+mac	mac,key,aj,eject,power	⏏	Eject
+
+math	math,sx,neq,budeng	≠	不等于
+math	math,sx,approx,yuedeng	≈	约等于
+math	math,sx,le,leq,xiaoyudengyu	≤	小于等于
+math	math,sx,ge,geq,dayudengyu	≥	大于等于
+math	math,sx,pm,jiajian	±	正负
+math	math,sx,mul,times,cheng	×	乘号
+math	math,sx,div,chu	÷	除号
+math	math,sx,inf,wuqiong	∞	无穷大
+math	math,sx,sqrt,genhao	√	根号
+math	math,sx,sum,qiuhe	∑	求和
+math	math,sx,prod,liancheng	∏	连乘
+math	math,sx,int,jifen	∫	积分
+math	math,sx,in,shuyu	∈	属于
+math	math,sx,notin,bushuyu	∉	不属于
+math	math,sx,sub,ziji	⊆	子集
+math	math,sx,union,bingji	∪	并集
+math	math,sx,inter,jiaoji	∩	交集
+math	math,sx,forall,renyi	∀	任意
+math	math,sx,exists,cunzai	∃	存在
+math	math,sx,empty,kongji	∅	空集
+math	math,sx,therefore,suoyi	∴	所以
+math	math,sx,because,yinwei	∵	因为
+math	math,sx,dot,diancheng	·	中点
+
+num	num,sz,1,yi,quan	①	圆圈1
+num	num,sz,2,er,quan	②	圆圈2
+num	num,sz,3,san,quan	③	圆圈3
+num	num,sz,4,si,quan	④	圆圈4
+num	num,sz,5,wu,quan	⑤	圆圈5
+num	num,sz,6,liu,quan	⑥	圆圈6
+num	num,sz,7,qi,quan	⑦	圆圈7
+num	num,sz,8,ba,quan	⑧	圆圈8
+num	num,sz,9,jiu,quan	⑨	圆圈9
+num	num,sz,10,shi,quan	⑩	圆圈10
+num	num,sz,roman,1,i	Ⅰ	罗马1
+num	num,sz,roman,2,ii	Ⅱ	罗马2
+num	num,sz,roman,3,iii	Ⅲ	罗马3
+num	num,sz,roman,4,iv	Ⅳ	罗马4
+num	num,sz,roman,5,v	Ⅴ	罗马5
+num	num,sz,sup,2,pingfang	²	平方
+num	num,sz,sup,3,lifang	³	立方
+num	num,sz,frac,half	½	二分之一
+
+greek	greek,xl,alpha,a	α	alpha
+greek	greek,xl,beta,b	β	beta
+greek	greek,xl,gamma,g	γ	gamma
+greek	greek,xl,delta,d	δ	delta
+greek	greek,xl,Delta,D	Δ	Delta
+greek	greek,xl,epsilon,e	ε	epsilon
+greek	greek,xl,theta,th	θ	theta
+greek	greek,xl,lambda,l	λ	lambda
+greek	greek,xl,mu,m,micro	μ	mu/微
+greek	greek,xl,pi,p	π	pi
+greek	greek,xl,sigma,s	σ	sigma
+greek	greek,xl,Sigma,S	Σ	Sigma
+greek	greek,xl,tau,t	τ	tau
+greek	greek,xl,phi,ph	φ	phi
+greek	greek,xl,omega,w,ohm	ω	omega
+greek	greek,xl,Omega,W,ohm	Ω	Omega/欧姆
+
+unit	unit,dw,c,temp,sheshi	℃	摄氏度
+unit	unit,dw,f,temp,huashi	℉	华氏度
+unit	unit,dw,deg,du,jiao	°	度
+unit	unit,dw,permille,qianfen	‰	千分号
+unit	unit,dw,m2,pingfang	㎡	平方米
+unit	unit,dw,m3,lifang	㎥	立方米
+unit	unit,dw,um,weimi	μm	微米
+unit	unit,dw,copy,banquan	©	版权
+unit	unit,dw,reg,zhuce	®	注册商标
+unit	unit,dw,tm,shangbiao	™	商标
+unit	unit,dw,sec,zhangjie	§	章节
+
+money	money,hb,rmb,cny,yuan	¥	人民币
+money	money,hb,rmb,cny,quan	￥	全角人民币
+money	money,hb,usd,dollar,mei	$	美元
+money	money,hb,eur,euro,ou	€	欧元
+money	money,hb,gbp,pound,ying	£	英镑
+money	money,hb,krw,han	₩	韩元
+money	money,hb,btc,bitcoin	₿	比特币
+
+box	box,fk,bullet,dian	•	实心圆点
+box	box,fk,circle,kong	◦	空心圆点
+box	box,fk,square,fang	▪	实心方块
+box	box,fk,diamond,ling	◆	实心菱形
+box	box,fk,tri,sanjiao,play	▶	右三角
+box	box,fk,dash,em,pozhe	—	长破折
+box	box,fk,ellipsis,shenglue	…	省略号
+box	box,fk,line,h	─	横线
+box	box,fk,line,v	│	竖线
+box	box,fk,corner,tl	┌	左上角
+box	box,fk,corner,bl	└	左下角
+box	box,fk,tee,l	├	左T线
+box	box,fk,sep,fg	｜	竖分隔
+
+punct	punct,bd,quote,jiao	「」	直角引号
+punct	punct,bd,quote,shuang	『』	双直角引号
+punct	punct,bd,book,shuming	《》	书名号
+punct	punct,bd,bracket,fang	【】	方头括号
+punct	punct,bd,bracket,liu	〔〕	六角括号
+punct	punct,bd,paren,kuohao	（）	全角括号
+punct	punct,bd,dash,pozhe	——	破折号
+
+kao	kao,yw,shrug,tanshou	¯\_(ツ)_/¯	摊手
+kao	kao,yw,cheer,jiayou	(•̀ᴗ•́)و	加油
+kao	kao,yw,hug,baobao	(つ´ω`)つ	抱抱
+kao	kao,yw,happy,kaixin	(≧▽≦)	开心
+kao	kao,yw,sweat,wuyu	(・_・;)	汗/无语
+kao	kao,yw,cry,ku	(T_T)	哭
+kao	kao,yw,table,fanzhuo	(╯°□°)╯︵ ┻━┻	掀桌
+kao	kao,yw,nice,zan	(b˙◁˙ )b	点赞

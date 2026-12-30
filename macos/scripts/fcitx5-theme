@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PRESET_DIR="$HOME/.local/share/fcitx5/theme-presets"
+CONF="$HOME/.config/fcitx5/conf/webpanel.conf"
+RIME_CONF="$HOME/.config/fcitx5/conf/rime.conf"
+
+stop_fcitx5() {
+  pkill -x Fcitx5 2>/dev/null || true
+  sleep 0.5
+}
+
+start_fcitx5() {
+  open -g "/Library/Input Methods/Fcitx5.app"
+  sleep 2
+}
+
+cmd="${1:-help}"
+case "$cmd" in
+  list)
+    echo "=== 精选定制皮肤（日夜自适应 + 精细 CSS 动效阴影） ==="
+    echo "  clean-blue   晴空清透毛玻璃（柔蓝高亮 + 竖条）"
+    echo "  liquid-blue  macOS 26 专属原生液态玻璃 + 晴空蓝"
+    echo "  wetype-pro   高保真微信输入法毛玻璃（微信绿高亮）"
+    echo "  apple-tahoe  极简苹果原生灰白/深空灰（系统蓝胶囊）"
+    echo ""
+    echo "=== 官方双色皮肤 ==="
+    ls "$PRESET_DIR/theme" 2>/dev/null | sed 's/\.conf$//' | grep -vE '^(clean-blue|liquid-blue|wetype-pro|apple-tahoe)$' | tr '\n' ' '; echo ""
+    echo ""
+    echo "=== 官方单色皮肤（55 套） ==="
+    ls "$PRESET_DIR/theme-single" 2>/dev/null | sed 's/\.conf$//' | tr '\n' ' '; echo ""
+    ;;
+  set)
+    name="${2:?用法: fcitx5-theme set <皮肤名>}"
+    if [[ -f "$PRESET_DIR/theme/${name}.conf" ]]; then
+      src="$PRESET_DIR/theme/${name}.conf"
+    elif [[ -f "$PRESET_DIR/theme-single/${name}.conf" ]]; then
+      src="$PRESET_DIR/theme-single/${name}.conf"
+    else
+      echo "未找到皮肤: ${name}，运行 fcitx5-theme list 查看可用列表" >&2
+      exit 1
+    fi
+    stop_fcitx5
+    cp "$src" "$CONF"
+    start_fcitx5
+    echo "已切换皮肤为 ${name} 并重载 Fcitx5"
+    ;;
+  layout)
+    mode="${2:?用法: fcitx5-theme layout horizontal|vertical}"
+    case "$mode" in
+      horizontal|h) val="Horizontal" ;;
+      vertical|v)   val="Vertical" ;;
+      *) echo "仅支持 horizontal 或 vertical" >&2; exit 1 ;;
+    esac
+    stop_fcitx5
+    python3 -c '
+import re, sys, pathlib
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+if re.search(r"^Layout=", s, re.M):
+    s = re.sub(r"^Layout=.*$", "Layout=" + sys.argv[2], s, flags=re.M)
+else:
+    s += f"\n[Typography]\nLayout={sys.argv[2]}\n"
+p.write_text(s)
+' "$CONF" "$val"
+    start_fcitx5
+    echo "已切换候选栏布局为 ${val}"
+    ;;
+  preedit)
+    mode="${2:?用法: fcitx5-theme preedit inline|panel|preview}"
+    case "$mode" in
+      inline)  val="Composing text" ;;
+      panel)   val="Do not show" ;;
+      preview) val="Commit preview" ;;
+      *) echo "仅支持 inline(行内拼音) / panel(候选窗双行微信风) / preview(实时汉字预览)" >&2; exit 1 ;;
+    esac
+    stop_fcitx5
+    python3 -c '
+import re, sys, pathlib
+p = pathlib.Path(sys.argv[1])
+s = p.read_text() if p.exists() else ""
+if re.search(r"^PreeditMode=", s, re.M):
+    s = re.sub(r"^PreeditMode=.*$", "PreeditMode=" + sys.argv[2], s, flags=re.M)
+else:
+    s = f"PreeditMode={sys.argv[2]}\n" + s
+p.write_text(s)
+' "$RIME_CONF" "$val"
+    start_fcitx5
+    echo "已切换预编辑显示模式为 ${val}"
+    ;;
+  *)
+    echo "用法:"
+    echo "  fcitx5-theme list                           列出所有皮肤"
+    echo "  fcitx5-theme set <皮肤名>                   切换皮肤（如 clean-blue / liquid-blue / wetype-pro / apple-tahoe）"
+    echo "  fcitx5-theme layout horizontal|vertical     切换横排 / 竖排候选栏"
+    echo "  fcitx5-theme preedit inline|panel|preview   切换行内拼音 / 候选窗双行(微信风) / 实时汉字预览"
+    ;;
+esac

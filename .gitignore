@@ -1,0 +1,34 @@
+# Secrets & local configs
+.env
+*.env
+!*.env.example
+*.properties
+!*.properties.example
+*.key
+*.token
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# Runtime state & databases
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.userdb/
+*.userdb.txt
+snapshots/
+state/
+build/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Large binary models & upstream artifacts (download via docs)
+*.gram
+*.onnx
+*.apk
+*.aar
+predict.db
+*.tar.bz2
+*.zip

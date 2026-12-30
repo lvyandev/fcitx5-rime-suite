@@ -1,0 +1,62 @@
+/* Custom refined Fcitx5-macOS Liquid Glass WebPanel styling (scroll-mode safe) */
+.fcitx-panel {
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.78),
+    0 12px 32px rgba(15, 23, 42, 0.13),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  backdrop-filter: saturate(180%);
+}
+.fcitx-dark .fcitx-panel {
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.14),
+    0 14px 36px rgba(0, 0, 0, 0.48),
+    0 2px 8px rgba(0, 0, 0, 0.30);
+}
+.fcitx-candidate-inner {
+  transition: background-color 110ms ease, color 110ms ease, box-shadow 110ms ease;
+}
+.fcitx-candidate.fcitx-highlighted .fcitx-candidate-inner {
+  box-shadow: inset 0 0 0 0.5px rgba(47, 107, 255, 0.18);
+}
+.fcitx-dark .fcitx-candidate.fcitx-highlighted .fcitx-candidate-inner {
+  box-shadow: inset 0 0 0 0.5px rgba(96, 165, 250, 0.28);
+}
+.fcitx-candidate.fcitx-highlighted .fcitx-text {
+  font-weight: 500;
+}
+.fcitx-label {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.70;
+}
+.fcitx-candidate.fcitx-highlighted .fcitx-label {
+  opacity: 0.95;
+  font-weight: 500;
+}
+.fcitx-mark.fcitx-no-text {
+  border-radius: 99px;
+}
+.fcitx-preedit {
+  letter-spacing: 0.02em;
+}
+.fcitx-comment {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88em;
+  opacity: 0.86;
+}
+.fcitx-color-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: -1px;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+.fcitx-dark .fcitx-color-swatch {
+  border-color: rgba(255, 255, 255, 0.35);
+}

@@ -1,0 +1,365 @@
+{
+  "title": "Fcitx5-macOS CapsLock + RustDesk Passthrough + Chinese Auto-Pair",
+  "rules": [
+    {
+      "description": "RustDesk 远程：短按 Caps Lock / Ctrl+Space 穿透切换远端输入法（⌃⌥Space），长按 Caps 大写",
+      "manipulators": [
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^com\\.carriez\\.rustdesk$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "caps_lock",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "parameters": {
+            "basic.to_if_alone_timeout_milliseconds": 280,
+            "basic.to_if_held_down_threshold_milliseconds": 300
+          },
+          "to_if_alone": [
+            {
+              "key_code": "spacebar",
+              "modifiers": [
+                "left_control",
+                "left_option"
+              ]
+            }
+          ],
+          "to_if_held_down": [
+            {
+              "key_code": "caps_lock",
+              "hold_down_milliseconds": 100,
+              "halt": true
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^com\\.carriez\\.rustdesk$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "spacebar",
+            "modifiers": {
+              "mandatory": [
+                "control"
+              ]
+            }
+          },
+          "to": [
+            {
+              "key_code": "spacebar",
+              "modifiers": [
+                "left_control",
+                "left_option"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": "本机输入法切换：短按 Caps Lock 触发 Ctrl+Space，长按 300ms 触发大写锁定",
+      "manipulators": [
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "frontmost_application_unless",
+              "bundle_identifiers": [
+                "^com\\.carriez\\.rustdesk$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "caps_lock",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "parameters": {
+            "basic.to_if_alone_timeout_milliseconds": 280,
+            "basic.to_if_held_down_threshold_milliseconds": 300
+          },
+          "to_if_alone": [
+            {
+              "key_code": "spacebar",
+              "modifiers": [
+                "left_control"
+              ]
+            }
+          ],
+          "to_if_held_down": [
+            {
+              "key_code": "caps_lock",
+              "hold_down_milliseconds": 100,
+              "halt": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": "Fcitx5 中文态成对符号自动补全并光标回中：（）、「」、《》、“”",
+      "manipulators": [
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                {
+                  "input_source_id": "^org\\.fcitx\\.inputmethod\\.Fcitx5"
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_unless",
+              "bundle_identifiers": [
+                "^com\\.carriez\\.rustdesk$",
+                "^com\\.netease\\.uuremote$",
+                "^com\\.microsoft\\.rdc\\.macos$",
+                "^com\\.utmapp\\.UTM$",
+                "^com\\.apple\\.Terminal$",
+                "^com\\.googlecode\\.iterm2$",
+                "^com\\.mitchellh\\.ghostty$",
+                "^dev\\.warp\\.Warp-Stable$",
+                "^org\\.tabby$",
+                "^com\\.termius-dmg\\.mac$",
+                "^com\\.microsoft\\.VSCode$",
+                "^com\\.todesktop\\.230313mzl4w4u92$",
+                "^com\\.trae\\.app$",
+                "^com\\.jetbrains\\.intellij\\.ce$",
+                "^com\\.apple\\.dt\\.Xcode$",
+                "^com\\.google\\.android\\.studio$",
+                "^com\\.sublimetext\\.4$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "9",
+            "modifiers": {
+              "mandatory": [
+                "shift"
+              ]
+            }
+          },
+          "to": [
+            {
+              "key_code": "9",
+              "modifiers": [
+                "left_shift"
+              ]
+            },
+            {
+              "key_code": "0",
+              "modifiers": [
+                "left_shift"
+              ]
+            },
+            {
+              "key_code": "left_arrow"
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                {
+                  "input_source_id": "^org\\.fcitx\\.inputmethod\\.Fcitx5"
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_unless",
+              "bundle_identifiers": [
+                "^com\\.carriez\\.rustdesk$",
+                "^com\\.netease\\.uuremote$",
+                "^com\\.microsoft\\.rdc\\.macos$",
+                "^com\\.utmapp\\.UTM$",
+                "^com\\.apple\\.Terminal$",
+                "^com\\.googlecode\\.iterm2$",
+                "^com\\.mitchellh\\.ghostty$",
+                "^dev\\.warp\\.Warp-Stable$",
+                "^org\\.tabby$",
+                "^com\\.termius-dmg\\.mac$",
+                "^com\\.microsoft\\.VSCode$",
+                "^com\\.todesktop\\.230313mzl4w4u92$",
+                "^com\\.trae\\.app$",
+                "^com\\.jetbrains\\.intellij\\.ce$",
+                "^com\\.apple\\.dt\\.Xcode$",
+                "^com\\.google\\.android\\.studio$",
+                "^com\\.sublimetext\\.4$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "open_bracket",
+            "modifiers": {
+              "mandatory": [
+                "shift"
+              ]
+            }
+          },
+          "to": [
+            {
+              "key_code": "open_bracket",
+              "modifiers": [
+                "left_shift"
+              ]
+            },
+            {
+              "key_code": "close_bracket",
+              "modifiers": [
+                "left_shift"
+              ]
+            },
+            {
+              "key_code": "left_arrow"
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                {
+                  "input_source_id": "^org\\.fcitx\\.inputmethod\\.Fcitx5"
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_unless",
+              "bundle_identifiers": [
+                "^com\\.carriez\\.rustdesk$",
+                "^com\\.netease\\.uuremote$",
+                "^com\\.microsoft\\.rdc\\.macos$",
+                "^com\\.utmapp\\.UTM$",
+                "^com\\.apple\\.Terminal$",
+                "^com\\.googlecode\\.iterm2$",
+                "^com\\.mitchellh\\.ghostty$",
+                "^dev\\.warp\\.Warp-Stable$",
+                "^org\\.tabby$",
+                "^com\\.termius-dmg\\.mac$",
+                "^com\\.microsoft\\.VSCode$",
+                "^com\\.todesktop\\.230313mzl4w4u92$",
+                "^com\\.trae\\.app$",
+                "^com\\.jetbrains\\.intellij\\.ce$",
+                "^com\\.apple\\.dt\\.Xcode$",
+                "^com\\.google\\.android\\.studio$",
+                "^com\\.sublimetext\\.4$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "comma",
+            "modifiers": {
+              "mandatory": [
+                "shift"
+              ]
+            }
+          },
+          "to": [
+            {
+              "key_code": "comma",
+              "modifiers": [
+                "left_shift"
+              ]
+            },
+            {
+              "key_code": "period",
+              "modifiers": [
+                "left_shift"
+              ]
+            },
+            {
+              "key_code": "left_arrow"
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                {
+                  "input_source_id": "^org\\.fcitx\\.inputmethod\\.Fcitx5"
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_unless",
+              "bundle_identifiers": [
+                "^com\\.carriez\\.rustdesk$",
+                "^com\\.netease\\.uuremote$",
+                "^com\\.microsoft\\.rdc\\.macos$",
+                "^com\\.utmapp\\.UTM$",
+                "^com\\.apple\\.Terminal$",
+                "^com\\.googlecode\\.iterm2$",
+                "^com\\.mitchellh\\.ghostty$",
+                "^dev\\.warp\\.Warp-Stable$",
+                "^org\\.tabby$",
+                "^com\\.termius-dmg\\.mac$",
+                "^com\\.microsoft\\.VSCode$",
+                "^com\\.todesktop\\.230313mzl4w4u92$",
+                "^com\\.trae\\.app$",
+                "^com\\.jetbrains\\.intellij\\.ce$",
+                "^com\\.apple\\.dt\\.Xcode$",
+                "^com\\.google\\.android\\.studio$",
+                "^com\\.sublimetext\\.4$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "quote",
+            "modifiers": {
+              "mandatory": [
+                "shift"
+              ]
+            }
+          },
+          "to": [
+            {
+              "key_code": "quote",
+              "modifiers": [
+                "left_shift"
+              ]
+            },
+            {
+              "key_code": "quote",
+              "modifiers": [
+                "left_shift"
+              ]
+            },
+            {
+              "key_code": "left_arrow"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

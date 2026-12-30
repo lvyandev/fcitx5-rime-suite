@@ -1,0 +1,1798 @@
+# Emoji 中文+拼音+英文模糊检索表（自动从雾凇 opencc/emoji.txt 编译）
+# 格式：emoji<Tab>主标签<Tab>关键词串（中文+全拼+简拼+英文，空格分隔）
+😂	笑哭	daxiao dx gaoxiao gx haha hh joy lol xcyl xiao xiaochuyanlei xiaoku xiaokule xk xkl 哈哈 大笑 搞笑 笑出眼泪 笑哭 笑哭了
+🤣	笑死	dagun daguner daxiao dg dge dx haha kuangxiao kx mandedagun mddg rofl xcyl xiao xiaochuyanlei xiaoku xiaokule xiaosi xk xkl xs 大笑 打滚 打滚儿 满地打滚 狂笑 笑出眼泪 笑哭 笑哭了 笑死
+😊	微笑	happy kaixin kx lh lianhong smile weixiao wx xiao yk yukuai 开心 微笑 愉快 笑 脸红
+👍	赞	damuzhi damuzhichaoshang damuzhixiangshang dianzan dmz dmzcs dmzxs dz good haode hd lh lihai muzhi muzhichaoshang muzhixiangshang mz mzcs mzxs ok sd shoudao thumbsup z zan 厉害 大拇指 大拇指向上 大拇指朝上 好的 拇指 拇指向上 拇指朝上 收到 点赞 赞
+👌	好的	OK hao haoda haode hd keyi ky meiwenti mwt ok 可以 好 好哒 好的 没问题
+🙏	感谢	baituo bt ganxie gx heshi hezhang hs hz pray qiunile qiuqiuni qiuqiunile qnl qqn qqnl shuangshouheshi sshs thanks xiexie xinku xk xx 双手合十 合十 合掌 感谢 拜托 求你了 求求你 求求你了 谢谢 辛苦
+❤️	爱心	a ai aixin ax heart hongxin hx love x xh xihuan xin xinxing xx 喜欢 心 心形 爱 爱心 红心
+🔥	火	b bao dianran dr fire h hot huo huoyan hy lh lihai n niu r ranshao re rs zh zhehuo zhehuole zhl 厉害 火 火焰 点燃 热 燃烧 爆 牛 着火 着火了
+🎉	庆祝	gongxi gx lbh libinhua paidui paiduilibinhua party pd pdlbh qingzhu qz sahua sh tada zh zhuhe 庆祝 恭喜 撒花 派对 派对礼宾花 礼宾花 祝贺
+✅	完成	check dadui daduile dd ddl dg dh done dui duigou duihao g gou ok qr queren tg tongguo wancheng wc zhengque zq 勾 完成 对 对勾 对号 对钩 正确 确认 答对 答对了 通过
+❌	错误	c ch cha cross cuo cuohao cuowu cw dacuo dacuole dc dcl no quxiao qx sb shibai 叉 取消 失败 答错 答错了 错 错号 错误
+⚠️	警告	fengxian fx jg jinggao tixing tx warn warning weixian wx yj yujing zhuyi zy 危险 提醒 注意 警告 预警 风险
+💡	想法	baichideng bcd bulb dd ddp deng dengpao diandeng diandengpao dp idea jianyi jy lg linggan tip tishi ts xf xiangfa 建议 想法 提示 灯 灯泡 灵感 电灯 电灯泡 白炽灯
+🚀	发布	fabu fb hj huojian launch qf qifei rocket shangxian sx tisu ts 上线 发布 提速 火箭 起飞
+😭	大哭	cry daku dk k kl kq ku kule kuqi liulei liuyanlei ll lyl nanguo ng pf pofang sad 哭 哭了 哭泣 大哭 流泪 流眼泪 破防 难过
+😅	尴尬	cahan ch ganga gg h han kuxiao kx lenghan lh maohan mh sweat 冒汗 冷汗 尴尬 擦汗 汗 苦笑
+🤔	思考	hmm qg qgl qiguai qiguaile shensi shensidelian sikao sk ss ssdl think wenhao wh xiangxiang xiangyixiang xx xyx yh yihuo 奇怪 奇怪了 思考 想一想 想想 深思 深思的脸 疑惑 问号
+👀	看	d ding eyes gc guancha guanzhu gz k kan kankan kk look weiguan wg yan yanjing yj zhushi zs 关注 围观 注视 盯 看 看看 眼 眼睛 观察
+🐛	虫子	bug chongzi cz issue ld loudong maochong maomaochong mc mmc quexian qx 毛毛虫 毛虫 漏洞 缺陷 虫子
+📌	置顶	biaoji bj pin td tuding zd zhiding zhongdian 图钉 标记 置顶 重点
+💪	加油	ertouji etj get getj gongertou gongertouji jiayou jirou jr jy muscle nl nuli q qiang qiangzhuang qz strong xiujirou xjr 二头肌 加油 努力 强 强壮 秀肌肉 肌肉 肱二头 肱二头肌
+🤝	合作	chengjiao cj dacheng dc gaoding gd handshake hezuo hezuoyukuai hz hzyk woshou ws 合作 合作愉快 成交 握手 搞定 达成
+😎	酷	cool k ku mj mjxl mojing mojingxiaolian taiyangjing tyj w wen zixin zx 墨镜 墨镜笑脸 太阳镜 稳 自信 酷
+🥳	庆祝	celebrate kaipa kaixin kaiyinpa kh kp kuanghuan kx kyp paidui paiduilian party pd pdl qingzhu qz 庆祝 开心 开淫趴 开趴 开银趴 派对 派对脸 狂欢
+🤯	炸裂	baozhanao baozhatou bzn bzt lipu lp mindblown naobaozha naodaibaozha naodong naozibaozha nbz nd ndbz nzbz tbz toubaozha zh zhalie zhenhan zl 头爆炸 炸裂 爆炸头 爆炸脑 离谱 脑子爆炸 脑洞 脑爆炸 脑袋爆炸 震撼
+💀	寄了	dead jile jl kl klt kulou kuloutou siwang skull sw tg tougu wanle wl wuyu wy 头骨 完了 寄了 无语 死亡 骷髅 骷髅头
+🐶	狗头	Doge diaokan dk dog doge g gl gou goulian goutou gt wangcai wangchai wc xg xiaogou 小狗 旺柴 旺财 狗 狗头 狗脸 调侃
+🐱	猫	cat m mao maolian maomi maotou miao ml mm mt xiaomao xiaomaomi xm xmm 喵 小猫 小猫咪 猫 猫咪 猫头 猫脸
+☕	咖啡	coffee hc hecha hekafei hkf kafei kafeibei kf kfb moyu my tea tishen ts 咖啡 咖啡杯 喝咖啡 喝茶 提神 摸鱼
+🍺	啤酒	beer ganbei gb hejiu hj pijiu pj 啤酒 喝酒 干杯
+💰	钱	facai fc gongzi gz hb hongbao jiangjin jinqian jj jq money q qd qian qiandai shouru sr ys yusuan 发财 奖金 工资 收入 红包 金钱 钱 钱袋 预算
+📱	手机	mobile phone shouji sj ydd yddh yidongdianhua yidongduan zhinengshouji znsj 手机 智能手机 移动电话 移动端
+💻	电脑	bd bidian bijibendiannao bjbdn code dev diannao dn gerendiannao grdn kaifa kf laptop shoutidiannao stdn xdm xiedaima 个人电脑 写代码 开发 手提电脑 电脑 笔电 笔记本电脑
+🔧	修复	banshou bs diaoshi ds fix gj gongju lsbs luosibanshou tool weihu wh wrench xf xiufu 修复 工具 扳手 维护 螺丝扳手 调试
+📝	记录	beiwang beiwanglu bianjian biji bj bw bwl doc jilu jl note wd wendang 便笺 备忘 备忘录 文档 笔记 记录
+🔒	锁	anquan aq heshangdesuo hsds jiami jm lock mensuo mima mm ms s security shangsuo ss st suo suoshang suotou 上锁 加密 合上的锁 安全 密码 锁 锁上 锁头 门锁
+⏰	闹钟	alarm dingshi ds naobiao naozhong nb nz shijian sj time tixing tx 定时 提醒 时间 闹表 闹钟
+🌟	星星	jh jinghua ld liangdian shanliangdexingxing shanyaodexingxing sldxx star sydxx tj tuijian xingxing xx 亮点 推荐 星星 精华 闪亮的星星 闪耀的星星
+✨	闪亮	ai jgss jinguangshanshan jinshanshan jss mf mofa rs runse sg shanguang shanliang shanyao sl sparkle sy xingxing xx yh youhua 优化 星星 润色 金光闪闪 金闪闪 闪亮 闪光 闪耀 魔法
+🫪	扭曲	bianxing bx niuqu nq yuyan yy 变形 扭曲 鱼眼
+🫯	打斗	chentufeiyang ctfy dadou dd hunzhan hz nd niuda 尘土飞扬 打斗 扭打 混战
+🫈	大脚怪	dajiaoguai djg leiren lr zhiliyuan zly 大脚怪 直立猿 类人
+🧑‍🩰	芭蕾	balei baleiwu bl blw tbl tiaobalei wuzhe wz 舞者 芭蕾 芭蕾舞 跳芭蕾
+🕺	舞者	tiaowu tiaowudenanren tw twdnr wuzhe wz 舞者 跳舞 跳舞的男人
+🫍	虎鲸	hj hujing nijijing njj sharenjing srj 杀人鲸 虎鲸 逆戟鲸
+🛘	山体滑坡	shantihuapo sthp tafang tf 塌方 山体滑坡
+🪎	宝箱	baocang baoxiang bc bx cangbaoxiang cbx 宝箱 宝藏 藏宝箱
+🪊	长号	ch changhao tglq tongguanleqi 铜管乐器 长号
+🫩	眼袋	aoye ay heiyanquan hyq kj kl kunjuan kunle leile ll pb pibei pijuan pj yandai yd 困了 困倦 熬夜 疲倦 疲惫 眼袋 累了 黑眼圈
+😩	疲惫	jiaolv jiaozao jl jz pb pibei pijuan pilao pj pl 焦虑 焦躁 疲倦 疲劳 疲惫
+😪	困了	dakeshui dks keshui kf kj kk kl ks kun kunfa kunjuan kunkun kunle 困 困乏 困了 困倦 困困 打瞌睡 瞌睡
+🥱	困了	dahaqian daheqian dhq haqian heqian hq kj kl kun kunjuan kunle 呵欠 哈欠 困 困了 困倦 打呵欠 打哈欠
+🫆	指纹	zhiwen zhiwenjiesuo zhiwenshibie zhiyin zw zwjs zwsb zy 指印 指纹 指纹解锁 指纹识别
+🪾	枯树	km ks kumu kushu 枯木 枯树
+🫜	萝卜	hlb hongluobu lb luobu manjing mj tc tiancai wj wujing 甜菜 红萝卜 芜菁 萝卜 蔓菁
+🪉	竖琴	shuqin sq 竖琴
+🪏	铲子	chanzi cz tieqiao tq 铁锹 铲子
+🫟	溅落	jianluo jl wuzi wz 污渍 溅落
+🇨🇶	萨克岛	sakedao skd 萨克岛
+🙂‍↔️	摇头	yaotou yt 摇头
+🙂‍↕️	点头	diantou dt 点头
+🐦‍🔥	不死鸟	bsn businiao fenghuang fh hfh hongfenghuang huofenghuang 不死鸟 凤凰 火凤凰 红凤凰
+🍋‍🟩	青柠	qingning qn 青柠
+🍄‍🟫	棕蘑菇	zmg zongmogu 棕蘑菇
+⛓️‍💥	断链	dl duanlian 断链
+🕴	悬浮	fuzaidemianshangdexizhuangnan fzdmsdxzn xf xuanfu 悬浮 浮在地面上的西装男
+🗺️	地图	detu dt map 地图
+🚶‍♂️‍➡️	向右走	wangyouzou wyz xiangyouzou xyz 向右走 往右走
+🚶‍♀️‍➡️	向右走	wangyouzou wyz xiangyouzou xyz 向右走 往右走
+🏃‍♂️‍➡️	向右跑	wangyoupao wyp xiangyoupao xyp 向右跑 往右跑
+🏃‍♀️‍➡️	向右跑	wangyoupao wyp xiangyoupao xyp 向右跑 往右跑
+¥	人民币	rb renminbi ribi riyuan rmb ry 人民币 日元 日币
+💴	日元	riyuan riyuanchaopiao ry rycp 日元 日元钞票
+💵	美元	chaopiao cp meiyuan meiyuanchaopiao my mycp zb zhibi 纸币 美元 美元钞票 钞票
+💲	美元	cmyfh cumeiyuanfuhao hb huobi jiaqian jinqian jq meiyuan my 价钱 粗美元符号 美元 货币 金钱
+¢	美分	meifen mf 美分
+€	欧元	ouyuan oy 欧元
+💶	欧元	ouyuan ouyuanchaopiao oy oycp 欧元 欧元钞票
+£	英镑	bang yb yingbang 英镑 镑
+💷	英镑	yb ybcp yingbang yingbangchaopiao 英镑 英镑钞票
+₿	比特币	bitebi btb 比特币
+฿	泰铢	taizhu tz zhu 泰铢 铢
+₨	卢比	lb lubi 卢比
+₹	印度卢比	ydlb yindulubi 印度卢比
+😀	笑脸	xiaolian xl 笑脸
+😃	露齿笑	lcx luchixiao 露齿笑
+😄	哈	gaoxing gx ha haha hanhan hh kaixin kx xiao 哈 哈哈 开心 憨憨 笑 高兴
+😁	嘻嘻	heihei hh liezuixiao lzx xixi xx 咧嘴笑 嘻嘻 嘿嘿
+😆	傻笑	haoye hy miyanxiao myx shaxiao sx xiaosi xiaoyun xs xy 傻笑 好耶 眯眼笑 笑晕 笑死
+😰	汗	ganga gg han jiaolv jinzhang jl jz lenghan lh maohan maohanjiaolv mh mhjl 冒汗 冒汗焦虑 冷汗 尴尬 汗 焦虑 紧张
+😓	汗	daomei dm ganga gg han lenghan lh maohan mh 倒霉 冒汗 冷汗 尴尬 汗
+🙂	呵呵	hehe hh 呵呵
+🙃	呵呵	daolian dd dddl diandao diandaodelian dl hehe hh 倒脸 呵呵 颠倒 颠倒的脸
+🫠	消失	rh rj ronghua rongjie xiaoshi xs 消失 溶解 融化
+🫥	消失	xiaoshi xs xuxianlian xuxianlunkuo xxl xxlk yc yincang yinxing yx 消失 虚线脸 虚线轮廓 隐形 隐藏
+😉	眨眼	meiyan my paomeiyan pmy zhayan zy 媚眼 抛媚眼 眨眼
+😳	脸红	haixiu hx lengzhu lh lianhong lz xiuse xs 害羞 愣住 羞涩 脸红
+😇	光环	gh guanghuan weixiaotianshi wxts 光环 微笑天使
+🥰	喜笑颜开	aimu aixinhuanrao am axhr milian ml xf xianruaihe xingfu xixiaoyankai xrah xxyk zhuiruaihe zrah 喜笑颜开 坠入爱河 幸福 爱心环绕 爱慕 迷恋 陷入爱河
+😍	喜欢	hc huachi xh xihuan 喜欢 花痴
+🤩	崇拜	cb chongbai haochongbai haochongbaio hcb hcbo xingxingyan xxy yanmaojinxing yanmaoxingxing ymjx ymxx 好崇拜 好崇拜哦 崇拜 星星眼 眼冒星星 眼冒金星
+😵	眼冒金星	touyun touyunmuxuan ty tymx woyun wy yanmaojinxing yl ymjx yt ytzx yun yunle yuntou yuntouzhuanxiang 头晕 头晕目眩 我晕 晕 晕了 晕头 晕头转向 眼冒金星
+😘	亲亲	beyg boeryige boyige byg feiwen fw qinni qinqin qinyige qinyixia qn qq qyg qyx 亲一下 亲一个 亲亲 亲你 啵一个 啵儿一个 飞吻
+😗	噘嘴	juezui jz 噘嘴
+🙎‍♂️	噘嘴	juezui juezuideren jz jzdr 噘嘴 噘嘴的人
+🙎‍♀️	噘嘴	juezui juezuideren jz jzdr 噘嘴 噘嘴的人
+😚	羞涩亲亲	xiuseqinqin xsqq 羞涩亲亲
+😙	微笑亲亲	weixiaoqinqin wxqq 微笑亲亲
+🥲	含泪的笑脸	hanleidexiaolian hanleixiaolian hldxl hlxl xinwei xw 含泪的笑脸 含泪笑脸 欣慰
+😋	好吃	haochi haohaochi hc hhc jinjinyouwei jjyw meiwei mw yummy 好吃 好好吃 津津有味 美味
+😛	吐舌	lll lvelvelve ts tst tushe tushetou 吐舌 吐舌头 略略略
+😜	吐舌	danyantushe daodan dd diaopi dp dyts lll lvelvelve ts tst tushe tushetou 单眼吐舌 吐舌 吐舌头 捣蛋 略略略 调皮
+😝	吐舌	chaoxiao cx kaiwanxiao kwx lll lvelvelve miyan miyantushe my myts ts tst tushe tushetou 吐舌 吐舌头 嘲笑 开玩笑 略略略 眯眼 眯眼吐舌
+🤪	傻瓜	sg sgl shagua shagualian 傻瓜 傻瓜脸
+🤑	发财	baijin bj caimi cm facai fc jianqianyankai jqyk qianyan qianyaner qy qye 发财 拜金 见钱眼开 财迷 钱眼 钱眼儿
+🤗	抱抱	baobao bb yb yongbao 抱抱 拥抱
+🫂	抱抱	baobao baozaiyiqi bb bzyq jianying jy yb ybdr yongbao yongbaoderen 剪影 抱在一起 抱抱 拥抱 拥抱的人
+🤭	捂嘴	haoxiao hx wszb wushangzuiba wuzhezuiba wuzhezuixiao wuzhuzuiba wuzui wuzuiba wuzuixiao wz wzb wzx wzzb wzzx 好笑 捂上嘴巴 捂住嘴巴 捂嘴 捂嘴巴 捂嘴笑 捂着嘴巴 捂着嘴笑
+🙊	捂嘴	bs bushuo feiliwuyan flwy sanbuhou sbh wszb wushangzuiba wuzhezuiba wuzhuzuiba wuzui wuzuiba wz wzb wzzb 三不猴 不说 捂上嘴巴 捂住嘴巴 捂嘴 捂嘴巴 捂着嘴巴 非礼勿言
+🫢	不敢相信	bgxx buganxiangxin unbelievable 不敢相信
+🫣	偷看	bgk bugankan danyantoukan dytk hmtmwbgk huamiantaimeiwobugankan tk toukan touqiao toutoukan toutouqiao tq ttk ttq wbgk wobugankan 不敢看 偷偷看 偷偷瞧 偷看 偷瞧 单眼偷看 我不敢看 画面太美我不敢看
+🤫	嘘	aj ajdl anjing anjingdelian xdes xds xiaodianersheng xiaodiansheng xiaosheng xiaoshengdian xiaoshengdianer xs xsd xsde xu 嘘 安静 安静的脸 小声 小声点 小声点儿 小点儿声 小点声
+🫡	敬礼	jingli jl respect rsb ruisibai zhijing zj zunjing zunzhong zz 尊敬 尊重 敬礼 瑞思拜 致敬
+🤐	闭嘴	baomi bizui bm bns bs bunengshuo bushuo buyaoshuo bys bz lashanglalian lsll mimi mm shoumi sm 不能说 不要说 不说 保密 守密 拉上拉链 秘密 闭嘴
+㊙️	秘密	mi mimi mm 秘 秘密
+🤨	挑眉	meimaoshangtiao meimaoshangtiaodelian mmst mmstdl tiaomei tm 挑眉 眉毛上挑 眉毛上挑的脸
+😐	平静	pingjing pj 平静
+😑	面无表情	mianwubiaoqing mwbq wuyan wuyu wy 无言 无语 面无表情
+😶	没嘴	chenmo cm meiyouzui meiyouzuiba meizui myz myzb mz 沉默 没嘴 没有嘴 没有嘴巴
+😶‍🌫️	云中	yunzhong yunzhongdelian yz yzdl 云中 云中的脸
+😏	得意	deyi deyidexiao dy dydx 得意 得意地笑
+😒	郁闷	bishi bs ym yumen 郁闷 鄙视
+🙄	白眼	baiyan baiyaner by bye fanbaiyan fanbaiyaner fby fbye 白眼 白眼儿 翻白眼 翻白眼儿
+😬	咬牙切齿	yaoya yaoyaqiechi yy yyqc ziya ziyaliezui zy zylz 咬牙 咬牙切齿 龇牙 龇牙咧嘴
+😮‍💨	呼气	ai hq huqi tanqi tq wn wunai 叹气 呼气 唉 无奈
+🫁	呼气	fei hq huqi huxizuoyong hxzy xiqi xq 吸气 呼吸作用 呼气 肺
+🤥	长鼻子	cb cbz changbi changbizi hs hushuo lj luanjiang pianzi pinuocao pnc pz sahuang sh shuohuang 乱讲 匹诺曹 撒谎 胡说 说谎 长鼻 长鼻子 骗子
+🫨	晃脑	cddl chandoudelian hn huangnao mengyaotou myt shuaitou st yaotouhuangnao ythn 摇头晃脑 晃脑 猛摇头 甩头 颤抖的脸
+😌	如释重负	rszf rushizhongfu shiran skq slkq slykq songkouqi songlekouqi songleyikouqi sr 如释重负 松了一口气 松了口气 松口气 释然
+😔	低头忧伤	ditouyoushang dtys xinshizhongzhong xszz yl youlv youshang ys 低头忧伤 心事重重 忧伤 忧虑
+🤤	口水	chuixiansanchi cxsc koushui ks liukoushui lks 口水 垂涎三尺 流口水
+😴	睡觉	shuijue shuile shuimian shuizhe shuizhele sj sl sm sz szl 睡了 睡眠 睡着 睡着了 睡觉
+💤	睡觉	ZZZ shuijue shuile shuimian shuimianfuhao shuizhe shuizhele sj sl sm smfh sz szl 睡了 睡眠 睡眠符号 睡着 睡着了 睡觉
+🛌	睡觉	chuangshangxiuxi csxx shuijue shuijuederen sj sjdr tangzaichuangshangderen tzcsdr 床上休息 睡觉 睡觉的人 躺在床上的人
+😷	口罩	daikouzhao dkz ganmao gm kouzhao kz sb shengbing 口罩 感冒 戴口罩 生病
+🤧	感冒	biti biyan bt by dapenti dpt ganmao gm penti pt xbt xbz xingbiti xingbizi 喷嚏 感冒 打喷嚏 擤鼻子 擤鼻涕 鼻涕 鼻炎
+🤒	体温计	fashao fs liangtiwen ltw tiwenji twj 体温计 发烧 量体温
+🤕	受伤	bd bengdai cbd chanbengdai chanmanbengdai cmbd fs fushang shoushang ss 受伤 绷带 缠满绷带 缠绷带 负伤
+❤️‍🩹	受伤	shoushang shoushangdexin shoushangdexinling ss ssdx ssdxl xfssdxl xinshang xiufushoushangdexinling xs zhiyudexin zydx 修复受伤的心灵 受伤 受伤的心 受伤的心灵 心伤 治愈的心
+🤢	恶心	ex exin fanwei fw xiangtu xt 反胃 恶心 想吐
+🤮	吐	ot outu tcl tl tu tuchulai tula tule wotu wotula wotule wt wtl 吐 吐了 吐出来 吐啦 呕吐 我吐 我吐了 我吐啦
+🥵	热	fare fr haore henre hr la lasi lfs lianfashao ls re yanre yr 发热 好热 很热 炎热 热 脸发烧 辣 辣死
+🥶	冷	bingleng bl dj dongjiang faleng fl haoleng henleng hl lbb leng lengbingbing lenglian ll 冰冷 冷 冷冰冰 冷脸 冻僵 发冷 好冷 很冷
+🥴	微醺	hd hdl heduo heduole hezui hezuile hhcc hunhunchenchen hz hzl jiuzui jz weixun wx zl zuile 喝多 喝多了 喝醉 喝醉了 微醺 昏昏沉沉 酒醉 醉了
+😵‍💫	晕	touyun touyunmuxuan touyunyanhua ty tymx tyyh woyun wy yl yt ytzx yun yunle yuntou yuntouzhuanxiang 头晕 头晕目眩 头晕眼花 我晕 晕 晕了 晕头 晕头转向
+💫	头晕目眩	touyunmuxuan tymx 头晕目眩
+🤠	牛仔	niuzai niuzaimao niuzaimaolian nz nzm nzml 牛仔 牛仔帽 牛仔帽脸
+🥸	伪装	weizhuang weizhuangdelian wz wzdl yinmanshenfen ymsf 伪装 伪装的脸 隐瞒身份
+🕶	太阳镜	mj mojing taiyangjing tyj 墨镜 太阳镜
+🤓	书呆子	sdz sdzl shudaizi shudaizilian 书呆子 书呆子脸
+🧐	单片眼镜	daidanpianyanjingdelian danpianyanjing ddpyjdl dpyj tanjiu tj yanjiu yj 单片眼镜 戴单片眼镜的脸 探究 研究
+😕	困扰	buxie bx kr kunrao 不屑 困扰
+🫤	撇嘴	bqd buqueding piezui pz 不确定 撇嘴
+😟	担心	danxin danyou dx dy 担心 担忧
+🙁	不开心	bgx bkx bm bugaoxing bukaixin buman buyue by weiweibuman wwbm xinqingbuhao xqbh yilianbuyue ylby 一脸不悦 不开心 不悦 不满 不高兴 微微不满 心情不好
+😮	吃惊	chijing cj jingya jy o 吃惊 哦 惊讶
+😯	吃惊	chijing cj haoqi hq jingya jy 吃惊 好奇 惊讶
+😲	吃惊	a chijing cj jingya jy zhenjing zj 吃惊 啊 惊讶 震惊
+😦	吃惊	a chijing cj jingya jy mdkd mudengkoudai zhenjing zj 吃惊 啊 惊讶 目瞪口呆 震惊
+😧	吃惊	a chijing cj jingya jy zhenjing zj 吃惊 啊 惊讶 震惊
+🥺	可怜	haoma hm kelian kelianxixi kenqiu kl klxx kq qingqiu qiunile qiuqiu qiuqiuni qnl qq qqn 可怜 可怜兮兮 好嘛 恳求 求你了 求求 求求你 请求
+🥹	忍住泪水	hanlei hl qiangrenleishui qrls renzhuleishui rzls weiqu wq yaokule ykl 含泪 委屈 强忍泪水 忍住泪水 要哭了
+😨	怕	haipa hp kepa kj kongju kp pa 可怕 害怕 怕 恐惧
+😱	怕	haipa hp jianjiao jj kepa kj kongju kp pa xiaren xiasi xiasile xr xs xsl 可怕 吓人 吓死 吓死了 害怕 尖叫 怕 恐惧
+😥	失望但如释重负	nanguodanshiran ngdsr shiwangdanrushizhongfu swdrszf 失望但如释重负 难过但释然
+😢	哭	kl kq ku kule kuqi liulei liuyanlei ll lyl 哭 哭了 哭泣 流泪 流眼泪
+😖	焦头烂额	jiaotoulane jiujie jj jtle 焦头烂额 纠结
+😣	忍耐	bsf bushufu nanshou ns rennai rn 不舒服 忍耐 难受
+😞	失望	nanguo ng shiwang sw 失望 难过
+😫	抓狂	zhuakuang zk 抓狂
+😤	傲慢	am aoman bizimaoqi bzmq heng hengheng hh zgqa zhigaoqiang 傲慢 哼 哼哼 趾高气昂 鼻子冒气
+😡	怒	angry fabiao fahuo fb fennu fh fn nhzs nu nuhuozhongshao qiren qr shengqi sq 发火 发飙 怒 怒火中烧 愤怒 气人 生气
+😠	怒	angry fennu fn nu qiren qr shengqi sq weinu wn 微怒 怒 愤怒 气人 生气
+💢	怒	angry fennu fn hd huoda nu qingjin qj shengqi shengqifuhao sq sqfh 怒 愤怒 火大 生气 生气符号 青筋
+🤬	骂人	NMSL caonima cnm maren mr nimasile nmsl shuozanghua szh zanghua zh zhouma zm 你妈死了 咒骂 操你妈 肏你妈 脏话 说脏话 骂人
+😈	恶魔	em emo emoweixiao emwx mg mogui weixiaodeemo weixiaoemo wxdem wxem 微笑恶魔 微笑的恶魔 恶魔 恶魔微笑 魔鬼
+👿	恶魔	em emo emoshengqi emsq mg mogui shengqideemo shengqiemo sqdem sqem 恶魔 恶魔生气 生气恶魔 生气的恶魔 魔鬼
+☠️	头骨	kl klt kulou kuloutou siwang sw tg tougu 头骨 死亡 骷髅 骷髅头
+💩	屎	baba bb bianbian dabian db lababa labianbian ladabian lashi lbb ldb ls shi 㞎㞎 便便 大便 屎 拉㞎㞎 拉便便 拉大便 拉屎
+🤡	小丑	xc xcl xiaochou xiaochoulian 小丑 小丑脸
+👹	怪物	gg guaiwu guiguai gw 怪物 鬼怪
+👺	妖怪	yaoguai yg 妖怪
+👻	鬼	gh gui guihun yl youling 幽灵 鬼 鬼魂
+👽	外星人	waixingren wxr 外星人
+👾	怪兽	gs guaishou waixingguaiwu wxgw yixingguaishou yxgs 外星怪物 异形怪兽 怪兽
+🤖	机器人	jiqiren jqr 机器人
+😺	开心猫	kaixindemao kaixinmao kaixinmaolian kxdm kxm kxml 开心猫 开心猫脸 开心的猫
+😸	微笑猫	weixiaodemao weixiaomao weixiaomaolian wxdm wxm wxml 微笑猫 微笑猫脸 微笑的猫
+😹	笑中带泪	xcyldm xiaochuyanleidemao xiaozhongdailei xijierqi xjeq xzdl 喜极而泣 笑中带泪 笑出眼泪的猫
+😻	花痴猫	hcdm hcm hcml huachidemao huachimao huachimaolian 花痴猫 花痴猫脸 花痴的猫
+😼	得意猫	deyidemao deyimao deyimaolian dydm dym dyml 得意猫 得意猫脸 得意的猫
+😽	亲亲猫	qinqindemao qinqinmao qinqinmaolian qqdm qqm qqml 亲亲猫 亲亲猫脸 亲亲的猫
+🙀	恐惧猫	haipademao haipamao haipamaolian hpdm hpm hpml kjdm kjm kjml kongjudemao kongjumao kongjumaolian 害怕猫 害怕猫脸 害怕的猫 恐惧猫 恐惧猫脸 恐惧的猫
+😿	哭泣猫	kqdm kqm kqml kuqidemao kuqimao kuqimaolian 哭泣猫 哭泣猫脸 哭泣的猫
+😾	生气猫	juezuidemao juezuimao juezuimaolian jzdm jzm jzml shengqidemao shengqimao shengqimaolian sqdm sqm sqml 噘嘴猫 噘嘴猫脸 噘嘴的猫 生气猫 生气猫脸 生气的猫
+🙈	非礼勿视	biyan bk bukan by feiliwukan feiliwushi flwk flws mengyan mengyanjing mengzhuyanjing my myj mzyj wbk wobukan 不看 我不看 蒙住眼睛 蒙眼 蒙眼睛 闭眼 非礼勿看 非礼勿视
+🙉	三不猴	bt buting de ded dsed duer duerduo dushangerduo duzheerduo duzhuerduo dzed feiliwuting flwt sanbuhou sbh 三不猴 不听 堵上耳朵 堵住耳朵 堵着耳朵 堵耳 堵耳朵 非礼勿听
+💌	情书	qingshu qs 情书
+💘	一箭穿心	qbt qiubite xinzhongjianle xzjl yijianchuanxin yjcx 一箭穿心 丘比特 心中箭了
+💝	爱的礼物	adlw aideliwu jiyouduandaidexin jydddx shiyisidaidexin snykx songniyikexin sysddx 爱的礼物 系有缎带的心 送你一颗心 饰以丝带的心
+💖	爱心	aixin ax shanliangdexin sldx 爱心 闪亮的心
+💟	心形	xinxing xinxingzhuangshi xx xxzs 心形 心形装饰
+💓	love	aiqing aq love xd xindong xintiao xt 心动 心跳 爱情
+💕	love	aiqing aq fensedexin fsdx liangkexin lkx love 两颗心 爱情 粉色的心
+👩‍❤️‍👨	love	aiqing aq la lianai love tanlianai tla xa xiangai 恋爱 爱情 相爱 谈恋爱
+💗	膨胀的心	bddx bodongdexin pengzhangdeaixin pengzhangdexin pzdax pzdx 搏动的心 膨胀的心 膨胀的爱心
+💞	旋转的心	wddx wudongdexin xinlianxin xlx xuanzhuandexin xzdx 心连心 旋转的心 舞动的心
+🩷	粉色的心	fenhongxin fensedexin fensexin fenxin fhx fsdx fsx fx 粉心 粉红心 粉色心 粉色的心
+❣️	心叹号	xintanhao xth 心叹号
+💔	伤心	shangxin shilian sl sx xinsui xs 伤心 失恋 心碎
+❤️‍🔥	火上之心	ah aihuo hszx huoshangzhixin ranshaodexin rsdx xh xinhuo xinzairanshao xinzaizhehuo xzrs xzzh 心在燃烧 心在着火 心火 火上之心 燃烧的心 爱火
+🧡	橙心	chengsedexin chengsexin chengxin csdx csx cx jsdx jsx jusedexin jusexin juxin jx 橘心 橘色心 橘色的心 橙心 橙色心 橙色的心
+💛	黄心	hsdx hsx huangsedexin huangsexin huangxin hx 黄心 黄色心 黄色的心
+💚	绿心	lsdx lsx lvsedexin lvsexin lvxin lx 绿心 绿色心 绿色的心
+💙	蓝心	lansedexin lansexin lanxin lsdx lsx lx 蓝心 蓝色心 蓝色的心
+🩵	蓝心	danlansedexin danlansexin danlanxin dlsdx dlsx dlx lansedexin lansexin lanxin lsdx lsx lx 淡蓝心 淡蓝色心 淡蓝色的心 蓝心 蓝色心 蓝色的心
+💜	紫心	zisedexin zisexin zixin zsdx zsx zx 紫心 紫色心 紫色的心
+🤎	棕心	zongsedexin zongsexin zongxin zsdx zsx zx 棕心 棕色心 棕色的心
+🖤	黑心	heisedexin heisexin heixin hsdx hsx hx 黑心 黑色心 黑色的心
+🩶	灰心	hsdx hsx huisedexin huisexin huixin hx 灰心 灰色心 灰色的心
+🤍	白心	baisedexin baisexin baixin bsdx bsx bx 白心 白色心 白色的心
+💋	亲	chun chunyin cy hc hongchun qin qinwen qinzui qw qz wen wenhen wh 亲 亲吻 亲嘴 吻 吻痕 唇 唇印 红唇
+👄	唇	chun hc hongchun kou zb zc zui zuiba zuichun 口 唇 嘴 嘴唇 嘴巴 红唇
+💯	一百	manfen mf yb ybf yibai yibaifen 一百 一百分 满分
+💥	爆炸	baozha bz 爆炸
+💦	水珠	sd shuidi shuizhu sz 水滴 水珠
+💧	水珠	handi hd sd shuidi shuizhu sz yd yds yidi yidishui 一滴 一滴水 水滴 水珠 汗滴
+💨	阵风	qcwq qicheweiqi weiqi wq zf zhenfeng 尾气 汽车尾气 阵风
+🕳	坑	dong kd keng kengdong xiashuidao xsd 下水道 坑 坑洞 洞
+💬	对话气泡	dhk dhqp duihuakuang duihuaqipao 对话框 对话气泡
+🗨	对话气泡	chaozuodeduihuaqipao czddhqp dhk dhqp duihuakuang duihuaqipao 对话框 对话气泡 朝左的对话气泡
+🗯	对话气泡	dhk dhqp duihuakuang duihuaqipao fennuduihuakuang fennuduihuaqipao fndhk fndhqp 对话框 对话气泡 愤怒对话框 愤怒对话气泡
+💭	对话框	dhk duihuakuang neixinhuodongqipao nxhdqp sikaoqipao skqp 内心活动气泡 对话框 思考气泡
+👁️‍🗨️	证人	woshizhengren wszr zhengren zr 我是证人 证人
+👋	挥手	baibai baishou bb bs hs huishou nh nihao zaijian zj 你好 再见 拜拜 挥手 摆手
+🤚	手背	sb shoubei 手背
+🖐	手指张开	shouzhizhangkai shouzhizhangkaideshou szzk szzkds 手指张开 手指张开的手
+✋	举起的手	jizhang jqds juqideshou jz shou shouzhang sz 举起的手 击掌 手 手掌
+🖖	瓦肯举手礼	sbk siboke waken wakenjushouli wk wkjsl xingjimihang xjmh 斯波克 星际迷航 瓦肯 瓦肯举手礼
+🫱	右手	chaoyou cy xiangyoudeshou xiangyoushendeshou xyds xysds youshou ys 右手 向右伸的手 向右的手 朝右
+🫸	右手	ts tuishou xiangyoutui xiangyoutuideshou xiangyoutuishou xyt xytds xyts youshou youtui ys yt 右手 右推 向右推 向右推手 向右推的手 推手
+🫲	左手	chaozuo cz xiangzuodeshou xiangzuoshendeshou xzds xzsds zs zuoshou 向左伸的手 向左的手 左手 朝左
+🫷	左手	ts tuishou xiangzuotui xiangzuotuideshou xiangzuotuishou xzt xztds xzts zs zt zuoshou zuotui 向左推 向左推手 向左推的手 左手 左推 推手
+🫳	手掌朝下	chaoxia cx fangshou fs shouzhangchaoxia szcx zhangxinchaoxia zxcx 手掌朝下 掌心朝下 放手 朝下
+🫴	手掌朝上	chaoshang cs shenshou shouzhangchaoshang ss szcs taiqi tq zhangxinchaoshang zxcs 伸手 手掌朝上 抬起 掌心朝上 朝上
+🙆‍♂️	OK	OK hao haode hd keyi ky tongyi ty 可以 同意 好 好的
+🙆‍♀️	OK	OK hao haode hd keyi ky tongyi ty 可以 同意 好 好的
+🆗	OK	OK
+🤌	手指捏合	lanhuazhi lhz nh niehe nieshouzhi nsz shouzhi shouzhiniehe sz sznh 兰花指 手指 手指捏合 捏合 捏手指
+🤏	一点	shaoliang shaoxu sl sx yd ydd yde yidian yidiandian yidianer 一点 一点儿 一点点 少许 少量
+🕐	一点	yd ydz yidian yidianzhong 一点 一点钟
+✌️	和平手势	cg chenggong hepingshoushi hpss jds jiandaoshou oy oye shengli sl ye yingla yingle yl 剪刀手 和平手势 哦耶 成功 耶 胜利 赢了 赢啦
+🤞	手指交叉	jcdsz jiaochadeshouzhi shouzhijiaocha szjc 交叉的手指 手指交叉
+🫰	食指和拇指交叉的手	bixin bixinshoushi bx bxss daxiangzhi dxz shizhihemuzhijiaochadeshou szhmzjcds xiangzhi xz 响指 打响指 比心 比心手势 食指和拇指交叉的手
+🫶	比心	bixin bixinshoushi bx bxss zcxxdss zuochengxinxingdeshuangshou 做成心形的双手 比心 比心手势
+🤟	爱你手势	aini ainideshoushi ainishoushi an andss anss wan woaini 我爱你 爱你 爱你手势 爱你的手势
+🤘	摇滚	jinshuli jsl yaogun yaogunshoushi yg ygss 摇滚 摇滚手势 金属礼
+🤙	打电话	dadianhua dadianhuageiwo dageiwo ddh ddhgw dgw geiwodadianhua gwddh hdh huidianhua liuliuliu lll 六六六 回电话 打电话 打电话给我 打给我 给我打电话
+👈	反手食指向左指	fanshoushizhixiangzuozhi fsszxzz wangzuo wangzuozhi wz wzz xiangzuo xiangzuozhi xz xzz zb zm zuobian zuomian 反手食指向左指 向左 向左指 左边 左面 往左 往左指
+👉	反手食指向右指	fanshoushizhixiangyouzhi fsszxyz wangyou wangyouzhi wy wyz xiangyou xiangyouzhi xy xyz yb ym youbian youmian 反手食指向右指 右边 右面 向右 向右指 往右 往右指
+👆	反手食指向上指	fanshoushizhixiangshangzhi fsszxsz sb shangbian shangmian sm wangshang wangshangzhi ws wsz xiangshang xiangshangzhi xs xsz 上边 上面 反手食指向上指 向上 向上指 往上 往上指
+👇	反手食指向下指	fanshoushizhixiangxiazhi fsszxxz wangxia wangxiazhi wx wxz xb xiabian xiamian xiangxia xiangxiazhi xm xx xxz 下边 下面 反手食指向下指 向下 向下指 往下 往下指
+🖕	中指	bizhongzhi bzz juzhongzhi jzz shuzhongzhi szz zhongzhi zz 中指 举中指 比中指 竖中指
+☝️	食指	diyi dy shizhi sz yg yige 一个 第一 食指
+🫵	食指指向观察者	jiushini jsn niziji nzj shizhizhixiangguanchazhe szzxgcz zhini zhiwo zhixiangguanchazhedeshizhi zhizhe zhizheni zn zw zxgczdsz zz zzn 你自己 就是你 指你 指向观察者的食指 指我 指着 指着你 食指指向观察者
+👎	拇指	bh bq buhao buqiang damuzhi damuzhichaoxia damuzhixiangxia dmz dmzcx dmzxx muzhi muzhichaoxia muzhixiangshang mz mzcx mzxs 不好 不强 大拇指 大拇指向下 大拇指朝下 拇指 拇指向上 拇指朝下
+✊	举起拳头	jqdqt jqqt juqidequantou juqiquantou woquan wq 举起拳头 举起的拳头 握拳
+👊	握紧的拳头	chuquan cq daji dani dj dn ganni gn qt quantou wjdqt wojindequantou zhongquanchuji zn zouni zqcj 出拳 干你 打你 打击 拳头 揍你 握紧的拳头 重拳出击
+🤛	左向拳	chaozuodequantou czdqt ygq yougouquan youquan yq zuoxiangquan zxq 右拳 右钩拳 左向拳 朝左的拳头
+🤜	右向拳	chaoyoudequantou cydqt youxiangquan yxq zgq zq zuogouquan zuoquan 右向拳 左拳 左钩拳 朝右的拳头
+👏	鼓掌	guzhang gz paishou paizhang papapa ppp ps pz 啪啪啪 拍手 拍掌 鼓掌
+🙌	扬手欢呼	jss jushuangshou yangshouhuanhu yshh 举双手 扬手欢呼
+👐	双手张开	shuangshouzhangkai sszk zhangkaishuangshou zkss 双手张开 张开双手
+🤲	双手手掌向上	pengzhe pz shuangshou shuangshoushouzhangxiangshang ss ssszxs zhangxinxiangshangtuoqi zxxstq 双手 双手手掌向上 捧着 掌心向上托起
+✍️	写字	shouxie sx xiezi xz 写字 手写
+💅	指甲油	meijia mj tuzhijiayou tzjy zhijiayou zjy zmj zuomeijia zuozhijia zzj 做指甲 做美甲 指甲油 涂指甲油 美甲
+🤳	自拍	zipai zp 自拍
+⛽	加油	jiayou jiayouzhan jy jyz shiyou sy 加油 加油站 石油
+🦾	义肢	jixiebi jixieshoubi jxb jxsb saibopengke sbpk yiti yizhi yt yz 义体 义肢 机械手臂 机械臂 赛博朋克
+🦿	义肢	jixietui jxt saibopengke sbpk yiti yizhi yt yz 义体 义肢 机械腿 赛博朋克
+🦵	腿	datui dt liantui lt te tui tuier 大腿 练腿 腿 腿儿
+🦶	脚	cai jiao jiaoya jiaoyazi jy jyz ti zu 脚 脚丫 脚丫子 足 踢 踩
+👂	听	ed er erduo ting 听 耳 耳朵
+🦻	助听器	daizhutingqideerduo dztqded tinglizhangai tlza zhutingqi ztq 助听器 听力障碍 戴助听器的耳朵
+👃	嗅	bi bizi bz huxi hx wen xiu 呼吸 嗅 闻 鼻 鼻子
+🧠	大脑	danao dn nao naohua naozi nh nz tn tounao 大脑 头脑 脑 脑子 脑花
+🫀	心脏	xinzang xinzangqiguan xz xzqg 心脏 心脏器官
+🦷	牙	ya yachi yaya yc yy 牙 牙牙 牙齿
+🦴	骨头	gg gt guge gutou 骨头 骨骼
+👁	眼	danyan dy tk tongkong yan yanjing yizhiyan yizhiyanjing yj yzy yzyj 一只眼 一只眼睛 单眼 眼 眼睛 瞳孔
+👅	舌	she shetou st 舌 舌头
+🫦	咬嘴唇	diaoqing dq qd qingdiao yaozhuzuichun yaozuichun yh youhuo yzc yzzc 咬住嘴唇 咬嘴唇 情调 诱惑 调情
+👶	婴儿	baby baobao bb gb gbb guaibao guaibaobao xbb xbbe xiaobaobei xiaobaobeier ye yinger 乖宝 乖宝宝 婴儿 宝宝 小宝贝 小宝贝儿
+🚼	婴儿	brs burushi muyingshi mys ye yebz yefh yinger yingerbiaozhi yingerfuhao yuyingshi yys 哺乳室 婴儿 婴儿标志 婴儿符号 母婴室 育婴室
+🧒	儿童	ertong et haizi hz xh xhe xhz xiaohai xiaohaier xiaohaizi xiaopengyou xiaopenyou xpy 儿童 孩子 小孩 小孩儿 小孩子 小朋友 小盆友
+👦	男孩	erzi ez nanhai nh xiaonanhai xnh 儿子 小男孩 男孩
+👧	女孩	ne nh nver nvhai xiaonvhai xnh 女儿 女孩 小女孩
+👱	金发	jf jfn jfnr jfnz jinfa jinfanv jinfanvren jinfanvzi jinsetoufa jstf 金发 金发女 金发女人 金发女子 金色头发
+👱‍♀️	金发	jf jfn jfnr jfnz jinfa jinfanv jinfanvren jinfanvzi jinsetoufa jstf 金发 金发女 金发女人 金发女子 金色头发
+👱‍♂️	金发	jf jfn jfnr jfnz jinfa jinfanan jinfananren jinfananzi jinsetoufa jstf 金发 金发男 金发男人 金发男子 金色头发
+👨	男人	baba bb chengniannanren chengniannanxing cnnr cnnx fq fuqin laodie ld nanren nr 成年男人 成年男性 父亲 爸爸 男人 老爹
+🧔	有胡须的人	dashu ds huxu huzi hx hz lsh luosaihu yhxdr yhzdr youhuxuderen youhuzideren 大叔 有胡子的人 有胡须的人 络腮胡 胡子 胡须
+🧔‍♀️	长胡子的女人	changhuzidenvren chzdnr huzinv hzn 胡子女 长胡子的女人
+👨‍🦰	红发	hf hfn hfnr hfnz hongfa hongfanan hongfananren hongfananzi hongsetoufa hstf 红发 红发男 红发男人 红发男子 红色头发
+👩‍🦰	红发	hf hfn hfnr hfnz hongfa hongfanv hongfanvren hongfanvzi hongsetoufa hongtoufa hstf htf 红发 红发女 红发女人 红发女子 红头发 红色头发
+🦰	红发	cf chifa hf hongfa hongsetoufa hongtoufa hstf htf 红发 红头发 红色头发 赤发
+👨‍🦱	红发男	hfn hfnr hfnz hongfanan hongfananren hongfananzi jf juanfa 卷发 红发男 红发男人 红发男子
+👩‍🦱	卷发	jf jfn jfnr jfnz juanfa juanfanv juanfanvren juanfanvzi 卷发 卷发女 卷发女人 卷发女子
+🦱	卷发	jf juanfa 卷发
+👨‍🦳	白发	baifa baifanan baifananren baifananzi baisetoufa bf bfn bfnr bfnz bstf 白发 白发男 白发男人 白发男子 白色头发
+👩‍🦳	白发	baifa baifanv baifanvren baifanvzi baisetoufa bf bfn bfnr bfnz bstf 白发 白发女 白发女人 白发女子 白色头发
+🦳	白发	baifa bf 白发
+👨‍🦲	光头	gt gtn gtnr gtnz guangtou guangtounan guangtounanren guangtounanzi td tf toutu tt tuding tuofa tutou 光头 光头男 光头男人 光头男子 头秃 秃头 秃顶 脱发
+👩‍🦲	光头	gt gtn gtnr gtnz guangtou guangtounv guangtounvren guangtounvzi td tf toutu tt tuding tuofa tutou 光头 光头女 光头女人 光头女子 头秃 秃头 秃顶 脱发
+🦲	光头	gt guangtou td tf toutu tt tuding tuofa tutou 光头 头秃 秃头 秃顶 脱发
+👩	女人	chengniannvren chengniannvxing cnnr cnnx laoma lm mama mm mq muqin nr nvren 女人 妈妈 成年女人 成年女性 母亲 老妈
+👴	老人	laoren laotou laotouer laoye laoyeye lr lt lte ly lyy waigong wg yeye yy zf zufu 外公 姥爷 爷爷 祖父 老人 老头 老头儿 老爷爷
+👵	老人	laolao laonainai laoren laotaitai ll lnn lr ltt nainai nn waipo wp zm zumu 外婆 奶奶 姥姥 祖母 老人 老太太 老奶奶
+🙍‍♂️	皱着眉头	zhouzhemeitou zhouzhemeitouderen zzmt zzmtdr 皱着眉头 皱着眉头的人
+🙍‍♀️	皱着眉头	zhouzhemeitou zhouzhemeitouderen zzmt zzmtdr 皱着眉头 皱着眉头的人
+🙅‍♂️	禁止手势	bh bky bty bu buhang bukeyi butongyi damie dm fandui fd jinzhishoushi jj jujue jzss 不 不可以 不同意 不行 反对 打咩 拒绝 禁止手势
+🙅‍♀️	禁止手势	bh bky bty bu buhang bukeyi butongyi damie dm fandui fd jinzhishoushi jj jujue jzss 不 不可以 不同意 不行 反对 打咩 拒绝 禁止手势
+🉑	可以	ke keyi ky 可 可以
+💁‍♂️	服务员	fuwusheng fuwuyuan fws fwy nanfuwusheng nanfuwuyuan nfws nfwy 服务员 服务生 男服务员 男服务生
+💁‍♀️	服务员	fuwusheng fuwuyuan fws fwy nfws nfwy nvfuwusheng nvfuwuyuan 女服务员 女服务生 服务员 服务生
+🙋‍♂️	举手	js jushou wozhidao wzd zgwzd zheigewozhidao 举手 我知道 这个我知道
+🙋‍♀️	举手	js jushou wozhidao wzd zgwzd zheigewozhidao 举手 我知道 这个我知道
+🧏‍♂️	失聪者	el erlong longzi lz sc scz shicong shicongzhe 失聪 失聪者 耳聋 聋子
+🧏‍♀️	失聪者	el erlong longzi lz sc scz shicong shicongzhe 失聪 失聪者 耳聋 聋子
+🙇‍♂️	不好意思	bhys buhaoyisi daoqian dbq dq duibuqi gq guiqiu jg jugong 不好意思 对不起 跪求 道歉 鞠躬
+🙇‍♀️	不好意思	bhys buhaoyisi daoqian dbq dq duibuqi gq guiqiu jg jugong 不好意思 对不起 跪求 道歉 鞠躬
+🤦‍♂️	捂脸	fe fl flnl fue fule fulenile shouzhangwulian szwl wfl wfln wflnl wl wofule wofuleni wofulenile wulian 我服了 我服了你 我服了你了 手掌捂脸 扶额 捂脸 服了 服了你了
+🤦‍♀️	捂脸	fe fl flnl fue fule fulenile shouzhangwulian szwl wfl wfln wflnl wl wofule wofuleni wofulenile wulian 我服了 我服了你 我服了你了 手掌捂脸 扶额 捂脸 服了 服了你了
+🤷‍♂️	耸肩	bgx buguanxin buzhidao bzd sheizhidao sheizhidaone sj songjian szd szdn yuwowuguan ywwg 不关心 不知道 与我无关 耸肩 谁知道 谁知道呢
+🤷‍♀️	耸肩	bgx buguanxin buzhidao bzd sheizhidao sheizhidaone sj songjian szd szdn yuwowuguan ywwg 不关心 不知道 与我无关 耸肩 谁知道 谁知道呢
+👨‍⚕️	医护人员	dafu df nandafu nanyihurenyuan nanyisheng ndf nyhry nys yhry yihurenyuan yisheng ys 医护人员 医生 大夫 男医护人员 男医生 男大夫
+👩‍⚕️	医护人员	dafu df ndf nvdafu nvyihurenyuan nvyisheng nyhry nys yhry yihurenyuan yisheng ys 医护人员 医生 大夫 女医护人员 女医生 女大夫
+👨‍🎓	学生	benkesheng biye bks by daxuesheng dxs nanxuesheng nxs xs xuesheng 大学生 学生 本科生 毕业 男学生
+👩‍🎓	学生	benkesheng biye bks by daxuesheng dxs nvxuesheng nxs xs xuesheng 大学生 女学生 学生 本科生 毕业
+👨‍🏫	老师	jiaoshi js laoshi ls nanjiaoshi nanlaoshi njs nls 教师 男教师 男老师 老师
+👩‍🏫	老师	jiaoshi js laoshi ls njs nls nvjiaoshi nvlaoshi 女教师 女老师 教师 老师
+👨‍⚖️	法官	faguan fg nanfaguan nfg 法官 男法官
+👩‍⚖️	法官	faguan fg nfg nvfaguan 女法官 法官
+👨‍🌾	农民	nf nm nongfu nongmin 农夫 农民
+👩‍🌾	农民	nf nm nongfu nongmin 农妇 农民
+👨‍🍳	做饭	chushi cs dachu dc nanchushi ncs xc xiachu zf zuofan 下厨 做饭 厨师 大厨 男厨师
+👩‍🍳	做饭	chushi cs dachu dc ncs nvchushi xc xiachu zf zuofan 下厨 做饭 厨师 大厨 女厨师
+👨‍🔧	技工	dg diangong jg jigong nandiangong nanjigong nanshuiguangong nanxiuligong ndg njg nsgg nxlg sgg shuiguangong xiuligong xlg 修理工 技工 水管工 电工 男修理工 男技工 男水管工 男电工
+👩‍🔧	技工	dg diangong jg jigong ndg njg nsgg nvdiangong nvjigong nvshuiguangong nvxiuligong nxlg sgg shuiguangong xiuligong xlg 修理工 女修理工 女技工 女水管工 女电工 技工 水管工 电工
+👨‍🏭	工厂工人	gcgr gongchanggongren nangongchanggongren ngcgr 工厂工人 男工厂工人
+👩‍🏭	工厂工人	gcgr gongchanggongren ngcgr nvgongchanggongren 女工厂工人 工厂工人
+👨‍💼	办公室职员	bailing bangongshizhiyuan bgszy bl nanbailing nanbangongshizhiyuan nanzhiyuan nbgszy nbl nzy zhiyuan zy 办公室职员 男办公室职员 男白领 男职员 白领 职员
+👩‍💼	办公室职员	bailing bangongshizhiyuan bgszy bl nbgszy nbl nvbailing nvbangongshizhiyuan nvzhiyuan nzy zhiyuan zy 办公室职员 女办公室职员 女白领 女职员 白领 职员
+👨‍🔬	科学家	huaxuejia hxj kexuejia kxj nanhuaxuejia nankexuejia nhxj nkxj 化学家 男化学家 男科学家 科学家
+👩‍🔬	科学家	huaxuejia hxj kexuejia kxj nhxj nkxj nvhuaxuejia nvkexuejia 化学家 女化学家 女科学家 科学家
+👨‍💻	程序员	chengxuyuan cxy jishuyuan jsy kaifarenyuan kfry machu manong mc mn nanchengxuyuan nanmachu nanmanong ncxy nmc nmn 开发人员 技术员 男码农 男码畜 男程序员 码农 码畜 程序员
+👩‍💻	程序员	chengxuyuan cxy jishuyuan jsy kaifarenyuan kfry machu manong mc mn ncxy nmc nmn nvchengxuyuan nvmachu nvmanong 女码农 女码畜 女程序员 开发人员 技术员 码农 码畜 程序员
+👨‍🎤	歌手	geshou gs nangeshou nanyaogungeshou ngs nyggs pengke pk yaogungeshou yaogunnangeshou yggs ygngs zhongjinshu zjs 摇滚歌手 摇滚男歌手 朋克 歌手 男摇滚歌手 男歌手 重金属
+👩‍🎤	歌手	geshou gs ngs nvgeshou nvyaogungeshou nyggs pengke pk yaogungeshou yaogunnvgeshou yggs ygngs zhongjinshu zjs 女摇滚歌手 女歌手 摇滚女歌手 摇滚歌手 朋克 歌手 重金属
+👨‍🎨	艺术家	hj huajia manhuajia mhj nanhuajia nanmanhuajia nanyishujia nhj nmhj nysj yishujia ysj 漫画家 男漫画家 男画家 男艺术家 画家 艺术家
+👩‍🎨	艺术家	hj huajia manhuajia mhj nhj nmhj nvhuajia nvmanhuajia nvyishujia nysj yishujia ysj 女漫画家 女画家 女艺术家 漫画家 画家 艺术家
+👨‍✈️	飞行员	feihangyuan fhy nanfeihangyuan nfhy 男飞行员 飞行员
+👩‍✈️	飞行员	feihangyuan fhy nfhy nvfeihangyuan 女飞行员 飞行员
+👨‍🚀	宇航员	nanyuhangyuan nyhy yhy yuhangyuan 宇航员 男宇航员
+👩‍🚀	宇航员	nvyuhangyuan nyhy yhy yuhangyuan 女宇航员 宇航员
+👨‍🚒	消防员	nanxiaofangyuan nxfy xfy xiaofangyuan 消防员 男消防员
+👩‍🚒	消防员	nvxiaofangyuan nxfy xfy xiaofangyuan 女消防员 消防员
+👮‍♂️	警官	jc jg jingcha jingguan nanjingcha nanjingguan njc njg 男警官 男警察 警官 警察
+👮‍♀️	警官	jc jg jingcha jingguan njc njg nvjingcha nvjingguan 女警官 女警察 警官 警察
+🕵️‍♂️	侦探	nanzhentan nzt zhentan zt 侦探 男侦探
+🕵️‍♀️	侦探	nvzhentan nzt zhentan zt 侦探 女侦探
+💂‍♂️	卫兵	nanweibing nanweishi nwb nws wb weibing weishi ws 卫兵 卫士 男卫兵 男卫士
+💂‍♀️	卫兵	nvweibing nvweishi nwb nws wb weibing weishi ws 卫兵 卫士 女卫兵 女卫士
+🥷	忍者	renshu renzhe rs rz 忍术 忍者
+👷‍♂️	工人	gongren gr jianzhugong jianzhugongren jzg jzgr nangongren nanjianzhugong nanjianzhugongren nannongmingong ngr njzg njzgr nmg nnmg nongmingong 农民工 工人 建筑工 建筑工人 男农民工 男工人 男建筑工 男建筑工人
+👷‍♀️	工人	gongren gr jianzhugong jianzhugongren jzg jzgr ngr njzg njzgr nmg nnmg nongmingong nvgongren nvjianzhugong nvjianzhugongren nvnongmingong 农民工 女农民工 女工人 女建筑工 女建筑工人 工人 建筑工 建筑工人
+🫅	君主	daiwangguanderen dwgdr guowang gw junzhu jz king 君主 国王 戴王冠的人
+🤴	王子	wangzi wz xiaowangzi xwz 小王子 王子
+👸	公主	gongzhu gz hh huanghou nh nvhuang nvwang nw wanghou wh xgz xiaogongzhu 公主 女王 女皇 小公主 王后 皇后
+👳‍♂️	头巾	daitoujin daitoujinderen dtj dtjdr tj toujin 头巾 戴头巾 戴头巾的人
+👳‍♀️	头巾	daitoujin daitoujinderen dtj dtjdr tj toujin 头巾 戴头巾 戴头巾的人
+🧕	头巾	msl musilin tj toujin 头巾 穆斯林
+👲	中国帽	dezhu dz gpm guapimao zgm zhongguomao 中国帽 地主 瓜皮帽
+🤵‍♂️	新郎	lf lifu xf xifu xinlang xizhuang xl xz yanweifu ywf 新郎 燕尾服 礼服 西服 西装
+🤵‍♀️	女新郎	nvxinlang nxl 女新郎
+👰‍♂️	男新娘	nanxinniang nxn 男新娘
+👰‍♀️	戴头纱的人	daitoushaderen dtsdr hs hunsha tousha ts xinniang xinniangzi xn xnz 头纱 婚纱 戴头纱的人 新娘 新娘子
+🤰	孕妇	daduzi ddz hl huaile huaiyun hy yd yf yundu yunfu 大肚子 孕妇 孕肚 怀了 怀孕
+🫃	大肚子	daduzi ddz huaiyundenanren hydnr jiangjundu jjd nanrenhuaiyun nrhy pijiudu pjd 啤酒肚 大肚子 将军肚 怀孕的男人 男人怀孕
+🤱	哺乳	br buru mr mrwy muru muruweiyang weinai wn 哺乳 喂奶 母乳 母乳喂养
+👩‍🍼	哺乳	br brdnr buru burudenvren naima nm 哺乳 哺乳的女人 奶妈
+👨‍🍼	哺乳的男人	brdnr burudenanren naiba nb 哺乳的男人 奶爸
+👼	天使宝宝	tianshi tianshibaobao ts tsbb xiaotianshi xts 天使 天使宝宝 小天使
+🎅	圣诞老人	sdlr shengdanlaoren 圣诞老人
+🤶	圣诞夫人	sdfr sdnn shengdanfuren shengdannainai 圣诞夫人 圣诞奶奶
+🦸‍♂️	超人	chaojiyingxiong chaoren cjyx cr nanchaojiyingxiong nanchaoren ncjyx ncr 男超人 男超级英雄 超人 超级英雄
+🦸‍♀️	超人	chaojiyingxiong chaoren cjyx cr ncjyx ncr nvchaojiyingxiong nvchaoren 女超人 女超级英雄 超人 超级英雄
+🦹‍♂️	反派	chaojidafanpai cjdfp dafanpai dfp fanpai fp hd huaidan nanchaojidafanpai nandafanpai nanfanpai nanhuaidan ncjdfp ndfp nfp nhd 反派 坏蛋 大反派 男反派 男坏蛋 男大反派 男超级大反派 超级大反派
+🦹‍♀️	反派	chaojidafanpai cjdfp dafanpai dfp fanpai fp hd huaidan ncjdfp ndfp nfp nhd nvchaojidafanpai nvdafanpai nvfanpai nvhuaidan 反派 坏蛋 大反派 女反派 女坏蛋 女大反派 女超级大反派 超级大反派
+🧙‍♂️	法师	fashi fs mfs mofashi moshushi mss nanfashi nanmofashi nanmoshushi nanwu nfs nmfs nmss nw 法师 男巫 男法师 男魔术师 男魔法师 魔术师 魔法师
+🧙‍♀️	法师	fashi fs mfs mofashi moshushi mss nfs nmfs nmss nvfashi nvmofashi nvmoshushi nvwu nw 女巫 女法师 女魔术师 女魔法师 法师 魔术师 魔法师
+🧚‍♂️	妖精	xiaojingling xiaoxianzi xjl xxz yaojing yj 妖精 小仙子 小精灵
+🧚‍♀️	妖精	xiaojingling xiaoxiannv xiaoxianzi xjl xxn xxz yaojing yj 妖精 小仙女 小仙子 小精灵
+🧛‍♂️	吸血鬼	degula dgl nanxixiegui nxxg xixiegui xxg 吸血鬼 德古拉 男吸血鬼
+🧛‍♀️	吸血鬼	degula dgl nvxixiegui nxxg xixiegui xxg 吸血鬼 女吸血鬼 德古拉
+🧜‍♂️	人鱼	haiwang hw meinanyu mny nanrenyu nry renyu ry 人鱼 海王 男人鱼 美男鱼
+🧜‍♀️	人鱼	meirenyu mry renyu ry 人鱼 美人鱼
+🧝‍♂️	精灵	jingling jinglingzu jl jlz nanjingling njl 男精灵 精灵 精灵族
+🧝‍♀️	精灵	jingling jinglingzu jl jlz njl nvjingling 女精灵 精灵 精灵族
+🧞‍♂️	阿拉丁	alading aladingshendeng ald aldsd dengshen ds nandengshen nds 灯神 男灯神 阿拉丁 阿拉丁神灯
+🧞‍♀️	阿拉丁	alading aladingshendeng ald aldsd dengshen ds nds nvdengshen 女灯神 灯神 阿拉丁 阿拉丁神灯
+🧟‍♂️	僵尸	hangshizourou hszr jiangshi js nanhangshizourou nanjiangshi nansangshi nhszr njs nss sangshi ss 丧尸 僵尸 男丧尸 男僵尸 男行尸走肉 行尸走肉
+🧟‍♀️	僵尸	hangshizourou hszr jiangshi js nhszr njs nss nvhangshizourou nvjiangshi nvsangshi sangshi ss 丧尸 僵尸 女丧尸 女僵尸 女行尸走肉 行尸走肉
+🧌	巨怪	jg juguai xjjg xuejujuguai 巨怪 穴居巨怪
+💆‍♂️	按摩	am anmo meirong mr 按摩 美容
+💆‍♀️	按摩	am anmo meirong mr 按摩 美容
+💇‍♂️	剪头	jf jianfa jiantou jiantoufa jt jtf lf lifa litou litoufa lt ltf meirongmeifa mrmf zuozaoxing zzx 做造型 剪发 剪头 剪头发 理发 理头 理头发 美容美发
+💇‍♀️	剪头	jf jianfa jiantou jiantoufa jt jtf lf lifa litou litoufa lt ltf meirongmeifa mrmf zuozaoxing zzx 做造型 剪发 剪头 剪头发 理发 理头 理头发 美容美发
+🚶‍♂️	走路	hangzou hz tb tubu wangzuozou wzz xiangzuozou xzz zl zoulu 向左走 往左走 徒步 行走 走路
+🚶‍♀️	走路	hangzou hz tb tubu wangzuozou wzz xiangzuozou xzz zl zoulu 向左走 往左走 徒步 行走 走路
+🧍‍♂️	站着	dd didi gege gg nanzai nz zhanli zhanlidenanren zhanlizhe zhanzhe zl zldnr zlz zz 哥哥 弟弟 男仔 站着 站立 站立的男人 站立者
+🧍‍♀️	站着	jiejie jj meimei mm nvzai nz zhanli zhanlidenvren zhanlizhe zhanzhe zl zldnr zlz zz 女仔 妹妹 姐姐 站着 站立 站立的女人 站立者
+🧎‍♂️	跪坐	guizhe guizuo gz 跪坐 跪着
+🧎‍♀️	跪坐	guizhe guizuo gz 跪坐 跪着
+👨‍🦯	拄盲杖的人	nazhebaishouzhangderen nzbszdr zhumangzhangderen zmzdr 拄盲杖的人 拿着白手杖的人
+👩‍🦯	拄盲杖的人	nazhebaishouzhangderen nzbszdr zhumangzhangderen zmzdr 拄盲杖的人 拿着白手杖的人
+👨‍🦼	坐电动轮椅的人	ddly diandonglunyi zddlydnr zddlydr zuodiandonglunyidenanren zuodiandonglunyideren 坐电动轮椅的人 坐电动轮椅的男人 电动轮椅
+👩‍🦼	坐电动轮椅的人	ddly diandonglunyi zddlydnr zddlydr zuodiandonglunyidenvren zuodiandonglunyideren 坐电动轮椅的人 坐电动轮椅的女人 电动轮椅
+🦼	电动轮椅	ddly diandonglunyi 电动轮椅
+👨‍🦽	坐手动轮椅的人	sdly shoudonglunyi zsdlydnr zsdlydr zuoshoudonglunyidenanren zuoshoudonglunyideren 坐手动轮椅的人 坐手动轮椅的男人 手动轮椅
+👩‍🦽	坐手动轮椅的人	sdly shoudonglunyi zsdlydnr zsdlydr zuoshoudonglunyidenvren zuoshoudonglunyideren 坐手动轮椅的人 坐手动轮椅的女人 手动轮椅
+🦽	手动轮椅	canjiren cjr lunyi ly sdly shoudonglunyi 手动轮椅 残疾人 轮椅
+🏃‍♂️	跑步	malasong mls paobu paobuzhe pb pbz wangzuopao wzp xiangzuopao xzp 向左跑 往左跑 跑步 跑步者 马拉松
+🏃‍♀️	跑步	malasong mls paobu paobuzhe pb pbz wangzuopao wzp xiangzuopao xzp 向左跑 往左跑 跑步 跑步者 马拉松
+💃	跳舞	tiaowu tiaowudenvren tw twdnr wn wunv 舞女 跳舞 跳舞的女人
+👯‍♂️	兔先生	ted tuerduo tuxiansheng txs 兔先生 兔耳朵
+👯‍♀️	兔耳朵	ted tnl tuerduo tunvlang 兔女郎 兔耳朵
+🧖‍♂️	桑拿	sangna sn zf zfldnr zfldr zhengfang zhengfanglidenanren zhengfanglideren zhengsangna zsn 桑拿 蒸房 蒸房里的人 蒸房里的男人 蒸桑拿
+🧖‍♀️	桑拿	sangna sn zf zfldnr zfldr zhengfang zhengfanglidenvren zhengfanglideren zhengsangna zsn 桑拿 蒸房 蒸房里的人 蒸房里的女人 蒸桑拿
+🧗‍♂️	攀岩者	dengshan dengshanzhe ds dsz panpadenanren panpaderen panshan panyanzhe ppdnr ppdr ps pyz 攀山 攀岩者 攀爬的人 攀爬的男人 登山 登山者
+🧗‍♀️	攀岩者	dengshan dengshanzhe ds dsz panpadenvren panpaderen panshan panyanzhe ppdnr ppdr ps pyz 攀山 攀岩者 攀爬的人 攀爬的女人 登山 登山者
+🤺	击剑者	jd jiandou jijian jijianxuanshou jijianzhe jj jjxs jjz 击剑 击剑者 击剑选手 剑斗
+🏇	赛马	qima qm saima saimaqishi sm smqs 赛马 赛马骑师 骑马
+⛷️	滑雪	huaxue huaxuederen hx hxdr 滑雪 滑雪的人
+🏂	单板滑雪	danbanhuaxue dbhx huaxueban hxb 单板滑雪 滑雪板
+🏌️‍♂️	高尔夫球手	dagaoerfu dagaoerfuderen dgef dgefdr gaoerfu gaoerfuqiushou gef gefqs 打高尔夫 打高尔夫的人 高尔夫 高尔夫球手
+🏌️‍♀️	高尔夫球手	dagaoerfu dagaoerfuderen dgef dgefdr gaoerfu gaoerfuqiushou gef gefqs 打高尔夫 打高尔夫的人 高尔夫 高尔夫球手
+⛳	高尔夫	gaoerfu gaoerfuqiudong gef gefqd 高尔夫 高尔夫球洞
+🏄‍♂️	冲浪者	chonglang chonglangzhe cl clz nanshengchonglang nscl 冲浪 冲浪者 男生冲浪
+🏄‍♀️	冲浪者	chonglang chonglangzhe cl clz nscl nvshengchonglang 冲浪 冲浪者 女生冲浪
+🚣‍♂️	划船	fanzhou fz hc ht huachuan huating 划船 划艇 泛舟
+🚣‍♀️	划船	fanzhou fz hc ht huachuan huating 划船 划艇 泛舟
+🏊‍♂️	游泳者	nanshengyouyong nsyy yk yongke youyong youyongzhe yy yyz 泳客 游泳 游泳者 男生游泳
+🏊‍♀️	游泳者	nsyy nvshengyouyong yk yongke youyong youyongzhe yy yyz 女生游泳 泳客 游泳 游泳者
+⛹️‍♂️	篮球运动员	dalanqiu dlq lanqiuyundongyuan lqydy wanlanqiu wlq 打篮球 玩篮球 篮球运动员
+⛹️‍♀️	篮球运动员	dalanqiu dlq lanqiuyundongyuan lqydy wanlanqiu wlq 打篮球 玩篮球 篮球运动员
+🏋️‍♂️	举重	dl duanlian juzhong juzhongyundongyuan jz jzydy nanjuzhongyundongyuan nanshengjuzhong njzydy nsjz 举重 举重运动员 男举重运动员 男生举重 锻炼
+🏋️‍♀️	举重	juzhong juzhongyundongyuan jz jzydy njzydy nsjz nvjuzhongyundongyuan nvshengjuzhong 举重 举重运动员 女举重运动员 女生举重
+🚴‍♂️	骑车	qc qdc qiche qidanche qizihangche qzhc 骑单车 骑自行车 骑车
+🚴‍♀️	骑车	qc qdc qiche qidanche qizihangche qzhc 骑单车 骑自行车 骑车
+🚵‍♂️	山地车	qishandeche qsdc sdc sdzhc shandeche shandezihangche 山地自行车 山地车 骑山地车
+🚵‍♀️	山地车	qishandeche qsdc sdc sdzhc shandeche shandezihangche 山地自行车 山地车 骑山地车
+🤸‍♂️	侧手翻	ceshoufan csf fangentou fanjindou fgt fjd 侧手翻 翻筋斗 翻跟头
+🤸‍♀️	侧手翻	ceshoufan csf fangentou fanjindou fgt fjd 侧手翻 翻筋斗 翻跟头
+🤼‍♂️	摔跤	gd gedou shuaijiao shuaijiaoxuanshou sj sjxs 摔跤 摔跤选手 格斗
+🤼‍♀️	摔跤	gd gedou shuaijiao shuaijiaoxuanshou sj sjxs 摔跤 摔跤选手 格斗
+🤽‍♂️	水球	nanshengwanshuiqiu nswsq shuiqiu sq wanshuiqiu wsq 水球 玩水球 男生玩水球
+🤽‍♀️	水球	nswsq nvshengwanshuiqiu shuiqiu sq wanshuiqiu wsq 女生玩水球 水球 玩水球
+🤾‍♂️	手球	dashouqiu dsq shouqiu sq wanshouqiu wsq 手球 打手球 玩手球
+🤾‍♀️	手球	dashouqiu dsq shouqiu sq wanshouqiu wsq 手球 打手球 玩手球
+🤹‍♂️	杂耍	paojie paojiezashua pj pjzs zashua zs 抛接 抛接杂耍 杂耍
+🤹‍♀️	杂耍	paojie paojiezashua pj pjzs zashua zs 抛接 抛接杂耍 杂耍
+🧘‍♂️	莲花坐的人	dazuo dz lhz lhzdr lianhuazuo lianhuazuoderen mingxiang mx pantui pt qlhz quanlianhuazuo yg ygn yuga yuganan 全莲花坐 冥想 打坐 瑜伽 瑜伽男 盘腿 莲花坐 莲花坐的人
+🧘‍♀️	莲花坐的人	dazuo dz lhz lhzdr lianhuazuo lianhuazuoderen mingxiang mx pantui pt qlhz quanlianhuazuo yg ygn yuga yuganv 全莲花坐 冥想 打坐 瑜伽 瑜伽女 盘腿 莲花坐 莲花坐的人
+🛀	洗澡	paozao paozaoderen pz pzdr xizao xizaoderen xz xzdr 泡澡 泡澡的人 洗澡 洗澡的人
+🧑‍🤝‍🧑	牵手	qianshou qs shoulashou sls 手拉手 牵手
+👭	两个牵手的女人	gm guimi lgnr lgqsdnr lianggenvren lianggeqianshoudenvren 两个女人 两个牵手的女人 闺蜜
+👫	情侣	qianshoudeqinglv qinglv ql qsdql shoulashoudeqinglv slsdql 情侣 手拉手的情侣 牵手的情侣
+👬	两个牵手的男人	haojiyou haoxiongdi hjy hxd jiyou jy lgnr lgqsdnr lianggenanren lianggeqianshoudenanren xd xiongdi 两个牵手的男人 两个男人 兄弟 基友 好兄弟 好基友
+👨‍❤️‍👨	男同	bl boli nantong nantongxinglian nt ntxl tongxinglian txl 同性恋 玻璃 男同 男同性恋
+👩‍❤️‍👩	同性恋	lala ll nt ntxl nvtong nvtongxinglian tongxinglian txl 同性恋 女同 女同性恋 拉拉
+👨‍👩‍👦	一家人	sankouzhijia skzj yijiaren yijiasankou yjr yjsk 一家三口 一家人 三口之家
+👨‍👩‍👧	一家人	sankouzhijia skzj yijiaren yijiasankou yjr yjsk 一家三口 一家人 三口之家
+👨‍👩‍👧‍👦	一家人	sikouzhijia skzj yijiaren yijiasikou yjr yjsk 一家人 一家四口 四口之家
+👨‍👩‍👦‍👦	一家人	sikouzhijia skzj yijiaren yijiasikou yjr yjsk 一家人 一家四口 四口之家
+👨‍👩‍👧‍👧	一家人	sikouzhijia skzj yijiaren yijiasikou yjr yjsk 一家人 一家四口 四口之家
+👨‍👦	父子	fuzi fz 父子
+👨‍👧	父女	fn funv 父女
+👩‍👦	母子	muzi mz 母子
+👩‍👧	母女	mn munv 母女
+🗣	剪影	jh jhz jhzdtbjy jianghua jianghuazhe jianghuazhedetoubujianying jianying jy tbjy toubujianying 剪影 头部剪影 讲话 讲话者 讲话者的头部剪影
+👤	剪影	banshenxiang bsx jianying jy renwujianying rwjy touxiang tx 人物剪影 剪影 半身像 头像
+👥	剪影	banshenxiang bsx jianying jy shuangren shuangrenxiang sr srx 剪影 半身像 双人 双人像
+👣	脚印	jiaoyin jy zj zuji 脚印 足迹
+🏻	肤色	fs fuse qfs qianfuse 浅肤色 肤色
+🏼	肤色	fs fuse jiaoqianfuse jqfs zdqfs zhongdengqianfuse 中等浅肤色 肤色 较浅肤色
+🏽	肤色	fs fuse zdfs zhongdengfuse 中等肤色 肤色
+🏾	肤色	fs fuse jiaoshenfuse jsfs zdsfs zhongdengshenfuse 中等深肤色 肤色 较深肤色
+🏿	肤色	fs fuse sfs shenfuse 深肤色 肤色
+🐵	猴	hl hou houlian houtou ht 猴 猴头 猴脸
+🐒	猴	hou houzi hz maliu ml 猴 猴子 马骝
+🦍	猩猩	daxingxing dxx xingxing xx 大猩猩 猩猩
+🦧	猩猩	hmxx hongmaoxingxing renyuan ry xingxing xx 人猿 猩猩 红毛猩猩
+🐕	狗	gg gou gougou gouzi gz quan xg xiaogou 小狗 犬 狗 狗子 狗狗
+🦮	导盲犬	daomangquan dmq jinmao jinmaoquan jinmaoxunhuiquan jm jmq jmxhq 导盲犬 金毛 金毛寻回犬 金毛犬
+🐕‍🦺	工作犬	fuwuquan fwq gongzuoquan gzq 工作犬 服务犬
+🐩	贵宾犬	gbq guibinquan jmg juanmaogou 卷毛狗 贵宾犬
+🐺	狼	lang langlian langtou ll lt 狼 狼头 狼脸
+🦊	狐狸	hl hll hlt huli hulilian hulitou 狐狸 狐狸头 狐狸脸
+🦝	浣熊	gancuimian gancuimianjun gcm gcmj huanxiong hx xhx xiaohuanxiong 小浣熊 干脆面 干脆面君 浣熊
+🐈	猫咪	jm jumao maomi mm xiaomao xiaomaomi xm xmm 小猫 小猫咪 橘猫 猫咪
+🐈‍⬛	黑猫	heimao hm xhm xiaoheimao 小黑猫 黑猫
+🦁	狮	shi shilian shitou shizi shizilian shizitou sl st sz szl szt 狮 狮头 狮子 狮子头 狮子脸 狮脸
+🐯	虎	hl ht hu hulian hutou laohu laohulian laohutou lh lhl lht 老虎 老虎头 老虎脸 虎 虎头 虎脸
+🐅	老虎	laohu lh 老虎
+🐆	猎豹	bao baozi bz hb huabao jinqianbao jqb lb liebao 猎豹 花豹 豹 豹子 金钱豹
+🐴	马	ma maer malian matou me ml mt 马 马儿 马头 马脸
+🐎	马	jm junma ma maer me xiaoma xm 小马 马 马儿 骏马
+🫎	驼鹿	lj lujiao malu ml tl tll tlt tuolu tuolulian tuolutou 马鹿 驼鹿 驼鹿头 驼鹿脸 鹿角
+🫏	驴	le lv lver xiaolv xl 小驴 驴 驴儿
+🦄	独角兽	djs djsl djst dujiaoshou dujiaoshoulian dujiaoshoutou 独角兽 独角兽头 独角兽脸
+🦓	斑马	banma bm 斑马
+🦌	鹿	lu milu ml xiaolu xl 小鹿 鹿 麋鹿
+🦬	大野牛	dayeniu dyn yeniu yn 大野牛 野牛
+🐮	牛	niu niulian niuniu niutou nl nn nt xiaoniu xn 小牛 牛 牛头 牛牛 牛脸
+🐂	公牛	gn gongniu hn huangniu 公牛 黄牛
+🐃	水牛	shuiniu sn 水牛
+🐄	奶牛	nainiu nn 奶牛
+🐷	猪	lanzhu lz xiaozhu xz zhu zhulian zhutou zhuzhu zl zt zz 小猪 懒猪 猪 猪头 猪猪 猪脸
+🐖	猪	zhu zhuzhu zz 猪 猪猪
+🐗	野猪	shanzhu sz yezhu yz 山猪 野猪
+🐽	猪鼻子	zb zbz zhubi zhubizi 猪鼻 猪鼻子
+🐏	公羊	gongyang gy 公羊
+🐑	母羊	mianyang muyang my xiaoyang xy yang yangyang yy 小羊 母羊 绵羊 羊 羊羊
+🐐	山羊	shanyang sy 山羊
+🐪	骆驼	danfengluotuo danfengtuo dflt dft lt luotuo 单峰驼 单峰骆驼 骆驼
+🐫	骆驼	lt luotuo sflt sft shuangfengluotuo shuangfengtuo 双峰驼 双峰骆驼 骆驼
+🦙	羊驼	caonima cnm yangtuo yt 羊驼 草泥马
+🦒	长颈鹿	changjinglu cjl qilinlu qll 长颈鹿 麒麟鹿
+🐘	大象	daxiang dx 大象
+🦣	猛犸	changmaoxiang cmx mengma mm 猛犸 长毛象
+🦏	犀牛	xiniu xn 犀牛
+🦛	河马	hema hm 河马
+🐭	老鼠	haozi hz laoshu laoshulian laoshutou ls lsl lst shu shulian shutou sl st 老鼠 老鼠头 老鼠脸 耗子 鼠 鼠头 鼠脸
+🐀	老鼠	dashu ds haozi hz laoshu ls 大鼠 老鼠 耗子
+🐁	白鼠	baishu bs xbs xiaobaishu xiaolaoshu xiaoshu xls xs 小白鼠 小老鼠 小鼠 白鼠
+🐹	仓鼠	cangshu cangshulian cangshutou cs csl cst 仓鼠 仓鼠头 仓鼠脸
+🐰	兔	tl tt tu tulian tutou tuzi tuzilian tuzitou tz tzl tzt 兔 兔头 兔子 兔子头 兔子脸 兔脸
+🐇	兔子	dabaitu dbt tuzi tz xbt xiaobaitu xiaotuzi xtz 兔子 大白兔 小兔子 小白兔
+🐿	松鼠	hls hs hualishu huashu songshu ss 松鼠 花栗鼠 花鼠
+🦫	河狸	haili heli hl 河狸 海狸
+🦔	刺猬	ciwei cw 刺猬
+🦇	蝙蝠	bf bianfu 蝙蝠 蟙䘃
+🐻	熊	xiaoxiong xiong xionglian xiongtou xl xt xx 小熊 熊 熊头 熊脸
+🐻‍❄️	北极熊	beijixiong beijixionglian beijixiongtou bjx bjxl bjxt 北极熊 北极熊头 北极熊脸
+🐨	考拉	kaola kl sdx shudaixiong wuweixiong wwx 无尾熊 树袋熊 考拉
+🐼	熊猫	daxiongmao dxm gb guobao maoxiong mx pangda pd xiongmao xiongmaolian xiongmaoren xiongmaotou xm xml xmr xmt 国宝 大熊猫 熊猫 熊猫人 熊猫头 熊猫脸 猫熊 胖达
+🦥	树懒	mantuntun mtt shulan shulanxiansheng sl slxs 慢吞吞 树懒 树懒先生
+🦦	水獭	haita ht shuita st 水獭 海獭
+🦨	鼬	chouyou cy you 臭鼬 鼬
+🦘	袋鼠	daishu ds 袋鼠
+🦡	獾	gh gouhuan huan mh mihuan 狗獾 獾 蜜獾
+🐾	掌印	dongwujiaoyin dwjy zhangyin zhaoyin zy 动物脚印 掌印 爪印
+🦃	火鸡	hj huoji 火鸡
+🐔	鸡	jb ji jiba jitou jt 鸡 鸡头 鸡巴
+🐓	公鸡	dagongji dgj gj gongji xiongji xj 公鸡 大公鸡 雄鸡
+🐣	孵化小鸡	chusheng cs fhxj fuhuaxiaoji pk poke xiaoji xiaojipoke xj xjpk 出生 孵化小鸡 小鸡 小鸡破壳 破壳
+🐤	小鸡	xiaoji xiaojitou xj xjt 小鸡 小鸡头
+🐥	小鸡	xiaoji xiaojiji xj xjj 小鸡 小鸡鸡
+🐦	鸟	niao niaotou nt xiaoniao xn 小鸟 鸟 鸟头
+🐧	企鹅	qe qie 企鹅
+🕊	鸽子	gezi gz hepingdexiangzheng hepingxiangzheng hpdxz hpxz 和平的象征 和平象征 鸽子
+🦅	老鹰	laoying ly ying 老鹰 鹰
+🦆	鸭	gaga gg xiaoyazi xyz ya yazi yz 嘎嘎 小鸭子 鸭 鸭子
+🦢	天鹅	baitiane bte chouxiaoya cxy te tiane 丑小鸭 天鹅 白天鹅
+🦉	猫头鹰	maotouying mty xiao 猫头鹰 鸮
+🦤	渡渡鸟	ddn duduniao 渡渡鸟
+🪶	羽毛	ym yumao 羽毛
+🦩	火烈鸟	hg hln hongguan huolieniao 火烈鸟 红鹳
+🦚	孔雀	kongque kq 孔雀
+🦜	鹦鹉	yingwu yw 鹦鹉
+🪽	翅膀	cb chibang tianshidechibang tsdcb yuyi yy 天使的翅膀 羽翼 翅膀
+🐦‍⬛	黑鸟	heiniao heisexiaoniao hn hsxn wuya wy 乌鸦 黑色小鸟 黑鸟
+🪿	鹅	dae de e eee 大鹅 鹅 鹅鹅鹅
+🐸	青蛙	ha haha hama hh hm qingwa qingwalian qingwatou qw qwl qwt 蛤 蛤蛤 蛤蟆 青蛙 青蛙头 青蛙脸
+🐊	鳄鱼	ey eyu 鳄鱼
+🐢	乌龟	gui haigui hg wg wugui 乌龟 海龟 龟
+🦎	蜥蜴	bh bihu xiyi xy 壁虎 蜥蜴
+🐍	蛇	Python she sheshe ss xiaoshe xs yitiaoshe yts 一条蛇 小蛇 蛇 蛇蛇
+🐲	龙	long longtou longwang lt lw zgl zhongguolong 中国龙 龙 龙头 龙王
+🐉	龙	jl julong long shenlong sl yitiaolong ytl 一条龙 巨龙 神龙 龙
+🦕	恐龙	kl konglong leilong lianglong ll wanlong wl 恐龙 梁龙 腕龙 雷龙
+🦖	恐龙	baolong bawanglong bl bwl kl konglong 恐龙 暴龙 霸王龙
+🐳	喷水的鲸鱼	jingyu jy penshui penshuidejing penshuidejingyu ps psdj psdjy 喷水 喷水的鲸 喷水的鲸鱼 鲸鱼
+🐋	鲸鱼	jingyu jy 鲸鱼
+🐬	海豚	haitun ht 海豚
+🦭	海豹	haibao haishi hb hs 海狮 海豹
+🐟	鱼	xiaoyu xiaoyuer xy xye ye yu yuer 小鱼 小鱼儿 鱼 鱼儿
+🐠	热带鱼	rdy redaiyu 热带鱼
+🐡	河豚	hetun ht tun 河豚 鲀
+🦈	鲨鱼	baisha bs dabaisha dbs shayu sy 大白鲨 白鲨 鲨鱼
+🐙	章鱼	bazhaoyu bzy zhangyu zy 八爪鱼 章鱼
+🐚	海螺	beike bk hailuo hl 海螺 贝壳
+🪸	珊瑚	sh shanhu shanhujiao shj 珊瑚 珊瑚礁
+🪼	水母	haizhe hz shuimu sm 水母 海蜇
+🐌	蜗牛	wn woniu 蜗牛
+🦋	蝴蝶	fengweidie fwd hd hudie 凤尾蝶 蝴蝶
+🐜	蚂蚁	mayi my 蚂蚁
+🐝	蜜蜂	mf mifeng xiaomifeng xmf 小蜜蜂 蜜蜂
+🪲	甲虫	jc jiachong kc kunchong shengjiachong sjc 圣甲虫 昆虫 甲虫
+🐞	瓢虫	pc piaochong qixingpiaochong qxpc 七星瓢虫 瓢虫
+🦗	蛐蛐	qq ququ xishuai xs zhameng zm 蚱蜢 蛐蛐 蟋蟀
+🪳	蟑螂	xiaoqiang xq zhanglang zl 小强 蟑螂
+🕷	蜘蛛	zhizhu zz 蜘蛛
+🕸	蛛网	zhizhuwang zhuwang zw zzw 蛛网 蜘蛛网
+🦂	蝎子	xiezi xz 蝎子
+🦟	蚊蝇	wenmeng wenying wenzi wm wy wz 蚊子 蚊虻 蚊蝇
+🪰	蚊蝇	cangying cy jiaying jy wenying wy 家蝇 苍蝇 蚊蝇
+🪱	蠕虫	jishengchong jsc qiuyin qy rc ruchong 寄生虫 蚯蚓 蠕虫
+🦠	微生物	bd bianxingchong bingdu bingjun bj bxc weishengwu wsw xijun xj 变形虫 微生物 病毒 病菌 细菌
+💐	花束	hs huashu penghua ph xh xianhua 捧花 花束 鲜花
+🌸	樱花	yh yinghua 樱花
+💮	白色的花	baihua baisedehua bh bsdh 白色的花 白花
+🪷	莲花	hehua hh lh lianhua 荷花 莲花
+🏵	花结	hj hs huajie huashi meiguihuajie mghj 玫瑰花结 花结 花饰
+🌹	玫瑰	hmg hongmeigui meigui meiguihua mg mgh 玫瑰 玫瑰花 红玫瑰
+🥀	枯萎的玫瑰	diaoxie dx kuwei kuweidehua kuweidemeigui kw kwdh kwdmg 凋谢 枯萎 枯萎的玫瑰 枯萎的花
+🌺	芙蓉	fr frh furong furonghua mj mjh mujin mujinhua 木槿 木槿花 芙蓉 芙蓉花
+🌻	向日葵	taiyanghua tyh xiangrikui xiangyanghua xrk xyh zhuirihua zhurihua zrh 向日葵 向阳花 太阳花 追日花 逐日花
+🌼	花朵	bosiju bsj chuju cj hd huaduo kaihua kaihuale kh khl 开花 开花了 波斯菊 花朵 雏菊
+🌷	花	hua yjx yujinxiang 花 郁金香
+🪻	风信子	fengxinzi fxz 风信子
+🌱	幼苗	faya fy nenmiao nm ym youmiao 发芽 嫩苗 幼苗
+🪴	盆栽	hp huapen penzai penzaizhiwu pz pzzw 盆栽 盆栽植物 花盆
+🌲	常青树	changqingshu cqs songshu ss 常青树 松树
+🌳	树	dashu ds luoyeshu lys shu shumu sm 大树 树 树木 落叶树
+🌴	棕榈	zl zls zonglv zonglvshu 棕榈 棕榈树
+🌵	仙人掌	xianrenzhang xrz 仙人掌
+🌾	稻穗	daosui ds sd shuidao 水稻 稻穗
+🌿	草本植物	caobenzhiwu caoyao cbzw cy xc xiangcao yaocao yc zhongyao zy 中药 草本植物 草药 药草 香草
+☘	三叶草	sanyecao syc 三叶草
+🍀	四叶草	siyecao syc xingyuncao xyc 四叶草 幸运草
+🍁	枫叶	fengshuye fengye fsy fy 枫叶 枫树叶
+🍂	落叶	luoye ly 落叶
+🍃	叶子	shuye sy yezi yz 叶子 树叶
+🪹	空鸟巢	kc knc kongchao kongniaochao 空巢 空鸟巢
+🪺	有蛋的鸟巢	danchao dc nc niaochao yddc yddnc youdandechao youdandeniaochao 有蛋的巢 有蛋的鸟巢 蛋巢 鸟巢
+🍄	蘑菇	mg mogu xiaomogu xmg 小蘑菇 蘑菇
+🍇	葡萄	pt putao tizi tz 提子 葡萄
+🍈	甜瓜	hamigua hmg mg migua tg tiangua xinjianggua xjg 哈密瓜 新疆瓜 甜瓜 蜜瓜
+🍉	西瓜	cg chigua xg xigua 吃瓜 西瓜
+🍊	柑橘	ganju gj juzi jz miju mj 柑橘 橘子 蜜橘
+🍋	柠檬	ningmeng nm 柠檬
+🍌	香蕉	xiangjiao xj 香蕉
+🍍	菠萝	bl boluo fengli fl 凤梨 菠萝
+🥭	芒果	mangguo mg 芒果
+🍎	苹果	hongpingguo hpg pg pingguo xiaopingguo xpg 小苹果 红苹果 苹果
+🍏	苹果	lpg lvpingguo pg pingguo qingpingguo qpg xiaopingguo xpg 小苹果 绿苹果 苹果 青苹果
+🍐	梨	li lizi lz xiangli xl xueli 梨 梨子 雪梨 香梨
+🍑	桃	tao taozi tz xiantao xt 仙桃 桃 桃子
+🍒	樱桃	yingtao yt 樱桃
+🍓	草莓	caomei cm 草莓
+🫐	蓝莓	lanmei lm 蓝莓
+🥝	奇异果	mht mihoutao qiyiguo qyg 奇异果 猕猴桃
+🍅	西红柿	fanqie fq xhs xihongshi 番茄 西红柿
+🫒	橄榄	ganlan gl hl huanglan qgl qingganlan ygl youganlan 橄榄 油橄榄 青橄榄 黄榄
+🥥	椰子	yezi yeziguo yz yzg 椰子 椰子果
+🥑	牛油果	el eli niuyouguo nyg 牛油果 鳄梨
+🍆	茄子	qiezi qz 茄子
+🥔	土豆	malingshu mls td tudou yangyu yy 土豆 洋芋 马铃薯
+🥕	胡萝卜	hlb huluobu 胡萝卜
+🌽	玉米	baomi bm ym yumi 玉米 苞米
+🌶	红辣椒	hlj honglajiao lajiao lj 红辣椒 辣椒
+🫑	甜椒	caijiao cj denglongjiao dlj tianjiao tj 彩椒 灯笼椒 甜椒 菜椒
+🥒	黄瓜	hg huanggua qg qinggua 青瓜 黄瓜
+🥬	绿叶蔬菜	baicai bc lvyeshucai lysc sc shucai xbc xiaobaicai ybc yuanbaicai 圆白菜 小白菜 白菜 绿叶蔬菜 蔬菜
+🥦	西蓝花	huayecai hyc lch lhyc lvcaihua lvhuayecai qhc qinghuacai xilanhua xlh 绿花椰菜 绿菜花 花椰菜 西蓝花 青花菜
+🧄	蒜	dasuan ds st suan suantou suanxiang sx 大蒜 蒜 蒜头 蒜香
+🧅	洋葱	congtou ct piyazi pyz yangcong yangsuan yc ys 洋葱 洋蒜 皮芽子 葱头
+🥜	花生	hs huasheng lhs luohuasheng 花生 落花生
+🫘	豆	dl dou doulei douzi dz 豆 豆子 豆类
+🌰	栗子	banli bl lizi lz zhenzi zz 板栗 栗子 榛子
+🫚	姜	jiang shengjiang sj 姜 生姜
+🫛	豌豆	dj doujia wandou wandoujia wd wdj 豆荚 豌豆 豌豆荚
+🍞	面包	mb mianbao 面包
+🥐	牛角面包	niujiaomianbao njmb xinyuexingmianbao xyxmb yangjiaomianbao yjmb 新月形面包 牛角面包 羊角面包
+🥖	法式长棍面包	cgmb changgunmianbao changmianbao cmb fagun fashichanggunmianbao fg fscgmb 法式长棍面包 法棍 长棍面包 长面包
+🫓	面饼	bing dabing db mb mianbing 大饼 面饼 饼
+🥨	椒盐卷饼	jiaoyanjuanbing jyjb 椒盐卷饼
+🥯	百吉饼	baijibing baijiquan bjb bjq hb hongbei mbq mianbaoquan 烘焙 百吉圈 百吉饼 面包圈
+🥞	煎饼	baojianbing bjb danbing db jb jianbing laobing lb 烙饼 煎饼 薄煎饼 蛋饼
+🌯	煎饼	jb jbgz jianbing jianbingguozi juanbing moxigejuanbing mxgjb 卷饼 墨西哥卷饼 煎饼 煎饼馃子
+🧇	华夫饼	gezibing gzb hfb huafubing 华夫饼 格子饼
+🧀	奶酪	nailao nl qisi qs zhishi zs 奶酪 芝士 起司
+🍖	肉	chirou cr daigurou dgr paigu pg rou rourou rr 吃肉 带骨肉 排骨 肉 肉肉
+🥩	肉	niupai np rou roupai rourou rp rr yangpai yp zhupai zp 牛排 猪排 羊排 肉 肉排 肉肉
+🍗	家禽腿	jiaqindetui jiaqintui jitui jituier jqdt jqt jt jte 家禽的腿 家禽腿 鸡腿 鸡腿儿
+🥓	培根	peigen pg xr xunrou xunxianrou xxr yanrou yr 培根 烟肉 熏咸肉 熏肉
+🍔	汉堡	hanbao hanbaobao hb hbb 汉堡 汉堡包
+🍟	薯条	shutiao st 薯条
+🍕	比萨	bisa bisabing bs bsb cbs cbsb chibisa chibisabing 吃比萨 吃比萨饼 比萨 比萨饼
+🌭	热狗	regou rg 热狗
+🥪	三明治	sanmingzhi smz 三明治
+🌮	卷饼	jb juanbing moxigebaobingjuan moxigejuanbing mxgbbj mxgjb 卷饼 墨西哥卷饼 墨西哥薄饼卷
+🫔	墨西哥粽	moxigezong moxigezongzi mxgz mxgzz 墨西哥粽 墨西哥粽子
+🥙	皮塔三明治	pitasanmingzhi ptsmz 皮塔三明治
+🧆	法拉费	falafei flf rouwan rouwanzi rw rwz youzhayingzuidoubing yzyzdb zdscq zdwz zhadouwanzi zhongdongshucaiqiu 中东蔬菜球 油炸鹰嘴豆饼 法拉费 炸豆丸子 肉丸 肉丸子
+🥚	鸡蛋	dan dandan dd jd jidan 蛋 蛋蛋 鸡蛋
+🍳	烹饪	jd jiandan pdg pengren pingdiguo pr 平底锅 烹饪 煎蛋
+🥘	食物	hg huoguo shiwu sw ygsw yiguoshiwu 一锅食物 火锅 食物
+🍲	食物	hg huoguo shiwu sw ygsw yiguoshiwu 一锅食物 火锅 食物
+🫕	奶酪火锅	nailaohuoguo nlhg qisihuoguo qshg zhishihuoguo zshg 奶酪火锅 芝士火锅 起司火锅
+🥣	碗勺	fangzheshaodewan fzsdw tang tangwan tw wan wanshao ws 放着勺的碗 汤 汤碗 碗 碗勺
+🥗	沙拉	lssl lvseshala scsl shala shucaishala sl 沙拉 绿色沙拉 蔬菜沙拉
+🍿	爆米花	baomihua bmh 爆米花
+🧈	黄油	hry huangruyou huangyou hy niuyou ny 牛油 黄乳油 黄油
+🧂	盐	diaoweipin dwp shiyan sy yan zl zlp zuoliao zuoliaoping 佐料 佐料瓶 盐 调味品 食盐
+🥫	罐头	gt gtsp guantou guantoushipin 罐头 罐头食品
+🍱	便当	bd bdh biandang biandanghe hefan hf kc kch kuaican kuaicanhe waimai wm 便当 便当盒 外卖 快餐 快餐盒 盒饭
+🥡	外卖	waimai waimaibaozhuang waimaihe waimaitong wm wmbz wmh wmt 外卖 外卖包装 外卖桶 外卖盒
+🍘	米饼	mb mg mibing miguo 米果 米饼
+🍙	饭团	fantuan ft 饭团
+🍚	煮熟的饭	dami damifan dm dmf mf mifan zhushoudefan zsdf 大米 大米饭 煮熟的饭 米饭
+🍛	咖喱	kali kalifan kl klf 咖喱 咖喱饭
+🍜	冒热气的碗	chimian cm lamian lm maoreqidewan miantiao mrqdw mt wanmian wm yiwanmian ywm 一碗面 冒热气的碗 吃面 拉面 碗面 面条
+🍝	意大利面	ydlm ydlmt yf yidalimian yidalimiantiao yifen yimian ym 意大利面 意大利面条 意粉 意面
+🍠	地瓜	degua dg fanshu fs ganshu gs hongshu hs kaodegua kaofanshu kaoganshu kaohongshu kdg kfs kgs khs 地瓜 烤地瓜 烤甘薯 烤番薯 烤红薯 甘薯 番薯 红薯
+🍢	关东煮	cc chuanchuan gdz guandongzhu 串串 关东煮
+🍣	寿司	shousi ss 寿司
+🍤	炸虾	tfl tianfuluo zhaxia zx 天妇罗 炸虾
+🍥	盘绕式炸鱼饼	panraoshizhayubing prszyb yb yuban yubing 盘绕式炸鱼饼 鱼板 鱼饼
+🥮	月饼	fengshoubing fsb tuanyuanbing tyb yb yt yuebing yuetuan 丰收饼 团圆饼 月团 月饼
+🍡	团子	nmt nuomituan tuanzi tz 团子 糯米团
+🥟	饺子	jiaozi jz shuijiao sj 水饺 饺子
+🥠	幸运饼干	xingyunbinggan xybg 幸运饼干
+🦀	螃蟹	pangxie px xie xielaoban xlb 螃蟹 蟹 蟹老板
+🦞	龙虾	longxia lx malaxiaolongxia mlxlx xiaolongxia xlx 小龙虾 麻辣小龙虾 龙虾
+🦐	虾	daxia duixia dx xia 大虾 对虾 虾
+🦑	鱿鱼	moyu my wuzei wz youyu yy 乌贼 墨鱼 鱿鱼
+🦪	牡蛎	haoli hl ml muli sh shenghao 牡蛎 生蚝 蚝蛎
+🍦	软冰淇淋	bingjiling bingqilin bjl bql rbjl rbql ruanbingjiling ruanbingqilin tiantong tt ytbjl ytbql yuantongbingjiling yuantongbingqilin 冰淇淋 冰激凌 圆筒冰淇淋 圆筒冰激凌 甜筒 软冰淇淋 软冰激凌
+🍨	冰淇淋	bingjiling bingqilin bjl bql 冰淇淋 冰激凌
+🍧	刨冰	baobing bb bingsha bs 冰沙 刨冰
+🍩	油炸面圈	tiantianquan ttq youzhamianquan yzmq 油炸面圈 甜甜圈
+🍪	曲奇	bg binggan cookie cookies qq qqbg quqi quqibinggan 曲奇 曲奇饼干 饼干
+🎂	蛋糕	dangao dg shengridangao srdg 生日蛋糕 蛋糕
+🍰	蛋糕	dangao dg sgdg shuiguodangao 水果蛋糕 蛋糕
+🧁	纸杯蛋糕	zbdg zhibeidangao 纸杯蛋糕
+🥧	派	dianxin dx pai yousudianxin ysdx 油酥点心 派 点心
+🍫	巧克力	qiaokeli qiaokelibang qkl qklb zgl zglb zhuguli zhugulibang 巧克力 巧克力棒 朱古力 朱古力棒
+🍬	糖果	chitang ct tang tangguo tg 吃糖 糖 糖果
+🍭	棒棒糖	bangbangtang bbt 棒棒糖
+🍮	蛋奶糕	bd buding dannaigao dng td tiandian tianpin tp 布丁 甜品 甜点 蛋奶糕
+🍯	蜜罐	fengmi fm mg miguan 蜂蜜 蜜罐
+🍼	奶瓶	henai hn naiping np 喝奶 奶瓶
+🥛	一杯奶	beizi bz niunai niunaibei nn nnb ybn yibeinai 一杯奶 杯子 牛奶 牛奶杯
+🫖	茶壶	ch chahu yh yhc yihu yihucha 一壶 一壶茶 茶壶
+🍵	茶	cb cha chabei chashui cs hc hecha paocha pc 喝茶 泡茶 茶 茶杯 茶水
+🍶	清酒	qingjiu qj 清酒
+🍾	开香槟	kaixiangbin kxb xb xiangbin 开香槟 香槟
+🍷	葡萄酒	hjb hongjiubei jb jiu jiubei ptj putaojiu 红酒杯 葡萄酒 酒 酒杯
+🍸	鸡尾酒	jiweijiu jwj 鸡尾酒
+🍹	热带饮料	guoyin gy lengyin ly rdsgyl rdyl redaishuiguoyinliao redaiyinliao sgyl shuiguoyinliao 冷饮 果饮 水果饮料 热带水果饮料 热带饮料
+🍻	干杯	ganbei gb pb pengbei 干杯 碰杯
+🥂	干杯	ganbei gb pb pengbei 干杯 碰杯
+🥃	威士忌	blb bolibei liejiu lj pdb pingdibei weishiji wsj yb ybj yibei yibeijiu 一杯 一杯酒 威士忌 平底杯 烈酒 玻璃杯
+🫗	倾倒液体	daoshui ds qd qdyt qingdao qingdaoyeti 倒水 倾倒 倾倒液体
+🥤	外带杯子	daixiguanbei dxgb waidaibeizi wdbz xgb xiguanbei yinliao yl 吸管杯 外带杯子 带吸管杯 饮料
+🧋	波霸奶茶	bbnc bobanaicha naicha nc ybnc yibeinaicha zhenzhunaicha zznc 一杯奶茶 奶茶 波霸奶茶 珍珠奶茶
+🧃	果汁盒	guozhi guozhihe gz gzh 果汁 果汁盒
+🧉	马黛茶	madaicha mdc 马黛茶
+🧊	冰块	bing bingkuai bk jb jiabing 冰 冰块 加冰
+🥢	筷子	kuaizi kz 筷子
+🍽	餐具	canju cj 餐具
+🍴	刀叉	daocha dc 刀叉
+🥄	勺子	shaozi shizi sz tangshao tangshi ts 勺子 匙子 汤勺 汤匙
+🔪	刀	caidao cd chudao dao sgd shuiguodao xd xiaodao 刀 厨刀 小刀 水果刀 菜刀
+🫙	罐子	blp boliping guanzi gz pingzi pz 玻璃瓶 瓶子 罐子
+🏺	双耳瓶	sep shuangerping 双耳瓶
+🌐	地球	deqiu dq jingweixian jwx ziwuxian zwx 地球 子午线 经纬线
+🌍	地球	deqiu deqiuyi dq dqy feizhou feizhoudeqiuyi feizhououzhou fz fzdqy fzoz ouzhou ouzhoudeqiuyi ouzhoufeizhou oz ozdqy ozfz 地球 地球仪 欧洲 欧洲地球仪 欧洲非洲 非洲 非洲地球仪 非洲欧洲
+🌎	地球	deqiu deqiuyi dq dqy meizhou meizhoudeqiuyi mz mzdqy 地球 地球仪 美洲 美洲地球仪
+🌏	地球	aozhou aozhoudeqiuyi aozhouyazhou az azdqy azyz deqiu deqiuyi dq dqy yazhou yazhouaozhou yazhoudeqiuyi yz yzaz yzdqy 亚洲 亚洲地球仪 亚洲澳洲 地球 地球仪 澳洲 澳洲亚洲 澳洲地球仪
+🇦🇺	澳洲	adly adlylb aodaliya aodaliyalianbang aozhou az 澳大利亚 澳大利亚联邦 澳洲
+🗺	世界地图	shijiedetu sjdt 世界地图
+🗾	日本剪影	rbdt rbjy ribendetu ribenjianying 日本剪影 日本地图
+🧭	指南针	fangxiang fx lp luopan zbz zhibeizhen zhinanzhen znz 指北针 指南针 方向 罗盘
+🏔	雪山	gaoshan gs xs xueshan 雪山 高山
+⛰️	山	sd sf shan shanding shanfeng shanmai sm 山 山峰 山脉 山顶
+🌋	火山	hs hsbf hspf huoshan huoshanbaofa huoshanpenfa 火山 火山喷发 火山爆发
+🗻	富士山	fss fushishan 富士山
+🏕	露营	luying ly yd yeying yingde yy 营地 野营 露营
+🏖	太阳伞	dj dujia shatansan sts taiyangsan tys 太阳伞 度假 沙滩伞
+⛱️	沙滩伞	shatansan sts zheyangsan zys 沙滩伞 遮阳伞
+🏜	沙漠	hm huangmo shamo sm 沙漠 荒漠
+🏝	荒岛	hd huangdao wrd wrhd wurendao wurenhuangdao 无人岛 无人荒岛 荒岛
+🏞	国家公园	gjgy guojiagongyuan 国家公园
+🏟	体育场	tiyuchang tiyuguan tyc tyg zqc zuqiuchang 体育场 体育馆 足球场
+🏛	古典建筑	bowuguan bwg gdjz gjz gudianjianzhu gujianzhu 博物馆 古典建筑 古建筑
+🏗	建筑施工	jianzhushigong jzsg qizhongji qzj sg shigong 建筑施工 施工 起重机
+🚧	施工	luzhang lz qfsg qianfangshigong sg sgfh sgz shigong shigongfuhao shigongzhong 前方施工 施工 施工中 施工符号 路障
+🧱	砖块	banerzhuan banzhuan bez bz zhuankuai zhuantou zk zt 板儿砖 板砖 砖块 砖头
+🪨	岩石	shitou st yanshi ys 岩石 石头
+🪵	木头	mc mt mucai mutou ym yuanmu 原木 木头 木材
+🛖	小屋	caowu cw menggubao mgb pengwu pw xiaowu xw 小屋 棚屋 草屋 蒙古包
+🏘	房屋群	fangwuqun fwq jmq juminqu 居民区 房屋群
+🏚	废弃的房屋	feiqidefangwu fqdfw huangzhai hz weilou wl 危楼 废弃的房屋 荒宅
+🏠	家	fangwu fangzi fw fz jia zhuzhailou zzl 住宅楼 家 房子 房屋
+🏡	带花园的楼房	bieshu bs daihuayuandeloufang dhydlf 别墅 带花园的楼房
+🏢	办公楼	bangonglou bgl xiezilou xzl 写字楼 办公楼
+🏣	日本邮局	rbyj ribenyouju yj youju 日本邮局 邮局
+🏤	邮局	ouzhouyouju ozyj yj youju 欧洲邮局 邮局
+🏥	医院	yiyuan yy 医院
+🏦	银行	yh yinhang 银行
+🏨	酒店	bg binguan jd jiudian ld lg lvdian lvguan 宾馆 旅店 旅馆 酒店
+🏩	爱情酒店	aiqingbinguan aiqingjiudian aiqinglvdian aiqinglvguan aqbg aqjd aqld aqlg qinglvbinguan qinglvjiudian qinglvlvdian qinglvlvguan qlbg qljd qlld qllg 情侣宾馆 情侣旅店 情侣旅馆 情侣酒店 爱情宾馆 爱情旅店 爱情旅馆 爱情酒店
+🏪	便利商店	bianlidian bianlishangdian bld blsd sd shangdian xiaoshangdian xsd 便利商店 便利店 商店 小商店
+🏫	学校	jiaoxuelou jxl xuexiao xx 学校 教学楼
+🏬	百货商店	baihuoshangdian bhsd chaoshi cs sc shangchang shangchao 商场 商超 百货商店 超市
+🏭	工厂	gc gongchang 工厂
+🏯	日本城堡	cb chengbao rbcb ribenchengbao rishichengbao rscb 城堡 日式城堡 日本城堡
+🏰	城堡	cb chengbao oscb oushichengbao ouzhouchengbao ozcb 城堡 欧式城堡 欧洲城堡
+💒	婚礼	hl hunli jiaotang jt 婚礼 教堂
+⛪	教堂	jiaotang jt shengtang st 圣堂 教堂
+🗼	东京塔	djt dongjingta 东京塔
+🗽	自由女神像	ziyounvshen ziyounvshenxiang zyns zynsx 自由女神 自由女神像
+🕌	清真寺	qingzhen qingzhensi qz qzs 清真 清真寺
+🛕	印度庙	fosi fs miaoyu my ydm ydsm yindumiao yindusimiao 佛寺 印度寺庙 印度庙 庙宇
+🕍	犹太教会堂	youtaijiaohuitang youtaijiaotang ytjht ytjt 犹太教会堂 犹太教堂
+⛩️	神社	rbss ribenshenshe shenshe ss 日本神社 神社
+🕋	克尔白	keb keerbai 克尔白
+⛲	喷泉	gongyuan gy penquan pq 公园 喷泉
+⛺	帐篷	zhangpeng zp 帐篷
+🌁	雾气笼罩的桥	wd wmm wq wqlzdq wudou wumengmeng wuqi wuqilongzhaodeqiao 雾气 雾气笼罩的桥 雾蒙蒙 雾都
+🌃	星光闪闪的夜晚	banye by shenye sy wanshang ws xgssdyw xingguangshanshandeyewan yewan yw 半夜 夜晚 星光闪闪的夜晚 晚上 深夜
+🏙	城市景观	chengshi chengshifengguang chengshijingguan cs csfg csjg doushi doushifengguang doushijingguan ds dsfg dsjg 城市 城市景观 城市风光 都市 都市景观 都市风光
+🌄	大山日出	dashanrichu dsrc rc richu sdrc shandingrichu shanzhongrichu szrc xr xrds xuri xuridongsheng 大山日出 山中日出 山顶日出 日出 旭日 旭日东升
+🌅	日出	rc richu xr xrds xuri xuridongsheng 日出 旭日 旭日东升
+🌆	暮色中的城市	bangwan bw hh huanghun ms mszdcs muse musezhongdechengshi 傍晚 暮色 暮色中的城市 黄昏
+🌇	大厦夕阳	dashaxiyang dsxy lr luori riluo rl xiyang xy 夕阳 大厦夕阳 日落 落日
+🌉	桥	daqiao dq qiao yejiandaqiao yejiandedaqiao yemuxiadeqiao yjddq yjdq ymxdq 夜幕下的桥 夜间大桥 夜间的大桥 大桥 桥
+♨️	温泉	wenquan wq 温泉
+🎠	旋转木马	xuanzhuanmuma xzmm yly youleyuan 旋转木马 游乐园
+🛝	滑梯	hht ht huahuati huati 滑梯 滑滑梯
+🎡	摩天轮	motianlun mtl 摩天轮
+🎢	过山车	gsc guoshanche 过山车
+💈	理发店招牌	lfd lfdzp lifadian lifadianzhaopai 理发店 理发店招牌
+🎪	马戏	maxi maxituan maxituanzhangpeng mx mxt mxtzp 马戏 马戏团 马戏团帐篷
+🚂	蒸汽火车	hct huochetou zhengqihuoche zqhc 火车头 蒸汽火车
+🚃	轨道车	gdc guidaoche 轨道车
+🚄	高速列车	dc dongche gaosulieche gaotie gslc gt lc lieche xgx xinganxian 列车 动车 新干线 高速列车 高铁
+🚅	高速列车	dc dongche gaosulieche gaosuzidantoulieche gaotie gslc gszdtlc gt lc lieche xgx xinganxian zdtgslc zidantougaosulieche 列车 动车 子弹头高速列车 新干线 高速列车 高速子弹头列车 高铁
+🚆	火车	hc huoche lphc lvpihuoche 火车 绿皮火车
+🚇	地铁	detie dexiatielu dt dxtl 地下铁路 地铁
+Ⓜ️	地铁	detie dt 地铁
+🚈	轻轨电车	qg qgdc qinggui qingguidianche 轻轨 轻轨电车
+🚉	车站	chezhan cz hcz huochezhan zhantai zt 火车站 站台 车站
+🚝	单轨铁路	dangui danguitielu dg dgtl 单轨 单轨铁路
+🚞	山区铁路	shanqutielu sqtl 山区铁路
+🚋	有轨电车	ygdc youguidianche 有轨电车
+🚌	公交车	bashi bs daba db gc ggqc gjc gongche gonggongqiche gongjiaoche 公交车 公共汽车 公车 大巴 巴士
+🚍	公交车	bashi bs daba db gc ggqc gjc gongche gonggongqiche gongjiaoche 公交车 公共汽车 公车 大巴 巴士
+🚎	无轨电车	dc dianche wgdc wuguidianche 无轨电车 电车
+🚐	面包车	mbc mianbaoche wl wlhg wuling wulinghongguang xb xiaoba 五菱 五菱宏光 小巴 面包车
+🚑	救护车	jhc jijiuche jiuhuche jjc 急救车 救护车
+🚒	消防车	jhc jiuhuoche xfc xiaofangche 救火车 消防车
+🚓	警车	jc jingche 警车
+🚔	警车	baojing bj jc jingche 报警 警车
+🚕	出租车	chuzuche czc deshi ds 出租车 的士
+🚖	出租车	chuzuche czc deshi ds 出租车 的士
+🚗	汽车	che jc jiaoche qc qiche sijiache sjc xiaojiaoche xiaoqiche xjc xqc 小汽车 小轿车 汽车 私家车 车 轿车
+🚘	汽车	jc jiaoche qc qiche sijiache sjc xiaojiaoche xiaoqiche xjc xqc 小汽车 小轿车 汽车 私家车 轿车
+🚙	越野车	SUV xiuxianche xxc ydxdytc yueyeche yundongxingduoyongtuche yyc 休闲车 越野车 运动型多用途车
+🛻	皮卡	pika pikache pk pkc 皮卡 皮卡车
+🚚	送货车	hc huoche shc songhuoche wl wuliu 物流 货车 送货车
+🚛	拖车	dakache dkc kache kc tc tuoche 卡车 大卡车 拖车
+🚜	拖拉机	tlj tuolaji 拖拉机
+🏎	赛车	fangchengshisaiche fcssc saiche sc 方程式赛车 赛车
+🏍	摩托	motuo motuoche mt mtc 摩托 摩托车
+🛵	小型摩托车	ddc diandongche dianpingche dpc xdl xiaodianlv xiaoxingmotuoche xxmtc 小型摩托车 小电驴 电动车 电瓶车
+♿	轮椅	lunyi lunyibiaozhi ly lybz wuzhangaisheshi wzass 无障碍设施 轮椅 轮椅标志
+🛺	嘟嘟车	ddc duduche sanbengzi sanjiaoji sanlunche sanlunmotuoche sbz sjj slc slmtc zdrlc zidongrenliche 三脚鸡 三蹦子 三轮摩托车 三轮车 嘟嘟车 自动人力车
+🚲	单车	danche dc jiaotache jtc zhc zihangche 单车 脚踏车 自行车
+🛴	滑板车	hbc huabanche 滑板车
+🛹	滑板	hb huaban 滑板
+🛼	轮滑	hanbing hanbingxie hb hbx hhb huahanbing lh lhx lunhua lunhuaxie silunhuabingxie slhbx 四轮滑冰鞋 旱冰 旱冰鞋 滑旱冰 轮滑 轮滑鞋
+🚏	公交站	ggqcz gjcz gjz gonggongqichezhan gongjiaochezhan gongjiaozhan 公交站 公交车站 公共汽车站
+🛣	高速公路	gaosu gaosugonglu gl gonglu gs gsgl 公路 高速 高速公路
+🛤	铁轨	tg tiegui 铁轨
+🛢	油桶	youtong yt 油桶
+🛞	车轮	cgl chegulu chelun chelunzi cl clz gl gulu lt luntai lunzi lz 车轮 车轮子 车轱辘 轮子 轮胎 轱辘
+🚨	警车旋转灯	baojingdeng bjd jcd jcxzd jd jingchedeng jingchexuanzhuandeng jingdeng 报警灯 警灯 警车旋转灯 警车灯
+🚥	交通信号灯	hld honglvdeng jiaotongdeng jiaotongxinhaodeng jtd jtxhd xhd xinhaodeng 交通信号灯 交通灯 信号灯 红绿灯
+🚦	交通信号灯	hld honglvdeng jiaotongdeng jiaotongxinhaodeng jtd jtxhd xhd xinhaodeng 交通信号灯 交通灯 信号灯 红绿灯
+🛑	停车让行	tcbz tcrh tingchebiaozhi tingcheranghang tingzhibiaozhi tzbz 停止标志 停车标志 停车让行
+⚓	锚	chuanmao cm mao 船锚 锚
+🛟	救生圈	jiusheng jiushengquan js jsq yongquan youyongquan yq yyq 救生 救生圈 泳圈 游泳圈
+⛵	帆船	fanchuan fc 帆船
+🛶	独木舟	dmz dumuzhou 独木舟
+🚤	快艇	kt kuaiting saiting st 快艇 赛艇
+🛳	客轮	kc kechuan kelun kl 客船 客轮
+⛴	轮渡	dc dl duchuan dulun ld lundu 渡船 渡轮 轮渡
+🛥	摩托艇	motuoting mtt 摩托艇
+🚢	轮船	chuan haiyun hy lc lunchuan yl youlun 海运 船 轮船 邮轮
+✈️	飞机	feiji fj lh lvhang 旅行 飞机
+🛩	小型飞机	xiaoxingfeiji xxfj 小型飞机
+🛫	飞机起飞	feijiqifei fjqf hangbanqifei hbqf qf qifei 航班起飞 起飞 飞机起飞
+🛬	飞机着陆	feijizhelu fjzl hangbanjiangluo hbjl jiangluo jl zhelu zl 着陆 航班降落 降落 飞机着陆
+🪂	降落伞	jiangluosan jls tiaosan ts 跳伞 降落伞
+💺	座位	zuowei zw 座位
+🚁	直升机	zhishengfeiji zhishengji zsfj zsj 直升机 直升飞机
+🚟	高架铁路	gaojiatielu gjtl kg konggui kongzhongguidaolieche kzgdlc 空中轨道列车 空轨 高架铁路
+🚠	高山索道	gaoshansuodao gssd lanche lc 缆车 高山索道
+🚡	缆车	kongzhonglanche kzlc lanche lc 空中缆车 缆车
+🛰	卫星	weixing wx 卫星
+🛸	UFO	UFO bmfhw bumingfeihangwu fd feidie 不明飞行物 飞碟
+🛎	服务铃	fuwuling fwl 服务铃
+🧳	行李箱	hangli hanglixiang hl hlx 行李 行李箱
+⌛	沙漏	shalou sl 沙漏
+⏳	沙漏	shalou sl 沙漏
+⌚	手表	biao sb shijian shoubiao sj 手表 时间 表
+⏱️	秒表	jishiqi jsq mb miaobiao 秒表 计时器
+⏲️	定时器	dingshiqi dsq 定时器
+🕰	台钟	biluzhong blz taizhong tz zb zhongbiao zuozhong zz 台钟 壁炉钟 座钟 钟表
+🕛	十二点	sed sedz shierdian shierdianzhong 十二点 十二点钟
+🕧	十二点半	sedb shierdianban 十二点半
+🕜	一点半	ydb yidianban 一点半
+🕑	两点	ld ldz liangdian liangdianzhong 两点 两点钟
+🕝	两点半	ldb liangdianban 两点半
+🕒	三点	sandian sandianzhong sd sdz 三点 三点钟
+🕞	三点半	sandianban sdb 三点半
+🕓	四点	sd sdz sidian sidianzhong 四点 四点钟
+🕟	四点半	sdb sidianban 四点半
+🕔	五点	wd wdz wudian wudianzhong 五点 五点钟
+🕠	五点半	wdb wudianban 五点半
+🕕	六点	ld ldz liudian liudianzhong 六点 六点钟
+🕡	六点半	ldb liudianban 六点半
+🕖	七点	qd qdz qidian qidianzhong 七点 七点钟
+🕢	七点半	qdb qidianban 七点半
+🕗	八点	badian badianzhong bd bdz 八点 八点钟
+🕣	八点半	badianban bdb 八点半
+🕘	九点	jd jdz jiudian jiudianzhong 九点 九点钟
+🕤	九点半	jdb jiudianban 九点半
+🕙	十点	sd sdz shidian shidianzhong 十点 十点钟
+🕥	十点半	sdb shidianban 十点半
+🕚	十一点	shiyidian shiyidianzhong syd sydz 十一点 十一点钟
+🕦	十一点半	shiyidianban sydb 十一点半
+🌑	新月	shuoyue sy xinyue xy 新月 朔月
+🌚	新月	shuoyue sy weixiaodeshuoyue weixiaodexinyue wxdsy wxdxy xinyue xy 微笑的新月 微笑的朔月 新月 朔月
+🌒	眉月	canyue cy emeiyue emy meiyue my ys yueshi 月食 残月 眉月 蛾眉月
+🌘	眉月	canyue cy emeiyue emy meiyue my ys yueshi 月食 残月 眉月 蛾眉月
+🌓	上弦月	shangxianyue sxy 上弦月
+🌛	上弦月	shangxianyue sxy weixiaodeshangxianyue wxdsxy 上弦月 微笑的上弦月
+🌔	盈凸月	yingtuyue yty 盈凸月
+🌕	满月	manyue my yq yuanyue yueqiu yy 圆月 月球 满月
+🌝	满月	manyue my weixiaodemanyue weixiaodeyueliang wxdmy wxdyl yuanyue yy 圆月 微笑的月亮 微笑的满月 满月
+🌖	亏凸月	kty kuituyue 亏凸月
+🌗	下弦月	xiaxianyue xxy 下弦月
+🌜	下弦月	weixiaodexiaxianyue wxdxxy xiaxianyue xxy 下弦月 微笑的下弦月
+🌙	月牙	wanyue wy yl yueliang yueya yy 弯月 月亮 月牙
+🌡	温度计	wdj wenduji 温度计
+☀️	太阳	qingtian qt ri taiyang ty 太阳 日 晴天
+🌞	太阳	taiyang ty weixiaodetaiyang wxdty 太阳 微笑的太阳
+🪐	行星	hangxing hx tuxing tx xingqiu xq yhhx youhuanhangxing 土星 星球 有环行星 行星
+⭐	五角星	wjx wujiaoxing xingxing xx 五角星 星星
+🌠	流星	liuxing lx xuyuan xy 流星 许愿
+🌌	星空	xingkong xk yh yhj yinhe yinheji 星空 银河 银河系
+☁️	云	cloud tianqi tq yc yd yun yuncai yunduo 云 云彩 云朵 天气
+⛅	乌云蔽日	duoyun dy wuyunbiri wybr yintian yt 乌云蔽日 多云 阴天
+⛈️	雷阵雨	dayu dy leizhenyu lzy xdy xiadayu 下大雨 大雨 雷阵雨
+🌤	少云	bairixiaoyun brxy qingouyouyun qoyy shaoyun sy 少云 晴偶有云 白日小云
+🌧	下雨	xiayu xy yu yuyun yy 下雨 雨 雨云
+🌨	下雪	xiaxue xueyun xx xy 下雪 雪云
+❄️	下雪	xh xiaxue xue xuehua xx 下雪 雪 雪花
+🌩	打雷	dalei dl leiyun ly 打雷 雷云
+🌪	龙卷风	ljf longjuanfeng 龙卷风
+🌫	雾	mai wm wu wumai 雾 雾霾 霾
+🌬	风吹拂的脸	cf chuifeng chuifu chuikouqi chuiqi ckq cq fcf fcfdl fengchuifu fengchuifudelian 吹口气 吹拂 吹气 吹风 风吹拂 风吹拂的脸
+🌀	台风	jf jufeng qixuan qx taifeng tf xf xuanfeng xuanwo xw 台风 旋涡 旋风 气旋 飓风
+🌈	彩虹	caihong ch 彩虹
+🌂	收起的伞	shouqidesan shouqideyusan sqds sqdys ys yusan 收起的伞 收起的雨伞 雨伞
+☂️	雨伞	chengsan cs dasan ds sanzhuang sz ys yusan 伞状 打伞 撑伞 雨伞
+☔	雨伞	chengsan cs dasan ds ys yusan 打伞 撑伞 雨伞
+⚡	闪电	gaoyadian gyd sd shandian 闪电 高压电
+⛄	雪人	duixueren dxr xr xueren 堆雪人 雪人
+☄️	彗星	halei haleihuixing hl hlhx huixing hx 哈雷 哈雷彗星 彗星
+🌊	波浪	bl bolang dalang dl hailang hl lang langhua lh 大浪 波浪 浪 浪花 海浪
+🎃	万圣节	nanguadeng nanguatou ngd ngt wanshengjie wsj 万圣节 南瓜头 南瓜灯
+🎄	圣诞树	sds shengdanshu 圣诞树
+🎆	烟花	lh lihua yanhua yanhuo yh 烟花 焰火 礼花
+🎇	烟花	lh lihua yanhua yanhuo yh 烟花 焰火 礼花
+🧨	鞭炮	baozhu bianpao bp bz zhayao zy 炸药 爆竹 鞭炮
+🎈	气球	qd qingdian qiqiu qq 庆典 气球
+🎊	五彩纸屑球	caisesuizhi cssz shcq suihuacaiqiu tangguoqiu tgq wczxq wucaizhixieqiu 五彩纸屑球 彩色碎纸 碎花彩球 糖果球
+🎋	七夕	qixi qixijie qixishu qx qxj qxs 七夕 七夕树 七夕节
+🎍	门松	mensong ms 门松
+🎎	日本娃娃	rbro rbrx rbww ribenrenou ribenrenxing ribenwawa 日本人偶 日本人形 日本娃娃
+🎏	鲤鱼旗	liyuqi lyq 鲤鱼旗
+🎐	风铃	fengling fl 风铃
+🎑	中秋	guanyue gy shangyue sy zhongqiu zhongqiujiajie zhongqiujie zq zqj zqjj 中秋 中秋佳节 中秋节 观月 赏月
+🧧	红包	fahongbao fhb hb hongbao 发红包 红包
+🎀	蝴蝶结	hdj hudiejie 蝴蝶结
+🎁	礼物	baozhuang baozhuanghe bz bzh lipin lipinhe liwu liwuhe lp lph lw lwh 包装 包装盒 礼品 礼品盒 礼物 礼物盒
+🎗	丝带	hsd huangsidai sd sidai 丝带 黄丝带
+🎟	入场券	rcq ruchangquan 入场券
+🎫	门票	menpiao mp 门票
+🎖	军功勋章	jgxz jgz jungongxunzhang jungongzhang xunzhang xz 军功勋章 军功章 勋章
+🏆	奖杯	gj guanjun jb jiangbei 冠军 奖杯
+🏅	运动会奖牌	jiangpai jp ydhjp yundonghuijiangpai 奖牌 运动会奖牌
+🥇	金牌	jinpai jp 金牌
+🥈	银牌	yinpai yp 银牌
+🥉	铜牌	tongpai tp 铜牌
+⚽	足球	yingshizuqiu yszq zq zuqiu 英式足球 足球
+⚾	棒球	bangqiu bq 棒球
+🥎	垒球	leiqiu lq 垒球
+🏀	篮球	lanqiu lq 篮球
+🏐	排球	paiqiu pq 排球
+🏈	橄榄球	ganlanqiu glq meishiganlanqiu meishizuqiu msglq mszq 橄榄球 美式橄榄球 美式足球
+🏉	橄榄球	ganlanqiu glq yingshiganlanqiu ysglq 橄榄球 英式橄榄球
+🎾	网球	wangqiu wq 网球
+🥏	飞盘	feipan fp 飞盘
+🎳	保龄球	baolingqiu baolingqiuping blq blqp 保龄球 保龄球瓶
+🏏	板球	banqiu banqiupai bq bqp 板球 板球拍
+🏑	曲棍球	qgq qugunqiu 曲棍球
+🏒	冰球	bingqiu bq 冰球
+🥍	袋棍球	daigunqiu dgq 袋棍球
+🏓	乒乓球	pingpangqiu pingpangqiupai ppq ppqp 乒乓球 乒乓球拍
+🏸	羽毛球	qiupai qp ymq ymqp yumaoqiu yumaoqiupai 球拍 羽毛球 羽毛球拍
+🥊	拳击手套	qj qjst quanji quanjishoutao 拳击 拳击手套
+🥋	武术服	kongshoudaofu ksdf rdf roudaofu taiquandaofu tqdf wsf wushufu 柔道服 武术服 空手道服 跆拳道服
+🥅	球门网	qiumen qiumenwang qiuwang qm qmw qw 球网 球门 球门网
+⛸	溜冰鞋	hb huabing lb lbx liubing liubingxie 溜冰 溜冰鞋 滑冰
+🎣	钓鱼竿	dg diaogan diaoyu diaoyugan dy dyg yg yugan 渔竿 钓竿 钓鱼 钓鱼竿
+🤿	潜水面罩	qianshui qianshuimianzhao qs qsmz shenqian sq 深潜 潜水 潜水面罩
+🎽	运动背心	ydbx yundongbeixin 运动背心
+🎿	滑雪橇	huaxueqiao huaxuezhuangbei hxq hxzb 滑雪橇 滑雪装备
+🛷	雪橇	chengxueqiao cxq jiaxueqiao jxq xq xueqiao zuoxueqiao zxq 乘雪橇 坐雪橇 雪橇 驾雪橇
+🥌	冰上溜石	bh binghu bingshangliushi bsls liushi ls 冰上溜石 冰壶 溜石
+🎯	靶心	baxin bx fb feibiao mingzhong mz zhengzhongbaxindefeibiao zzbxdfb 命中 正中靶心的飞镖 靶心 飞镖
+🪀	溜溜球	liuliuqiu llq youyouqiu yyq 悠悠球 溜溜球
+🪁	风筝	fangfengzheng fengyuan fengzheng ffz fy fz zhiyuan zy 放风筝 纸鸢 风筝 风鸢
+🔫	水枪	shuiqiang sq wanjuqiang wjq zishuiqiang zsq 水枪 滋水枪 玩具枪
+🎱	台球	hb heiba taiqiu tq 台球 黑八
+🔮	水晶球	shuijingqiu sjq zb zhanbu 占卜 水晶球
+🪄	魔法棒	mb mfb mobang mofabang mozhang mz 魔杖 魔棒 魔法棒
+🎮	手柄	dianziyouxishoubing dzyxsb sb shipinyouxishoubing shoubing spyxsb youxi youxishoubing yx yxsb 手柄 游戏 游戏手柄 电子游戏手柄 视频游戏手柄
+🕹	操控杆	caokonggan ckg yaogan yg youxicaokonggan youxiyaogan yxckg yxyg 摇杆 操控杆 游戏摇杆 游戏操控杆
+🎰	老虎机	db dc dubo duchang laohuji lhj 老虎机 赌博 赌场
+🎲	赌博	db dubo jiuzhuoyouxi jzyx sezi sz touzi tz 色子 赌博 酒桌游戏 骰子
+🧩	拼图	pinkuai pinkuaier pintu pintukuai pk pke pt ptk 拼图 拼图块 拼块 拼块儿
+🧸	泰迪熊	taidi taidixiong td tdx 泰迪 泰迪熊
+🪅	皮纳塔	pinata pnt 皮纳塔
+🪩	镜面球	disike dsk jingmianqiu jmq 迪斯科 镜面球
+🪆	俄罗斯套娃	elstw eluositaowa taowa tw 俄罗斯套娃 套娃
+♠️	扑克	heitao ht pk puke 扑克 黑桃
+♥️	扑克	hongtao ht pk puke 扑克 红桃
+♦️	扑克	fangban fangkuai fangpian fb fk fp pk puke 扑克 方块 方板 方片
+♣️	扑克	caohua ch meihua mh pk puke 扑克 梅花 草花
+🃏	扑克	dawang daxiaowang dw dxw gp guipai joker pk puke xcp xiaochoupai xiaowang xw 大小王 大王 小丑牌 小王 扑克 鬼牌
+⬛	方块	fangkuai fangxing fk fx heikuang heise hk hs juxing jx xhk xiaoheikuang zfx zhengfangxing 小黑框 方块 方形 正方形 矩形 黑框 黑色
+⬜	方块	baikuang baise bk bs fangkuai fangxing fk fx juxing jx xbk xiaobaikuang zfx zhengfangxing 小白框 方块 方形 正方形 白框 白色 矩形
+♟	国际象棋兵	gjxq gjxqb guojixiangqi guojixiangqibing 国际象棋 国际象棋兵
+🀄	红中	hongzhong hz majiang mj zhong 中 红中 麻将
+🎴	花扑克牌	hpkp huapukepai pkp pukepai 扑克牌 花扑克牌
+🎭	表演艺术	biaoyanyishu byys mianju mj 表演艺术 面具
+🖼	带画框的图片	daihuakuangdetupian daikuangdehua dhkdtp dkdh hk huakuang yfh yifuhua 一幅画 带框的画 带画框的图片 画框
+🎨	画画	diaoseban diaosepan dsb dsp hh huahua meishu ms yanliao yishu yl ys 画画 美术 艺术 调色板 调色盘 颜料
+🧵	线轴	xianzhou xz 线轴
+🪡	针	fengrenzhen fengyizhen frz fyz xhz xiuhuazhen zhen zhenxian zx 绣花针 缝纫针 缝衣针 针 针线
+🧶	线团	maoxian maoxianqiu mx mxq shaxian sx xiantuan xt 毛线 毛线球 纱线 线团
+🪢	绳子	dajie dj shengjie shengzi sj sz 打结 绳子 绳结
+👓	眼镜	jinshi jinshiyan js jsy yanjing yj 眼镜 近视 近视眼
+🥽	护目镜	hmj humujing yj yongjing youyongjing yyj 护目镜 泳镜 游泳镜
+🥼	实验室外衣	baidagua baidaguaer bdg bdge shiyanshiwaiyi syswy 实验室外衣 白大褂 白大褂儿
+🦺	安全背心	anquanbeixin aqbx jiushengyi jsy 安全背心 救生衣
+👔	衬衫领带	chenshanlingdai csld ld lingdai yf yifu 衣服 衬衫领带 领带
+👕	衬衫	T恤 T恤衫 chenshan cs duanxiu dx nanchenshan nanshichenshan ncs nscs shangyi sy xs xu xushan 上衣 恤衫 男士衬衫 男衬衫 短袖 衬衫
+👖	牛仔裤	kuzi kz niuzaiku nzk 牛仔裤 裤子
+🧣	围巾	weijin wj 围巾
+🧤	手套	shoutao st 手套
+🧥	外套	jiake jiakeshan jk jks waitao wt 外套 夹克 夹克衫
+🧦	袜子	duanwa dw wazi wz 短袜 袜子
+👗	连衣裙	changqun cq lianyiqun lyq qunzi qz 裙子 连衣裙 长裙
+👘	和服	hefu hf yuyi yy 和服 浴衣
+🥻	纱丽	shali sl 纱丽
+🩱	连体泳衣	liantiyongyi ltyy yongyi yongzhuang yy yz 泳衣 泳装 连体泳衣
+👙	泳装	bijini bjn neiyi ny sandianshi sds yongzhuang yz 三点式 内衣 比基尼 泳装
+🩲	三角裤	diku dk neiku nk sanjiaoku sjk 三角裤 内裤 底裤
+🩳	四角裤	dk duanku sijiaoku sjk 四角裤 短裤
+👚	女装	ncs nscs nvchenshan nvshichenshan nvzhuang nz 女士衬衫 女衬衫 女装
+🪭	扇子	shanzi sz zheshan zs 扇子 折扇
+👛	钱包	lingqianbao lqb nsqb nvshiqianbao qb qianbao 女士钱包 钱包 零钱包
+👜	提包	baobao bb kb kuabao nb nvbao shoutibao stb tb tibao 包包 女包 手提包 挎包 提包
+👝	手拿包	hb hebao pb pibao shounabao snb 手拿包 皮包 荷包
+🛍	购物袋	gouwudai gwd 购物袋
+🎒	书包	bb beibao beinang bn sb shuangjianbao shubao sjb 书包 双肩包 背包 背囊
+🩴	凉鞋	jiazhiliangxie jzlx liangxie lx renzituo rzt shatanliangxie stlx tuoxie tx 人字拖 凉鞋 夹趾凉鞋 拖鞋 沙滩凉鞋
+👡	凉鞋	gaogenerliangxie gaogenliangxie ggelx gglx liangxie lx nslx nvshiliangxie 凉鞋 女式凉鞋 高跟儿凉鞋 高跟凉鞋
+👞	皮鞋	nanxie nx pixie px 男鞋 皮鞋
+👟	运动鞋	banerxie banxie bex bx paobuxie paoxie pbx px wangqiuxie wqx xiezi xiuxianxie xxx xz ydx yundongxie 休闲鞋 板儿鞋 板鞋 网球鞋 跑步鞋 跑鞋 运动鞋 鞋子
+🥾	登山鞋	dengshanxie dsx 登山鞋
+🥿	平底鞋	pdx pingdixie 平底鞋
+👠	高跟鞋	gaogener gaogenerxie gaogenxie gge ggex ggx nvxie nx 女鞋 高跟儿 高跟儿鞋 高跟鞋
+🩰	芭蕾舞鞋	baleiwuxie blwx zjx zujianxie 芭蕾舞鞋 足尖鞋
+👢	高跟靴	changxue cx gaogenerxue gaogenxue ggex ggx nvxue nx xuezi xz 女靴 长靴 靴子 高跟儿靴 高跟靴
+🪮	叉梳	chashu cs shuzi sz 叉梳 梳子
+👑	王冠	hg huangguan huangzu hz wangguan wg 王冠 皇冠 皇族
+👒	带蝴蝶结的帽子	daihudiejiedemaozi dhdjdmz kuanyanmao kym nm nvmao 女帽 宽檐帽 带蝴蝶结的帽子
+🎩	帽子	gaomao gm limao lm maozi mz 帽子 礼帽 高帽
+🎓	四方帽	biyemao bym sfm sifangmao xsm xueshimao 四方帽 学士帽 毕业帽
+🧢	棒球帽	bangqiumao bqm yashemao ysm 棒球帽 鸭舌帽
+🪖	军用头盔	jk jr junkui junren junyongtoukui jytk tk toukui 军人 军用头盔 军盔 头盔
+⛑️	安全帽	anquanmao aqm baishizianquanmao baishizitoukui bszaqm bsztk shizianquanmao shizitoukui szaqm sztk 十字头盔 十字安全帽 安全帽 白十字头盔 白十字安全帽
+📿	念珠	nianzhu nz 念珠
+💄	口红	cg chungao kh kouhong 口红 唇膏
+💍	戒指	dhj dinghunjie jiezhi jz qhj qiuhunjie xingzuan xz zj zuanjie 戒指 星钻 求婚戒 订婚戒 钻戒
+💎	宝石	baoshi bs zs zuanshi 宝石 钻石
+🔇	已静音的扬声器	jingyin jy yangshengqiguanbi yijingyindeyangshengqi yjydysq ysqgb 已静音的扬声器 扬声器关闭 静音
+🔈	扬声器	yangshengqi ysq 扬声器
+🔉	扬声器	yangshengqi ysq zdyl zdyldysq zhongdengyinliang zhongdengyinliangdeyangshengqi 中等音量 中等音量的扬声器 扬声器
+🔊	扬声器	dayinliang dyl gaoyinliang gaoyinliangdeyangshengqi gyl gyldysq yangshengqi ysq 大音量 扬声器 高音量 高音量的扬声器
+📢	公共广播	gggb gonggongguangbo laba lb 公共广播 喇叭
+📣	喇叭	dalaba dlb laba labatong lb lbt 喇叭 喇叭筒 大喇叭
+📯	邮政喇叭	youzhenglaba yzlb 邮政喇叭
+🔔	铃铛	ld lingdang 铃铛
+🔕	静音铃铛	jingyinlingdang jinzhixiangling jyld jzxl xianglingguanbi xlgb 响铃关闭 禁止响铃 静音铃铛
+🎼	乐谱	lepu lp wuxianpu wxp 乐谱 五线谱
+🎵	音符	yf yinfu yinle yl 音乐 音符
+🎶	音符	yf yinfu yinle yl 音乐 音符
+🎙	麦克风	luyinmaikefeng luyinshimaikefeng lymkf lysmkf maikefeng mkf 录音室麦克风 录音麦克风 麦克风
+🎤	麦克风	ht huatong maikefeng mkf 话筒 麦克风
+🎚	电平滑块	dianpinghuakuai dphk hk huakuai 滑块 电平滑块
+🎛	控制旋钮	kongzhixuanniu kzxn xn xuanniu 控制旋钮 旋钮
+🎧	头戴式耳机	ej erji tdsej toudaishierji 头戴式耳机 耳机
+📻	收音机	diantai dt shouyinji syj wuxiandian wxd 收音机 无线电 电台
+🎷	萨克斯	guanxianleqi gxlq sakesi sakesifeng sakesiguan sks sksf sksg 管弦乐器 萨克斯 萨克斯管 萨克斯风
+🪗	手风琴	sfq shoufengqin 手风琴
+🎸	吉他	dianjita djt jita jt 吉他 电吉他
+🎹	音乐键盘	gangqin gangqinanjian gangqinjian gq gqaj gqj qinjian qj yinlejianpan yljp 琴键 钢琴 钢琴按键 钢琴键 音乐键盘
+🎺	小号	xh xiaohao 小号
+🎻	小提琴	tiqin tq xiaotiqin xtq 小提琴 提琴
+🪕	班卓琴	banzhuoqin bzq 班卓琴
+🥁	鼓	dagu dg gu qg qiaogu 打鼓 敲鼓 鼓
+🪘	长鼓	cg changgu kangjiagu kjg 康加鼓 长鼓
+🪇	沙槌	sc shachui 沙槌
+🪈	笛子	cd changdi dizi dz sd shudi 竖笛 笛子 长笛
+📲	来电	laidian ld shoujilaidian sjld 手机来电 来电
+☎️	电话	dh dianhua gddh gh gudingdianhua guhua zj zuoji 固定电话 固话 座机 电话
+📞	电话听筒	dht dhtt dianhuatingtong dianhuatong 电话听筒 电话筒
+📟	传呼机	chj chuanhuji hj huji xhj xunhuji 传呼机 呼机 寻呼机
+📠	传真	chuanzhen chuanzhenji cz czj fachuanzhen fcz 传真 传真机 发传真
+🔋	电池	dc dianchi dianliang dianyuan dl dy xdc xudianchi 电池 电源 电量 蓄电池
+🪫	电量	dcbz ddl dianchibuzu dianliang dianliangbuzu dianliangdi didianliang dl dlbz dld 低电量 电池不足 电量 电量不足 电量低
+🔌	电源	chatou ct dct dianchatou dianyuan dianyuanchatou dy dyct 插头 电插头 电源 电源插头
+🖥	台式电脑	diannao dn jisuanji jsj taishidiannao tsdn xianshiping xianshiqi xsp xsq 台式电脑 显示器 显示屏 电脑 计算机
+🖨	打印机	dayinji dyj yinshuaji ysj 印刷机 打印机
+⌨️	键盘	diannaojianpan dnjp jianpan jp 电脑键盘 键盘
+🖱	电脑鼠标	diannaoshubiao dnsb sb shubiao 电脑鼠标 鼠标
+🖲	轨迹球	gjq guijiqiu 轨迹球
+💽	光盘	diannaoguangpan dngp gd gp guangdie guangpan miniguangdie miniguangpan mngd mngp 光盘 光碟 电脑光盘 迷你光盘 迷你光碟
+💾	软盘	rp ruanpan 软盘
+💿	CD	CD
+📀	DVD	DVD
+🧮	算盘	dasuanpan dsp sp suanpan 打算盘 算盘
+🎥	摄像机	dianyingsheyingji dysyj sheluji shexiangji sheyingji slj sxj syj 摄像机 摄录机 摄影机 电影摄影机
+📹	摄像机	shexiangji sxj 摄像机
+🎞	电影胶片	dianying dianyingjiaopian dy dyjp feilin fl jiaojuan jiaopian jj jp 电影 电影胶片 胶卷 胶片 菲林
+📽	电影放映机	dianyingfangyingji dyfyj fangyingji fyj shangying sy 上映 放映机 电影放映机
+🎬	场记	action changji changjiban cj cjb daban db paidianying pdy 场记 场记板 打板 拍电影
+📺	电视	TV dianshi dianshiji ds dsj 电视 电视机
+📷	相机	kapianxiangji kpxj xiangji xj zhaoxiangji zxj 卡片相机 照相机 相机
+📸	开闪光灯的相机	kaishanguangdengdexiangji ksgddxj paizhao pz sgd sgddk shanguangdeng shanguangdengdakai 开闪光灯的相机 拍照 闪光灯 闪光灯打开
+📼	录像带	cd cidai luxiangdai luyingdai lxd lyd 录像带 录影带 磁带
+🔍	放大镜	fangdajing fdj 放大镜
+🔎	放大镜	fangdajing fdj 放大镜
+🕯	蜡烛	lazhu lz zg zh zhuguang zhuhuo 烛光 烛火 蜡烛
+🔦	手电	diantong dt sd sdt shoudian shoudiantong zhaoming zm 手电 手电筒 照明 电筒
+🏮	居酒屋灯笼	dahongdenglong dahongdenglonggaogaogua denglong dhdl dhdlggg dl hdl hongdenglong jjw jjwdl jujiuwu jujiuwudenglong 大红灯笼 大红灯笼高高挂 居酒屋 居酒屋灯笼 灯笼 红灯笼
+🪔	油灯	yd youdeng 油灯
+📔	笔记本	bijiben bjb jishiben jsb rijiben rjb 日记本 笔记本 记事本
+📓	笔记本	bijiben bjb jishiben jsb rijiben rjb 日记本 笔记本 记事本
+📒	笔记本	bijiben bjb jishiben jsb rijiben rjb zb zhangbu 日记本 笔记本 记事本 账簿
+📕	红色的书	diyijuan dyj hongsedeshu hongseshuben hsds hssb xhs xiaohongshu 小红书 第一卷 红色书本 红色的书
+📖	书	dakaideshu dakaideshuben dkds dkdsb sb shu shuben shuji sj ts tushu 书 书本 书籍 图书 打开的书 打开的书本
+📚	书	sb shu shuben shuji sj ts tushu 书 书本 书籍 图书
+📗	绿色的书	dej dierjuan jiaokeshu jks lsds lssb lvsedeshu lvseshuben 教科书 第二卷 绿色书本 绿色的书
+📘	蓝色的书	disanjuan dsj lansedeshu lanseshuben lsds lssb 第三卷 蓝色书本 蓝色的书
+📙	橙色的书	chengsedeshu chengseshuben csds cssb disijuan dsj jsds jssb jusedeshu juseshuben 橘色书本 橘色的书 橙色书本 橙色的书 第四卷
+📃	带卷边的纸	daijuanbiandezhi djbdz jbdz juanbiandezhi 卷边的纸 带卷边的纸
+📜	卷轴	juanzhou jz 卷轴
+📄	纸	wenjian wenshu wj ws zhi 文书 文件 纸
+📰	报纸	baozhi bz xinwen xw 报纸 新闻
+🗞	卷起的报纸	baozhijuan bzj jqdbz juanqidebaozhi 卷起的报纸 报纸卷
+📑	书签标签	biaoqianye bqy shuqianbiaoqian sqbq yeqian yq 书签标签 标签页 页签
+🔖	书签	shuqian sq 书签
+🏷	标签	biaoqian bq diaopai dp 吊牌 标签
+🪙	硬币	gangbeng gangbenger gb gbe qb qianbi yb yingbi 硬币 钢镚 钢镚儿 钱币
+💸	长翅膀的钱	cbq ccbdq changchibangdeqian changlechibangdeqian chibangqian clcbdq hq huaqian qfl qianfeile 翅膀钱 花钱 钱飞了 长了翅膀的钱 长翅膀的钱
+💳	信用卡	daijika djk jiejika jjk xinyongka xyk yhk yinhangka 信用卡 借记卡 贷记卡 银行卡
+🧾	凭据	fapiao fp pingju pj shouju sj zd zhangdan 凭据 发票 收据 账单
+✉️	信件	xf xiexin xinfeng xinjian xj xx 信件 信封 写信
+📧	电子邮件	dianziyoujian dzyj email yj youjian 电子邮件 邮件
+📨	来信	laixin lx sdlx sdyj shoudaolaixin shoudaoyoujian xinyoujian xyj 收到来信 收到邮件 新邮件 来信
+📥	收到邮件	sdyj shoudaoyoujian shoujian shoujianxiang shouxin shouyoujian sj sjx sx syj 收件 收件箱 收信 收到邮件 收邮件
+📤	发件	fajian fajianxiang faxin fayoujian fj fjx fx fyj 发件 发件箱 发信 发邮件
+📦	包裹	baoguo bg dabao db hezi hz kd kuaidi xiangzi xz zhixiang zhixiangzi zx zxz 包裹 快递 打包 盒子 箱子 纸箱 纸箱子
+📪	信箱	xinxiang xx 信箱
+📮	邮筒	youtong youxiang yt yx 邮筒 邮箱
+🗳	投票	toupiao toupiaoxiang tp tpx xp xuanpiao 投票 投票箱 选票
+✏️	铅笔	qb qianbi 铅笔
+✒️	钢笔	gangbi gb 钢笔
+🖋	钢笔	gangbi gb 钢笔
+🖊	圆珠笔	yuanzhubi yzb 圆珠笔
+🖌	画笔	hb huabi 画笔
+🖍	蜡笔	labi lb 蜡笔
+💼	公文包	gongshibao gongwenbao gongzuo gsb gwb gz sb shangban 上班 公事包 公文包 工作
+📁	文件夹	wenjianjia wjj 文件夹
+📂	文件夹	wenjianjia wjj 文件夹
+🗂	卡片索引分隔卡	kapiansuoyinfengeka kpsyfgk 卡片索引分隔卡
+📅	日历	rili rl 日历
+📆	手撕日历	shousirili ssrl 手撕日历
+🗒	线圈笔记本	xianquanben xianquanbijiben xqb xqbjb 线圈本 线圈笔记本
+🗓	线圈日历	xianquanrili xqrl 线圈日历
+📇	卡片索引	kapaisuoyin kapiansuoyin kpsy 卡片索引 卡牌索引
+📈	上升	baozhang bz shangsheng shangzhang ss sz 上升 上涨 暴涨
+📉	下降	baodie bd xd xiadie xiajiang xj 下跌 下降 暴跌
+📊	图表	tb tiaoxingtu tubiao txt zhuxingtu zhuzhuangtu zxt zzt 图表 条形图 柱形图 柱状图
+📋	写字板	jiantieban jtb xieziban xzb 写字板 剪贴板
+📍	圆图钉	datouzhen dtz ytd yuantuding 圆图钉 大头针
+📎	回形针	huixingzhen hxz qbz qubiezhen 回形针 曲别针
+🖇	回形针	huixingzhen hxz qbz qubiezhen 回形针 曲别针
+📏	直尺	chizi cz zc zhichi 尺子 直尺
+📐	三角尺	sanjiaoban sanjiaochi sjb sjc 三角尺 三角板
+✂️	剪刀	jd jiandao jianzi jz 剪刀 剪子
+🗃	卡片盒	kapiancundanghe kapianhe kpcdh kph 卡片存档盒 卡片盒
+🗄	文件柜	wenjiangui wjg 文件柜
+🗑	废纸篓	feizhilou fzl laji lajilou lajitong lj ljl ljt 垃圾 垃圾桶 垃圾篓 废纸篓
+🔓	锁	dakaidesuo dkds jiesuo js kaisuo ks mensuo ms st suo suotou 开锁 打开的锁 解锁 锁 锁头 门锁
+🔐	解锁	jiesuo js miyao my yisuoshangdanguazheyaoshidesuo yssdgzysds 密钥 已锁上但挂着钥匙的锁 解锁
+🔏	带墨水笔的锁	daimoshuibidesuo dmsbds yinmi ym 带墨水笔的锁 隐秘
+🔑	钥匙	yaoshi ys 钥匙
+🗝	钥匙	fgys fuguyaoshi gldys gulaodeyaoshi jiuyaoshi jys laoshiyaoshi laoyaoshi lsys lys yaoshi ys 古老的钥匙 复古钥匙 旧钥匙 老式钥匙 老钥匙 钥匙
+🔨	锤子	chuizi cz tc tiechui 铁锤 锤子
+🪓	斧子	ft futou fuzi fz 斧头 斧子
+⛏️	铁镐	chutou ct hezuichu hzc tg tiegao 铁镐 锄头 鹤嘴锄
+⚒️	锤子与镐	chuizihegao chuiziyugao czhg czyg 锤子与镐 锤子和镐
+🛠	锤子和扳手	chuizibanshou chuizihebanshou chuiziyubanshou czbs czhbs czybs gj gongju 工具 锤子与扳手 锤子和扳手 锤子扳手
+🗡	匕首	bishou bs dd dj duandao duanjian 匕首 短刀 短剑
+⚔️	双剑	fight jian jianren jr kaishizhandou kaizhan kszd kz shuangjian shuangjianjiaocha sj sjjc zd zhandou 剑 剑刃 双剑 双剑交叉 开始战斗 开战 战斗
+💣	炸弹	boom zd zhadan 炸弹
+🪃	回旋镖	feiqulaiqi feixuanbiao fqlq fxb hfb hlb huifeibang huilibang huilibiao huixuanbiao hxb 回力棒 回力镖 回旋镖 回飞棒 飞去来器 飞旋镖
+🏹	弓箭	ghj gj gonghejian gongjian 弓和箭 弓箭
+🛡	盾牌	dp dunpai fangju fj 盾牌 防具
+🪚	手锯	juzi jz shouju sj 手锯 锯子
+🪛	螺丝刀	lsd luosidao 螺丝刀
+🔩	螺母及螺栓	lmhls lmjls lmls lmyls luomuheluoshuan luomujiluoshuan luomuluoshuan luomuyuluoshuan 螺母与螺栓 螺母及螺栓 螺母和螺栓 螺母螺栓
+⚙️	齿轮	chilun cl 齿轮
+🗜	夹钳	jiaqian jq 夹钳
+⚖️	天平	tianping tp 天平
+🦯	白手杖	baishouzhang bsz shouzhang sz 手杖 白手杖
+🔗	链接	lianjie link lj 链接
+⛓️	链条	liantiao lianzi lt lz sl suolian tielian tielianzi tl tlz 铁链 铁链子 链子 链条 锁链
+🪝	钩子	gg gouzi guagou gz tg tiegou wangou wg 弯钩 挂钩 钩子 铁钩
+🧰	工具箱	gjx gongjuxiang 工具箱
+🧲	磁铁	cili cishi citie cl cs ct xitieshi xts 吸铁石 磁力 磁石 磁铁
+🪜	梯子	datizi dtz fanqiang fq kexueshangwang kxsw mfsw mofashangwang pati patizi pt ptz tizi tz 搭梯子 梯子 爬梯 爬梯子 科学上网 翻墙 魔法上网
+⚗️	蒸馏器	zhengliuqi zlq 蒸馏器
+🧪	试管	sg shiguan 试管
+🧫	培养皿	peiyangmin pym 培养皿
+🧬	DNA	DNA jiyin jy tuoyanghetanghesuan tyhths 基因 脱氧核糖核酸
+🔬	显微镜	xianweijing xwj 显微镜
+🔭	望远镜	wangyuanjing wyj 望远镜
+📡	卫星天线	jieshoutianxian jstx tianxian tx weixingtianxian wxtx 卫星天线 天线 接收天线
+💉	注射器	dazhen dz zhusheqi zsq 打针 注射器
+🩸	血	dixie dx xd xie xiedi xieye xy 滴血 血 血液 血滴
+💊	药丸	jiaonang jn yaowan yw 胶囊 药丸
+🩹	创可贴	chuangketie chuangkoutie ckt 创口贴 创可贴
+🩼	拐杖	guaizhang gz 拐杖
+🩺	听诊器	tingzhenqi tzq 听诊器
+🩻	X射线	X光 X光片 X射线 gp guang guangpian paipian pp shexian sx xiongpian xiongtou xp xt 拍片 胸片 胸透
+🚪	门	fangmen fm men menzi mz 房门 门 门子
+🛗	电梯	dianti dt shengjiangji sjj 升降机 电梯
+🪞	镜子	jingzi jz mj mojing 镜子 魔镜
+🪟	窗户	ch chuanghu 窗户
+🛏	床	chuang 床
+🛋	沙发和灯	sf sfhd shafa shafahedeng 沙发 沙发和灯
+🪑	椅子	dengzi dz yizi yz 凳子 椅子
+🚽	马桶	matong mt 马桶
+🪠	马桶吸	chuaizi cz matongchuai matongchuaizi matongxi matongxipan mtc mtcz mtx mtxp pilaohu plh sbz shuibazi xb xiba 吸把 搋子 水拔子 皮老虎 马桶吸 马桶吸盘 马桶搋 马桶搋子
+🚿	淋浴	linyu ly pentou pt 喷头 淋浴
+🛁	浴缸	yg yugang 浴缸
+🪤	捕鼠器	bsq bushuqi 捕鼠器
+🪒	剃刀	ghd guahudao sdghd shoudongguahudao td tidao tixudao txd 刮胡刀 剃刀 剃须刀 手动刮胡刀
+🧴	乳液	hfs hufushuang muyulu myl ruye ruyeping ry ryp xfl xfs xifalu xifashui 乳液 乳液瓶 护肤霜 沐浴露 洗发水 洗发露
+🧷	安全别针	anquanbiezhen aqbz biezhen bz kouzhen kz 别针 安全别针 扣针
+🧹	扫帚	saoba saozhou sb sz tiaozhou tz 扫帚 扫把 笤帚
+🧺	篮子	cailan cailanzi cl clz lanzi lz zhulan zl 竹篮 篮子 菜篮 菜篮子
+🧻	卫生纸	juanzhi jz weishengzhi wsz zhijin zj 卫生纸 卷纸 纸巾
+🪣	水桶	shuitong st yt yuantong 圆桶 水桶
+🧼	肥皂	feizao fz xiangzao xz 肥皂 香皂
+🫧	泡泡	feizaopao fzp paopao pp qipao qp 气泡 泡泡 肥皂泡
+🪥	牙刷	shuaya sy yashua ys 刷牙 牙刷
+🧽	海绵	haimian hm qingxi qx 海绵 清洗
+🧯	灭火器	mhq miehuoqi 灭火器
+🛒	购物车	gouwuche gwc shoutuiche stc 手推车 购物车
+🚬	烟	chouyan cy dianyan dy juanyan jy kaoyan ky xiangyan xiyan xy yan zhiyan zy 卷烟 吸烟 抽烟 点烟 烟 烤烟 纸烟 香烟
+⚰️	棺材	gc guancai lingjiu lj 棺材 灵柩
+🪦	墓碑	fenmu fm mb mubei 坟墓 墓碑
+⚱️	骨灰盒	fengjinweng fjw ghg ghh gt guhuigang guhuihe gutan guweng gw hjw huangjinweng jinta jinweng jt jw 奉金瓮 金塔 金瓮 骨坛 骨灰盒 骨灰缸 骨瓮 黄金瓮
+🧿	恶魔之眼	emdy emodeyan emoyan emozhiyan emy emzy 恶魔之眼 恶魔的眼 恶魔眼
+🪬	法蒂玛	fadima fadimazhishou fdm fdmzs 法蒂玛 法蒂玛之手
+🗿	复活岛	fhd fhjd fhjdsx fuhuodao fuhuojiedao fuhuojiedaoshixiang masx moaishixiang 复活岛 复活节岛 复活节岛石像 摩艾石像
+🪧	标语	bg bgp biaoyu biaoyupai bugao bugaopai by byp 布告 布告牌 标语 标语牌
+🪪	身份证	ID jiazhao jz sfz shenfenzheng zhengjian zhengzhao zhizhao zj zz 执照 证件 证照 身份证 驾照
+🆔	身份证	ID sf sfz shenfen shenfenzheng 身份 身份证
+🏧	ATM	ATM qkj qukuanji tikuanji tkj 取款机 提款机
+🚮	垃圾入篓标志	daolaji diulaji dlj lajidiuqichu lajirulou lajiruloubiaozhi ljdqc ljrl ljrlbz renglaji rlj 丢垃圾 倒垃圾 垃圾丢弃处 垃圾入篓 垃圾入篓标志 扔垃圾
+🚰	水龙头	shuilongtou slt yinshuichu yinyongshui ysc yys zhiyinshui zys 水龙头 直饮水 饮水处 饮用水
+🚹	男士标志	nance nancesuo nanshi nanshibiaozhi nanshifuhao nanxishoujian nc ncs ns nsbz nsfh nxsj 男厕 男厕所 男士 男士标志 男士符号 男洗手间
+🚺	女士标志	nc ncs ns nsbz nsfh nvce nvcesuo nvshi nvshibiaozhi nvshifuhao nvxishoujian nxsj 女厕 女厕所 女士 女士标志 女士符号 女洗手间
+🚻	卫生间	cesuo cs guanxishi gxs weishengjian wsj xishoujian xsj 卫生间 厕所 洗手间 盥洗室
+🚾	卫生间	WC cesuo cs weishengjian wsj 卫生间 厕所
+🛂	护照检查处	aj anjian huzhaojiancha huzhaojianchachu hzjc hzjcc jchz jianchahuzhao 安检 护照检查 护照检查处 检查护照
+🛃	海关	haiguan haiguanjiancha hg hgjc 海关 海关检查
+🛄	行李领取处	hanglilingqu hanglilingquchu hllq hllqc lingquhangli lqhl 行李领取 行李领取处 领取行李
+🛅	行李寄存处	hanglijicun hanglijicunchu hljc hljcc jchl jicunhangli 寄存行李 行李寄存 行李寄存处
+🚸	学童过街	dangxinertong dxet ertongguojie etgj xtgj xuetongguojie zhuyiertong zyet 儿童过街 学童过街 当心儿童 注意儿童
+⛔	禁止驶入	jinzhishiru jinzhitonghang jzsr jzth qingwurunei qingwushiru qwrn qwsr 禁止通行 禁止驶入 请勿入内 请勿驶入
+🚫	禁止	buxu buzhun bx bz jinzhi jz yanjin yj 不准 不许 严禁 禁止
+🈲	禁止	jin jinzhi jz yanjin yj 严禁 禁 禁止
+🚳	禁止骑车	jinzhiqiche jinzhiqihang jinzhizihangche jzqc jzqh jzzhc 禁止自行车 禁止骑行 禁止骑车
+🚭	禁止吸烟	jinyan jinzhixiyan jy jzxy qingwuxiyan qwxy 禁止吸烟 禁烟 请勿吸烟
+🚯	勿扔垃圾	jdlj jindiulaji jinzhidiulaji jinzhiluanrenglaji jinzhirenglaji jzdlj jzlrlj jzrlj qingwuluandiulaji qingwuluanrenglaji qwldlj qwlrlj wdlj wrlj wudiulaji wurenglaji 勿丢垃圾 勿扔垃圾 禁丢垃圾 禁止丢垃圾 禁止乱扔垃圾 禁止扔垃圾 请勿乱丢垃圾 请勿乱扔垃圾
+🚱	非饮用水	feiyinyongshui fyys qingwuyinyong qwyy 请勿饮用 非饮用水
+🚷	禁止行人	jinzhihangren jinzhihangrentonghang jzhr jzhrth 禁止行人 禁止行人通行
+📵	禁止使用手机	jinzhidadianhua jinzhishiyongshouji jzddh jzsysj 禁止使用手机 禁止打电话
+🔞	十八禁	chengren cr sbj shibajin wcn wcnby weichengnian weichengnianbuyi 十八禁 成人 未成年 未成年不宜
+☢️	放射性	dianlifushe dlfs fangshexing fsx hefushe hfs 放射性 核辐射 电离辐射
+☣️	生物危害	shenghuaweiji shengwuweihai shengwuxingweihai shwj swwh swxwh wenyigongsi wygs 生化危机 生物危害 生物性危害 瘟疫公司
+⬆️	上	shang shangjiantou sjt xiangshangjiantou xsjt 上 上箭头 向上箭头
+↗️	右上	youshang youshangjiantou ys ysjt 右上 右上箭头
+➡️	右	xiangyoujiantou xyjt yjt you youjiantou 右 右箭头 向右箭头
+↘️	右下	youxia youxiajiantou yx yxjt 右下 右下箭头
+⬇️	下	xia xiajiantou xiangxiajiantou xjt xxjt 下 下箭头 向下箭头
+↙️	左下	zuoxia zuoxiajiantou zx zxjt 左下 左下箭头
+⬅️	左	xiangzuojiantou xzjt zjt zuo zuojiantou 向左箭头 左 左箭头
+↖️	左上	zs zsjt zuoshang zuoshangjiantou 左上 左上箭头
+↕️	上下	shangxia shangxiajiantou sx sxjt 上下 上下箭头
+↔️	左右	zuoyou zuoyoujiantou zy zyjt 左右 左右箭头
+↩️	回车	hc huiche 回车
+🔃	重新载入	shunshizhen shunshizhenchuizhijiantou shunshizhenfangxiang ssz sszczjt sszfx zhongxinzairu zxzr 重新载入 顺时针 顺时针垂直箭头 顺时针方向
+🔄	逆时针	nishizhen nishizhenchuizhijiantou nishizhenfangxiang nsz nszczjt nszfx 逆时针 逆时针垂直箭头 逆时针方向
+🔙	back	back th tuihui 退回
+🔚	end	end jieshu js 结束
+🔛	on	kaiqi kq on 开启
+🔜	soon	mashang ms soon 马上
+🔝	top	top
+🛐	祷告	daogao dg 祷告
+⚛️	原子符号	atom yuanzi yuanzifuhao yz yzfh 原子 原子符号
+🕉	奥姆	am amfh aomu aomufuhao 奥姆 奥姆符号
+✡️	大卫之星	daweizhixing dwzx 大卫之星
+☸️	法轮	falun fl 法轮
+☯️	太极	taiji tj yinyang yy 太极 阴阳
+✝️	十字架	jd jdj jidu jidujiao shizijia szj 十字架 基督 基督教
+☦️	东正教	dongzhengjiao dongzhengjiaoshizijia dzj dzjszj 东正教 东正教十字架
+☪️	星月	xingyue xy 星月
+☮️	和平	heping hepingbiaozhi hepingfuhao hp hpbz hpfh peace shijieheping sjhp 世界和平 和平 和平标志 和平符号
+🕎	光明节	gmj guangmingjie 光明节
+🔯	六角星	liujiaoxing liumangxing ljx lmx mfz mofazhen 六芒星 六角星 魔法阵
+🪯	锡克	kanda kandafuhao kd kdfh xike xikejiao xk xkj 坎达 坎达符号 锡克 锡克教
+♈	白羊座	baiyangzuo byz 白羊座
+♉	金牛座	jinniuzuo jnz 金牛座
+♊	双子座	shuangzizuo szz 双子座
+♋	巨蟹座	juxiezuo jxz 巨蟹座
+♌	狮子座	shizizuo szz 狮子座
+♍	处女座	chunvzuo cnz 处女座
+♎	天秤座	tcz tianchengzuo 天秤座
+♏	天蝎座	tianxiezuo txz 天蝎座
+♐	射手座	sheshouzuo ssz 射手座
+♑	摩羯座	mjz mojiezuo 摩羯座
+♒	水瓶座	shuipingzuo spz 水瓶座
+♓	双鱼座	shuangyuzuo syz 双鱼座
+⛎	蛇夫座	sfz shefuzuo 蛇夫座
+🔀	随机播放	jcjt jiaochajiantou sj sjbf suiji suijibofang 交叉箭头 随机 随机播放
+🔁	循环播放	xhbf xunhuanbofang 循环播放
+🔂	单曲循环	danquxunhuan dqxh 单曲循环
+▶️	播放	bf bofang kaishi kaishibofang ks ksbf 开始 开始播放 播放
+⏩	快进	kj kjfh kuaijin kuaijinfuhao 快进 快进符号
+⏭️	下一首	xiayishou xys 下一首
+⏯️	播放暂停	bfzt bofangzanting 播放暂停
+◀️	倒退	daotui daotuianniu dt dtan 倒退 倒退按钮
+⏪	快退	kt ktfh kuaitui kuaituifuhao 快退 快退符号
+⏮️	上一首	shangyishou sys 上一首
+🔼	上三角	dg diaogao shangsanjiao ssj 上三角 调高
+⏫	快上	ks kuaishang 快上
+🔽	下三角	dd diaodi xiasanjiao xsj 下三角 调低
+⏬	快下	kuaixia kx 快下
+⏸️	暂停	zanting zt 暂停
+⏹️	停止	tingzhi tingzhibofang tz tzbf 停止 停止播放
+⏺️	录音	kaishiluxiang kaishiluyin kslx ksly luxiang luxianganniu luyin luyinanniu lx lxan ly lyan 开始录像 开始录音 录像 录像按钮 录音 录音按钮
+⏏️	弹出	danchu danchuanniu dc dcan tc tcan tuichu tuichuanniu 弹出 弹出按钮 推出 推出按钮
+🎦	电影院	dianyingyuan dyy 电影院
+🔅	亮度	diliangdu dld ld ldd liangdu liangdudi 亮度 亮度低 低亮度
+🔆	亮度	gaoliangdu gld ld ldg liangdu liangdugao 亮度 亮度高 高亮度
+📶	信号强度条	shoujixinhao sjxh xh xhqd xhqdt xinhao xinhaoqiangdu xinhaoqiangdutiao 信号 信号强度 信号强度条 手机信号
+🛜	wireless	Wi-Fi wangluo wireless wl wuxianjuyuwang wuxianwang wuxianwangluo wxjyw wxw wxwl 无线局域网 无线网 无线网络 网络
+📳	振动	zd zdms zhendong zhendongmoshi 振动 振动模式
+📴	关机	gbsj gj guanbishouji guanji shoujiguanji sjgj 关机 关闭手机 手机关机
+♀	女	cixing cx nv nvxing nx 女 女性 雌性
+♂	男	nan nanxing nx xiongxing xx 男 男性 雄性
+⚧	跨性别	bianxing bx kuaxingbie kuaxingbiefuhao kxb kxbfh 变性 跨性别 跨性别符号
+🏳️‍⚧️	跨性别	kuaxingbie kuaxingbieqi kxb kxbq 跨性别 跨性别旗
+✖️	粗体乘号	cch cheng ctch cuchenghao cutichenghao 乘 粗乘号 粗体乘号
+➕	粗体加号	cjh ctjh cujiahao cutijiahao jia 加 粗体加号 粗加号
+➖	粗体减号	cjh ctjh cujianhao cutijianhao jian 减 粗体减号 粗减号
+➗	粗体除号	cch chu ctch cuchuhao cutichuhao 粗体除号 粗除号 除
+🟰	粗体等号	cdh ctdh cudenghao cutidenghao dengyu dy 等于 粗体等号 粗等号
+‼️	双感叹号	liatanhao lth sgth shuanggantanhao shuangjingtanhao shuangtanhao sjth sth 俩叹号 双叹号 双惊叹号 双感叹号
+⁉️	疑问惊叹号	gantanhaowenhao gthwh jingwen jw tanhaowenhao tanwenhao thwh twh yiwenjingtan yiwenjingtanhao ywjt ywjth 叹号问号 叹问号 惊问 感叹号问号 疑问惊叹 疑问惊叹号
+❓	问号	wenhao wh 问号
+❔	问号	baisewenhao baiwenhao bswh bwh wenhao wh 白色问号 白问号 问号
+❗	感叹号	gantanhao gth jingtanhao jth tanhao th 叹号 惊叹号 感叹号
+❕	感叹号	baigantanhao baijingtanhao baisegantanhao baisejingtanhao baisetanhao bgth bjth bsgth bsjth bsth gantanhao gth jingtanhao jth tanhao th 叹号 惊叹号 感叹号 白惊叹号 白感叹号 白色叹号 白色惊叹号 白色感叹号
+〰️	波浪型破折号	blx blxpzh bolangxian bolangxingpozhehao 波浪型破折号 波浪线
+💱	兑换	cg chuguo dh duihuan hbdh hh hl huanhui huilv huobiduihuan liutong lt waihui wh 兑换 出国 外汇 换汇 汇率 流通 货币兑换
+⚕	医疗标志	asikelebiesizhizhang asklbeszz danshezhang danshezhizhang dsz dszz shezhang sz yiliaobiaozhi yiliaofuhao ylbz ylfh 医疗标志 医疗符号 单蛇之杖 单蛇杖 蛇杖 阿斯克勒庇俄斯之杖
+♻️	环保	hb hs huanbao huishou xh xhly xhzs xunhuan xunhuanliyong xunhuanzaisheng 回收 循环 循环再生 循环利用 环保
+⚜️	百合花饰	baihehua baihehuashi bhh bhhs yuanweihua ywh 百合花 百合花饰 鸢尾花
+🔱	三叉戟	sanchaji sanchajibiaozhi scj scjbz 三叉戟 三叉戟标志
+📛	姓名牌	xingmingpai xmp 姓名牌
+🔰	日本新手驾驶标志	rbcxzbz rbxsjsbz ribenchuxuezhebiaozhi ribenxinshoujiashibiaozhi 日本初学者标志 日本新手驾驶标志
+⭕	对	dadui daduile dd ddl dui yq yuanquan zhengque zq 圆圈 对 正确 答对 答对了
+✔	对	dg dh dui duigou duihao gouxuan gx zhengque zq 勾选 对 对号 对钩 正确
+☑️	按钮	an anniu daduigou dagou ddg dg fuxuan fuxuananniu fuxuankuang fx fxan fxk gouxuan gx 勾选 复选 复选按钮 复选框 打对钩 打钩 按钮
+🔘	按钮	an anniu danxuan danxuananniu danxuankuang dx dxan dxk 单选 单选按钮 单选框 按钮
+❎	错	cc ch cha chacha cuo cuohao cuowu cw dacuo dacuole dc dcl hc huacha 叉 叉叉 画叉 答错 答错了 错 错号 错误
+➰	卷曲环	jqh juanquhuan 卷曲环
+➿	双卷曲环	shuangjuanquhuan sjqh 双卷曲环
+〽️	歌记号	gejihao gjh 歌记号
+✳️	八轮辐星号	balunfuxinghao blfxh 八轮辐星号
+✴️	八角星	bajiaoxing bjx 八角星
+©	版权	banquan banquanfuhao bq bqfh copyright 版权 版权符号
+®	注册	registered zc zcbj zcsb zcsbfh zhuce zhucebiaoji zhuceshangbiao zhuceshangbiaofuhao 注册 注册商标 注册商标符号 注册标记
+™	商标	TM sb sbfh shangbiao shangbiaofuhao 商标 商标符号
+#️⃣	井号	jh jhj jinghao jinghaojian 井号 井号键
+*️⃣	星号	xh xhj xinghao xinghaojian 星号 星号键
+0️⃣	零	ling 零
+1️⃣	一	yi 一
+2️⃣	二	er 二
+3️⃣	三	san 三
+4️⃣	四	si 四
+5️⃣	五	wu 五
+6️⃣	六	liu 六
+7️⃣	七	qi 七
+8️⃣	八	ba 八
+9️⃣	九	jiu 九
+🔟	十	shi 十
+🔠	ABCD	ABCD daxie daxiezimu dx dxzm ladingwen ldw yingwen yingwendaxie yingyu yw ywdx yy 大写 大写字母 拉丁文 英文 英文大写 英语
+🔡	英文	abcd ladingwen ldw xiaoxie xiaoxiezimu xx xxzm yingwen yingwenxiaoxie yingyu yw ywxx yy 小写 小写字母 拉丁文 英文 英文小写 英语
+🔢	数字	shuzi sz yess yiersansi 一二三四 数字
+🔣	符号	fh fuhao zf zifu 字符 符号
+🔤	abc	abc
+🅰️	血型	A A型 A型血 A血型 xiexing xing xingxie xx 血型
+🆎	血型	AB AB型 AB型血 AB血型 xiexing xing xingxie xx 血型
+🅱️	血型	B B型 B型血 B血型 xiexing xing xingxie xx 血型
+🅾️	血型	O O型 O型血 O血型 xiexing xing xingxie xx 血型
+🆑	清除	clear qc qingchu qingli ql 清理 清除
+🆒	cool	chaoku ck cool henku hk ku tbk tebieku 很酷 特别酷 超酷 酷
+🆓	free	free mf mianfei ziyou zy 免费 自由
+ℹ️	资讯	info information zixun zx 资讯
+🆕	new	new quanxin qx xd xin xinde xinjian xj 全新 新 新建 新的
+🆖	NG	NG zhongpai zp 重拍
+🅿️	P	P bc boche parking tcan tcc tingcheanniu tingchechang 停车场 停车按钮 泊车
+🆘	SOS	SOS jiujiuwo jiuming jiuwo jjw jm jw qiujiu qiujiuxinhao qiujiuxunhao qj qjxh 救命 救我 救救我 求救 求救信号 求救讯号
+🆙	up	ding shengji sj up 升级 顶
+🆚	Vs.	Vs. bi bisai bs dj dk duijue duikang duizhan dz 对决 对战 对抗 比 比赛
+🈁	这里	zheili zl 这里
+🈂️	服务费	fuwufei fwf 服务费
+🈷️	月	yue 月
+🈶	有	sf shoufei yl you youliao 收费 有 有料
+🈯	指	zhi 指
+🉐	得	de taojiahaijia tjhj 得 讨价还价
+🈹	割	dazhe dz ge 割 打折
+🈚️	无	meiyou my wu 无 没有
+🈸	申	shen shenqing sq 申 申请
+🈴	合	he hege hg 合 合格
+🈳	空	kong kongwei kw 空 空位
+㊗️	祝	zf zhu zhufu 祝 祝福
+🈺	营	kaimenyingye kmyy ying yingye yy 开门营业 营 营业
+🈵	满	man manle manzuo meiyoukongwei ml mykw mz 没有空位 满 满了 满座
+🔴	红色	hongse hs 红色
+🟥	红色	hongse hs 红色
+🟠	橙色	chengse cs jhs js juhuangse juse 橘色 橘黄色 橙色
+🟧	橙色	chengse cs jhs js juhuangse juse 橘色 橘黄色 橙色
+🟡	黄色	hs huangse 黄色
+🟨	黄色	hs huangse 黄色
+🟢	绿色	ls lvse 绿色
+🟩	绿色	ls lvse 绿色
+🔵	蓝色	lanse ls 蓝色
+🟦	蓝色	lanse ls 蓝色
+🟣	紫色	zise zs 紫色
+🟪	紫色	zise zs 紫色
+🟤	棕色	zongse zs 棕色
+🟫	棕色	zongse zs 棕色
+⚫	圆形	hbq hd heibaiqi heidian heiqi heise heizi hq hs hz weiqi wq xhd xiaoheidian yuanxing yx 围棋 圆形 小黑点 黑子 黑棋 黑点 黑白棋 黑色
+⚪	圆形	baidian baiqi baise baizi bd bq bs bz hbq heibaiqi weiqi wq xbd xiaobaidian yuanxing yx 围棋 圆形 小白点 白子 白棋 白点 白色 黑白棋
+◼	中方块	baisezhongdengfangkuai baisezhongfangkuai bszdfk bszfk zdfk zdzfx zfk zhongdengfangkuai zhongdengzhengfangxing zhongfangkuai zhongzhengfangxing zzfx 中方块 中正方形 中等方块 中等正方形 白色中方块 白色中等方块
+◻	中方块	heisezhongdengfangkuai heisezhongfangkuai hszdfk hszfk zdfk zdzfx zfk zhongdengfangkuai zhongdengzhengfangxing zhongfangkuai zhongzhengfangxing zzfx 中方块 中正方形 中等方块 中等正方形 黑色中方块 黑色中等方块
+◾	大方块	baisedafangkuai bsdfk dafangkuai dazhengfangxing dfk dzfx 大方块 大正方形 白色大方块
+◽	大方块	dafangkuai dazhengfangxing dfk dzfx heisedafangkuai hsdfk 大方块 大正方形 黑色大方块
+▪	小方块	baisexiaofangkuai bsxfk xfk xiaofangkuai xiaozhengfangxing xzfx 小方块 小正方形 白色小方块
+▫	小方块	heisexiaofangkuai hsxfk xfk xiaofangkuai xiaozhengfangxing xzfx 小方块 小正方形 黑色小方块
+🔶	菱形	chengsedalingxing chengselingxing csdlx cslx dalingxing dlx jhsdlx jhslx jsdlx jslx juhuangsedalingxing juhuangselingxing jusedalingxing juselingxing lingxing lx 大菱形 橘色大菱形 橘色菱形 橘黄色大菱形 橘黄色菱形 橙色大菱形 橙色菱形 菱形
+🔷	菱形	dalingxing dlx lansedalingxing lanselingxing lingxing lsdlx lslx lx 大菱形 菱形 蓝色大菱形 蓝色菱形
+🔸	小方片	chengsexiaolingxing csxlx jhsxlx jsxlx juhuangsexiaolingxing jusexiaolingxing xfp xiaofangpian xiaolingxing xlx 小方片 小菱形 橘色小菱形 橘黄色小菱形 橙色小菱形
+🔹	小方片	lansexiaolingxing lsxlx xfp xiaofangpian xiaolingxing xlx 小方片 小菱形 蓝色小菱形
+🔺	三角	hongsezhengsanjiao hszsj sanjiao sanjiaoxing sj sjx zhengsanjiao zsj 三角 三角形 正三角 红色正三角
+🔻	三角	daosanjiao dsj hongsedaosanjiao hsdsj sanjiao sanjiaoxing sj sjx 三角 三角形 倒三角 红色倒三角
+🔳	方形按钮	baibianxianfangxinganniu baibianxianzhengfangxinganniu baisefangxinganniu baisezhengfangxinganniu baixianfangxinganniu baixianzhengfangxinganniu bbxfxan bbxzfxan bsfxan bszfxan bxfxan bxzfxan fangxinganniu fxan 方形按钮 白线方形按钮 白线正方形按钮 白色方形按钮 白色正方形按钮 白边线方形按钮 白边线正方形按钮
+🔲	方形按钮	fangxinganniu fxan hbxfxan hbxzfxan heibianxianfangxinganniu heibianxianzhengfangxinganniu heisefangxinganniu heisezhengfangxinganniu heixianfangxinganniu heixianzhengfangxinganniu hsfxan hszfxan hxfxan hxzfxan 方形按钮 黑线方形按钮 黑线正方形按钮 黑色方形按钮 黑色正方形按钮 黑边线方形按钮 黑边线正方形按钮
+🏁	格子旗	geziqi gzq zd zdq zhongdian zhongdianqi 格子旗 终点 终点旗
+🚩	旗帜	hongseqizhi hsqz qgsdqz qgsdsjq qiganshangdeqizhi qiganshangdesanjiaoqi qizhi qizi qz sanjiaoqi sjq 三角旗 旗子 旗帜 旗杆上的三角旗 旗杆上的旗帜 红色旗帜
+🎌	交叉旗	jcq jiaochaqi 交叉旗
+🏴	举黑旗	heiqi heiseqi heiseqizhi heiseqizi hq hsq hsqz jhq juheiqi 举黑旗 黑旗 黑色旗 黑色旗子 黑色旗帜
+🏳	举白旗	baiqi baiseqizhi baiseqizi bq bsqz jbq jubaiqi renshu renshule rs rsl tj toujiang 举白旗 投降 白旗 白色旗子 白色旗帜 认输 认输了
+🏳️‍🌈	同性旗	caihongqi chq tongxingqi txq 同性旗 彩虹旗
+🏴‍☠️	海盗	haidao haidaoqi haizei haizeiqi hd hdq hz hzq 海盗 海盗旗 海贼 海贼旗
+🇦🇨	阿森松岛	asensong asensongdao ass assd 阿森松 阿森松岛
+🇦🇩	安道尔	ade adegg andaoer andaoergongguo 安道尔 安道尔公国
+🇦🇪	阿拉伯联合酋长国	alabo alabolianheqiuchangguo alb alblhqcg 阿拉伯 阿拉伯联合酋长国
+🇦🇫	阿富汗	afh afuhan 阿富汗
+🇦🇬	安提瓜和巴布达	ab anba antiguahebabuda atghbbd 安巴 安提瓜和巴布达
+🇦🇮	安圭拉	agl anguila 安圭拉
+🇦🇱	阿尔巴尼亚	aebny aebnyghg aerbaniya aerbaniyagongheguo 阿尔巴尼亚 阿尔巴尼亚共和国
+🇦🇲	亚美尼亚	yameiniya yameiniyagongheguo ymny ymnyghg 亚美尼亚 亚美尼亚共和国
+🇦🇴	安哥拉	agl aglghg angela angelagongheguo 安哥拉 安哥拉共和国
+🇦🇶	南极洲	nanjizhou njz 南极洲
+🇦🇷	阿根廷	agenting agentinggongheguo agt agtghg 阿根廷 阿根廷共和国
+🇦🇸	美属萨摩亚	dongsamoya dsmy meishusamoya mssmy 东萨摩亚 美属萨摩亚
+🇦🇹	奥地利	adl adlghg aodeli aodeligongheguo 奥地利 奥地利共和国
+🇦🇼	阿鲁巴	alb aluba 阿鲁巴
+🇦🇽	奥兰	aheweinanma ahwnm al alqd aolan aolanqundao 奥兰 奥兰群岛 阿赫韦南马
+🇦🇿	阿塞拜疆	asaibaijiang asaibaijianggongheguo asbj asbjghg 阿塞拜疆 阿塞拜疆共和国
+🇧🇦	波斯尼亚和黑塞哥维那	bh bohei bosiniyaheheisaigeweina bsnyhhsgwn 波斯尼亚和黑塞哥维那 波黑
+🇧🇧	巴巴多斯	babaduosi bbds 巴巴多斯
+🇧🇩	孟加拉国	mengjiala mengjialaguo mjl mjlg 孟加拉 孟加拉国
+🇧🇪	比利时	bilishi bilishiwangguo bls blswg 比利时 比利时王国
+🇧🇫	布基纳法索	bjnfs bujinafasuo 布基纳法索
+🇧🇬	保加利亚	baojialiya baojialiyagongheguo bjly bjlyghg 保加利亚 保加利亚共和国
+🇧🇭	巴林	balin balinwangguo bl blwg 巴林 巴林王国
+🇧🇮	布隆迪	bld bldghg bulongdi bulongdigongheguo 布隆迪 布隆迪共和国
+🇧🇯	贝宁	beining beininggongheguo bn bnghg 贝宁 贝宁共和国
+🇧🇱	圣巴泰勒米	sbtlm shengbatailemi 圣巴泰勒米
+🇧🇲	百慕大	baimuda bmd 百慕大
+🇧🇳	文莱	wenlai wenlaidalusalanguo wl wldlslg 文莱 文莱达鲁萨兰国
+🇧🇴	玻利维亚	blwy blwyg boliweiya boliweiyaguo dmzblwyg duominzuboliweiyaguo 多民族玻利维亚国 玻利维亚 玻利维亚国
+🇧🇶	荷属加勒比区	heshujialebiqu hsjlbq 荷属加勒比区
+🇧🇷	巴西	baxi baxilianbang baxilianbanggongheguo bx bxlb bxlbghg 巴西 巴西联邦 巴西联邦共和国
+🇧🇸	巴哈马	bahama bahamaguo bhm bhmg 巴哈马 巴哈马国
+🇧🇹	不丹	bd bdwg budan budanwangguo 不丹 不丹王国
+🇧🇻	布韦岛	buweidao bwd 布韦岛
+🇧🇼	博茨瓦纳	bcwn bcwnghg bociwana bociwanagongheguo 博茨瓦纳 博茨瓦纳共和国
+🇧🇾	白俄罗斯	baie baieluosi be bels 白俄 白俄罗斯
+🇧🇿	伯利兹	blz bolizi 伯利兹
+🇨🇦	加拿大	jianada jnd 加拿大
+🇨🇨	科科斯（基林）群岛	kekesi kekesijilinqundao kks kksjlqd 科科斯 科科斯（基林）群岛
+🇨🇩	刚果（金）	gangguo gangguojin gg ggj 刚果 刚果金 刚果（金）
+🇨🇬	刚果	gangguo gangguobu gg ggb 刚果 刚果布 刚果（布）
+🇨🇫	中非共和国	zf zfghg zhongfei zhongfeigongheguo 中非 中非共和国
+🇨🇭	瑞士	rs rslb ruishi ruishilianbang 瑞士 瑞士联邦
+🇨🇮	科特迪瓦	ketediwa ketediwagongheguo ktdw ktdwghg 科特迪瓦 科特迪瓦共和国
+🇨🇰	库克群岛	kkqd kukequndao 库克群岛
+🇨🇱	智利	zhili zhiligongheguo zl zlghg 智利 智利共和国
+🇨🇲	喀麦隆	kamailong kamailonggongheguo kml kmlghg 喀麦隆 喀麦隆共和国
+🇨🇳	中国	hongqi hq wuxinghongqi wxhq zg zhongguo zhonghuarenmingongheguo zhrmghg 中华人民共和国 中国 五星红旗 红旗
+🇨🇴	哥伦比亚	gelunbiya gelunbiyagongheguo glby glbyghg 哥伦比亚 哥伦比亚共和国
+🇨🇵	克利珀顿岛	kelipodundao klpdd 克利珀顿岛
+🇨🇷	哥斯达黎加	gesidalijia gesidalijiagongheguo gsdlj gsdljghg 哥斯达黎加 哥斯达黎加共和国
+🇨🇺	古巴	gb gbghg guba gubagongheguo 古巴 古巴共和国
+🇨🇻	佛得角	fdj fdjghg fodejiao fodejiaogongheguo 佛得角 佛得角共和国
+🇨🇼	库拉索	kls kulasuo 库拉索
+🇨🇽	圣诞岛	sdd shengdandao 圣诞岛
+🇨🇾	塞浦路斯	saipulusi saipulusigongheguo spls splsghg 塞浦路斯 塞浦路斯共和国
+🇨🇿	捷克	jieke jiekegongheguo jk jkghg 捷克 捷克共和国
+🇩🇪	德国	deguo deyizhi deyizhilianbang deyizhilianbanggongheguo dg dyz dyzlb dyzlbghg 德国 德意志 德意志联邦 德意志联邦共和国
+🇩🇬	迪戈加西亚岛	dgjxyd digejiaxiyadao 迪戈加西亚岛
+🇩🇯	吉布提	jbt jbtghg jibuti jibutigongheguo 吉布提 吉布提共和国
+🇩🇰	丹麦	danmai dm 丹麦
+🇩🇲	多米尼克	dmnk dmnkg duominike duominikeguo 多米尼克 多米尼克国
+🇩🇴	多米尼加共和国	dmnjghg duominijiagongheguo 多米尼加共和国
+🇩🇿	阿尔及利亚	aejly aejlymzrmghg aerjiliya aerjiliyaminzhurenmingongheguo 阿尔及利亚 阿尔及利亚民主人民共和国
+🇪🇦	休达及梅利利亚	meililiya mlly xd xdhmlly xdjmlly xiuda xiudahemeililiya xiudajimeililiya 休达 休达及梅利利亚 休达和梅利利亚 梅利利亚
+🇪🇨	厄瓜多尔	egde egdeghg eguaduoer eguaduoergongheguo 厄瓜多尔 厄瓜多尔共和国
+🇪🇪	爱沙尼亚	aishaniya aishaniyagongheguo asny asnyghg 爱沙尼亚 爱沙尼亚共和国
+🇪🇬	埃及	aiji aj 埃及
+🇪🇭	西撒哈拉	xisahala xshl 西撒哈拉
+🇪🇷	厄立特里亚	eliteliya eliteliyaguo eltly eltlyg 厄立特里亚 厄立特里亚国
+🇪🇸	西班牙	xby xbywg xibanya xibanyawangguo 西班牙 西班牙王国
+🇪🇹	埃塞俄比亚	aisaiebiya aisaiebiyalianbangminzhugongheguo aseby asebylbmzghg 埃塞俄比亚 埃塞俄比亚联邦民主共和国
+🇪🇺	欧盟	om oumeng ouzhoulianmeng ozlm 欧洲联盟 欧盟
+🇫🇮	芬兰	fenlan fenlangongheguo fl flghg 芬兰 芬兰共和国
+🇫🇯	斐济	feiji feijigongheguo fj fjghg 斐济 斐济共和国
+🇫🇰	福克兰群岛	fklqd fukelanqundao maerweinasiqundao mewnsqd 福克兰群岛 马尔维纳斯群岛
+🇫🇲	密克罗尼西亚	mikeluonixiya mklnxy 密克罗尼西亚
+🇫🇴	法罗群岛	faluoqundao flqd 法罗群岛
+🇫🇷	法国	faguo falanxi falanxigongheguo fg flx flxghg 法兰西 法兰西共和国 法国
+🇬🇦	加蓬	jiapeng jp 加蓬
+🇬🇧	英国	dabuliedianjibeiaierlanlianhewangguo dbldjbaellhwg yg yingguo yinglun yl 大不列颠及北爱尔兰联合王国 英伦 英国
+🇬🇩	格林纳达	gelinnada glnd 格林纳达
+🇬🇪	格鲁吉亚	gelujiya gljy 格鲁吉亚
+🇬🇫	法属圭亚那	fashuguiyana fsgyn 法属圭亚那
+🇬🇬	根西岛	genxidao gxd 根西岛
+🇬🇭	加纳	jiana jianagongheguo jn jnghg 加纳 加纳共和国
+🇬🇮	直布罗陀	zblt zhibuluotuo 直布罗陀
+🇬🇱	格陵兰	gelinglan gll 格陵兰
+🇬🇲	冈比亚	gangbiya gangbiyagongheguo gby gbyghg 冈比亚 冈比亚共和国
+🇬🇳	几内亚	jineiya jineiyagongheguo jny jnyghg 几内亚 几内亚共和国
+🇬🇵	瓜德罗普	gdlp guadeluopu 瓜德罗普
+🇬🇶	赤道几内亚	cdjny chidaojineiya 赤道几内亚
+🇬🇷	希腊	xila xilagongheguo xl xlghg 希腊 希腊共和国
+🇬🇸	南乔治亚和南桑威奇群岛	nanqiaozhiyahenansangweiqiqundao nqzyhnswqqd 南乔治亚和南桑威奇群岛
+🇬🇹	危地马拉	wdml weidemala 危地马拉
+🇬🇺	关岛	gd guandao 关岛
+🇬🇼	几内亚比绍	jineiyabishao jineiyabishaogongheguo jnybs jnybsghg 几内亚比绍 几内亚比绍共和国
+🇬🇾	圭亚那	guiyana guiyanahezuogongheguo gyn gynhzghg 圭亚那 圭亚那合作共和国
+🇭🇰	中国香港特别行政区	xg xgtbhzq xianggang xianggangtebiehangzhengqu zgxg zgxgtbhzq zhongguoxianggang zhongguoxianggangtebiehangzhengqu 中国香港 中国香港特别行政区 香港 香港特别行政区
+🇭🇲	赫德岛和麦克唐纳群岛	hddhmktnqd hededaohemaiketangnaqundao 赫德岛和麦克唐纳群岛
+🇭🇳	洪都拉斯	hdls hdlsghg hongdoulasi hongdoulasigongheguo 洪都拉斯 洪都拉斯共和国
+🇭🇷	克罗地亚	keluodeya keluodeyagongheguo kldy kldyghg 克罗地亚 克罗地亚共和国
+🇭🇹	海地	haide haidegongheguo hd hdghg 海地 海地共和国
+🇭🇺	匈牙利	xiongyali xyl 匈牙利
+🇮🇨	加那利群岛	jianaliqundao jnlqd 加那利群岛
+🇮🇩	印度尼西亚	ydnxy ydnxyghg yindunixiya yindunixiyagongheguo 印度尼西亚 印度尼西亚共和国
+🇮🇪	爱尔兰	ael aelghg aierlan aierlangongheguo 爱尔兰 爱尔兰共和国
+🇮🇱	以色列	yiselie yiselieguo ysl yslg 以色列 以色列国
+🇮🇲	马恩岛	maendao med 马恩岛
+🇮🇳	印度	yd ydghg yindu yindugongheguo 印度 印度共和国
+🇮🇴	英属印度洋领地	yingshuyinduyanglingde ysydyld 英属印度洋领地
+🇮🇶	伊拉克	yilake yilakegongheguo ylk ylkghg 伊拉克 伊拉克共和国
+🇮🇷	伊朗	yilang yilangyisilangongheguo yl ylyslghg 伊朗 伊朗伊斯兰共和国
+🇮🇸	冰岛	bd bingdao 冰岛
+🇮🇹	意大利	ydl ydlghg yidali yidaligongheguo 意大利 意大利共和国
+🇯🇪	泽西岛	zexi zexidao zx zxd 泽西 泽西岛
+🇯🇲	牙买加	yamaijia ymj 牙买加
+🇯🇴	约旦	yd ydhxmwg yuedan yuedanhaximuwangguo 约旦 约旦哈希姆王国
+🇯🇵	日本	rb rbg riben ribenguo 日本 日本国
+🇰🇪	肯尼亚	kenniya kenniyagongheguo kny knyghg 肯尼亚 肯尼亚共和国
+🇰🇬	吉尔吉斯斯坦	jejsghg jejsst jierjisigongheguo jierjisisitan 吉尔吉斯共和国 吉尔吉斯斯坦
+🇰🇭	柬埔寨	jbz jbzwg jianbuzhai jianbuzhaiwangguo 柬埔寨 柬埔寨王国
+🇰🇮	基里巴斯	jilibasi jilibasigongheguo jlbs jlbsghg 基里巴斯 基里巴斯共和国
+🇰🇲	科摩罗	kemoluo kemoluolianmeng kml kmllm 科摩罗 科摩罗联盟
+🇰🇳	圣基茨和尼维斯	shengjiciheniweisi sjchnws 圣基茨和尼维斯
+🇰🇵	朝鲜	bcx beichaoxian beihan bh chaoxian cx 北朝鲜 北韩 朝鲜
+🇰🇷	韩国	hanguo hg nanchaoxian nanhan ncx nh 南朝鲜 南韩 韩国
+🇰🇼	科威特	keweite keweiteguo kwt kwtg 科威特 科威特国
+🇰🇾	开曼群岛	kaimanqundao kmqd 开曼群岛
+🇰🇿	哈萨克斯坦	hasakesitan hasakesitangongheguo hskst hskstghg 哈萨克斯坦 哈萨克斯坦共和国
+🇱🇦	老挝	laowo laoworenminminzhugongheguo lw lwrmmzghg 老挝 老挝人民民主共和国
+🇱🇧	黎巴嫩	lbn lbnghg libanen libanengongheguo 黎巴嫩 黎巴嫩共和国
+🇱🇨	圣卢西亚	shengluxiya slxy 圣卢西亚
+🇱🇮	列支敦士登	liezhidunshideng liezhidunshidenggongguo lzdsd lzdsdgg 列支敦士登 列支敦士登公国
+🇱🇰	斯里兰卡	sililanka sililankaminzhushehuizhuyigongheguo sllk sllkmzshzyghg 斯里兰卡 斯里兰卡民主社会主义共和国
+🇱🇷	利比里亚	lbly lblyghg libiliya libiliyagongheguo 利比里亚 利比里亚共和国
+🇱🇸	莱索托	laisuotuo laisuotuowangguo lst lstwg 莱索托 莱索托王国
+🇱🇹	立陶宛	litaowan litaowangongheguo ltw ltwghg 立陶宛 立陶宛共和国
+🇱🇺	卢森堡	lsb lsbdgg lusenbao lusenbaodagongguo 卢森堡 卢森堡大公国
+🇱🇻	拉脱维亚	latuoweiya latuoweiyagongheguo ltwy ltwyghg 拉脱维亚 拉脱维亚共和国
+🇱🇾	利比亚	lby lbyg libiya libiyaguo 利比亚 利比亚国
+🇲🇦	摩洛哥	mlg mlgwg moluoge moluogewangguo 摩洛哥 摩洛哥王国
+🇲🇨	摩纳哥	mng mnggg monage monagegongguo 摩纳哥 摩纳哥公国
+🇲🇩	摩尔多瓦	medw medwghg moerduowa moerduowagongheguo 摩尔多瓦 摩尔多瓦共和国
+🇲🇪	黑山	heishan hs 黑山
+🇲🇫	法属圣马丁	fashushengmading fssmd 法属圣马丁
+🇲🇬	马达加斯加	madajiasijia madajiasijiagongheguo mdjsj mdjsjghg 马达加斯加 马达加斯加共和国
+🇲🇭	马绍尔群岛	mashaoerqundao mseqd 马绍尔群岛
+🇲🇰	北马其顿	beimaqidun beimaqidungongheguo bmqd bmqdghg 北马其顿 北马其顿共和国
+🇲🇱	马里	mali maligongheguo ml mlghg 马里 马里共和国
+🇲🇲	缅甸	md mdlb mdlbghg miandian miandianlianbang miandianlianbanggongheguo 缅甸 缅甸联邦 缅甸联邦共和国
+🇲🇳	蒙古	menggu mengguguo mg mgg 蒙古 蒙古国
+🇲🇴	中国澳门特别行政区	am amtbhzq aomen aomentebiehangzhengqu zgam zgamtbhzq zhongguoaomen zhongguoaomentebiehangzhengqu 中国澳门 中国澳门特别行政区 澳门 澳门特别行政区
+🇲🇵	北马里亚纳群岛	beimaliyanaqundao bmlynqd 北马里亚纳群岛
+🇲🇶	马提尼克	matinike mtnk 马提尼克
+🇲🇷	毛里塔尼亚	maolitaniya maolitaniyayisilangongheguo mltny mltnyyslghg 毛里塔尼亚 毛里塔尼亚伊斯兰共和国
+🇲🇸	蒙特塞拉特	mengtesailate mtslt 蒙特塞拉特
+🇲🇹	马耳他	maerta maertagongheguo met metghg 马耳他 马耳他共和国
+🇲🇺	毛里求斯	maoliqiusi maoliqiusigongheguo mlqs mlqsghg 毛里求斯 毛里求斯共和国
+🇲🇻	马尔代夫	maerdaifu maerdaifugongheguo medf medfghg 马尔代夫 马尔代夫共和国
+🇲🇼	马拉维	malawei malaweigongheguo mlw mlwghg 马拉维 马拉维共和国
+🇲🇽	墨西哥	moxige moxigehezhongguo mxg mxghzg 墨西哥 墨西哥合众国
+🇲🇾	马来西亚	malaixiya mlxy 马来西亚
+🇲🇿	莫桑比克	mosangbike mosangbikegongheguo msbk msbkghg 莫桑比克 莫桑比克共和国
+🇳🇦	纳米比亚	namibiya namibiyagongheguo nmby nmbyghg 纳米比亚 纳米比亚共和国
+🇳🇨	新喀里多尼亚	xinkaliduoniya xkldny 新喀里多尼亚
+🇳🇪	尼日尔	nirier niriergongheguo nre nreghg 尼日尔 尼日尔共和国
+🇳🇫	诺福克岛	nfkd nuofukedao 诺福克岛
+🇳🇬	尼日利亚	niriliya niriliyalianbang niriliyalianbanggongheguo nrly nrlylb nrlylbghg 尼日利亚 尼日利亚联邦 尼日利亚联邦共和国
+🇳🇮	尼加拉瓜	nijialagua nijialaguagongheguo njlg njlgghg 尼加拉瓜 尼加拉瓜共和国
+🇳🇱	荷兰	helan hl ndl nidelan 尼德兰 荷兰
+🇳🇴	挪威	nuowei nuoweiwangguo nw nwwg 挪威 挪威王国
+🇳🇵	尼泊尔	nbe niboer 尼泊尔
+🇳🇷	瑙鲁	naolu naolugongheguo nl nlghg 瑙鲁 瑙鲁共和国
+🇳🇺	纽埃	na niuai 纽埃
+🇳🇿	新西兰	xinxilan xxl 新西兰
+🇴🇲	阿曼	am aman amansudanguo amsdg 阿曼 阿曼苏丹国
+🇵🇦	巴拿马	banama banamagongheguo bnm bnmghg 巴拿马 巴拿马共和国
+🇵🇪	秘鲁	milu milugongheguo ml mlghg 秘鲁 秘鲁共和国
+🇵🇫	法属波利尼西亚	fashubolinixiya fsblnxy 法属波利尼西亚
+🇵🇬	巴布亚新几内亚	babuyaxinjineiya babuyaxinjineiyaduliguo bbyxjny bbyxjnydlg 巴布亚新几内亚 巴布亚新几内亚独立国
+🇵🇭	菲律宾	feilvbin feilvbingongheguo flb flbghg 菲律宾 菲律宾共和国
+🇵🇰	巴基斯坦	bajisitan bajisitanyisilangongheguo bjst bjstyslghg 巴基斯坦 巴基斯坦伊斯兰共和国
+🇵🇱	波兰	bl blghg bolan bolangongheguo 波兰 波兰共和国
+🇵🇲	圣皮埃尔和密克隆群岛	shengpiaierhemikelongqundao spaehmklqd 圣皮埃尔和密克隆群岛
+🇵🇳	皮特凯恩群岛	pitekaienqundao ptkeqd 皮特凯恩群岛
+🇵🇷	波多黎各	bdlg boduolige 波多黎各
+🇵🇸	巴勒斯坦领土	balesitanlingtu blstlt 巴勒斯坦领土
+🇵🇹	葡萄牙	pty ptyghg putaoya putaoyagongheguo 葡萄牙 葡萄牙共和国
+🇵🇼	帕劳	palao palaogongheguo pl plghg 帕劳 帕劳共和国
+🇵🇾	巴拉圭	balagui balaguigongheguo blg blgghg 巴拉圭 巴拉圭共和国
+🇶🇦	卡塔尔	kataer kataerguo kte kteg 卡塔尔 卡塔尔国
+🇷🇪	留尼汪	liuniwang lnw 留尼汪
+🇷🇴	罗马尼亚	lmny luomaniya 罗马尼亚
+🇷🇸	塞尔维亚	saierweiya saierweiyagongheguo sewy sewyghg 塞尔维亚 塞尔维亚共和国
+🇷🇺	俄罗斯	eg eguo els elslb eluosi eluosilianbang 俄国 俄罗斯 俄罗斯联邦
+🇷🇼	卢旺达	luwangda luwangdagongheguo lwd lwdghg 卢旺达 卢旺达共和国
+🇸🇦	沙特	shate shatealabo shatealabowangguo st stalb stalbwg 沙特 沙特阿拉伯 沙特阿拉伯王国
+🇸🇧	所罗门群岛	slmqd suoluomenqundao 所罗门群岛
+🇸🇨	塞舌尔	saisheer saisheergongheguo sse sseghg 塞舌尔 塞舌尔共和国
+🇸🇩	苏丹	sd sdghg sudan sudangongheguo 苏丹 苏丹共和国
+🇸🇪	瑞典	rd rdwg ruidian ruidianwangguo 瑞典 瑞典王国
+🇸🇬	新加坡	xinjiapo xinjiapogongheguo xjp xjpghg 新加坡 新加坡共和国
+🇸🇭	圣赫勒拿	shenghelena shln 圣赫勒拿
+🇸🇮	斯洛文尼亚	siluowenniya siluowenniyagongheguo slwny slwnyghg 斯洛文尼亚 斯洛文尼亚共和国
+🇸🇯	斯瓦尔巴和扬马延	siwaerbaheyangmayan swebhymy 斯瓦尔巴和扬马延
+🇸🇰	斯洛伐克	siluofake siluofakegongheguo slfk slfkghg 斯洛伐克 斯洛伐克共和国
+🇸🇱	塞拉利昂	sailaliang sailalianggongheguo slla sllaghg 塞拉利昂 塞拉利昂共和国
+🇸🇲	圣马力诺	shengmalinuo shengmalinuogongheguo smln smlnghg 圣马力诺 圣马力诺共和国
+🇸🇳	塞内加尔	saineijiaer saineijiaergongheguo snje snjeghg 塞内加尔 塞内加尔共和国
+🇸🇴	索马里	sml smllb smllbghg suomali suomalilianbang suomalilianbanggongheguo 索马里 索马里联邦 索马里联邦共和国
+🇸🇷	苏里南	sln slnghg sulinan sulinangongheguo 苏里南 苏里南共和国
+🇸🇸	南苏丹	nansudan nansudangongheguo nsd nsdghg 南苏丹 南苏丹共和国
+🇸🇹	圣多美和普林西比	sdmhplxb sdmhplxbmzghg shengduomeihepulinxibi shengduomeihepulinxibiminzhugongheguo 圣多美和普林西比 圣多美和普林西比民主共和国
+🇸🇻	萨尔瓦多	saerwaduo saerwaduogongheguo sewd sewdghg 萨尔瓦多 萨尔瓦多共和国
+🇸🇽	荷属圣马丁	heshushengmading hssmd shengmading smd 圣马丁 荷属圣马丁
+🇸🇾	叙利亚	alaboxuliyagongheguo albxlyghg xly xlyghg xuliya xuliyagongheguo 叙利亚 叙利亚共和国 阿拉伯叙利亚共和国
+🇸🇿	斯威士兰	siweishilan siweishilanwangguo swsl swslwg 斯威士兰 斯威士兰王国
+🇹🇦	特里斯坦-达库尼亚群岛	telisitandakuniya telisitandakuniyaqundao tlstdkny tlstdknyqd 特里斯坦-达库尼亚 特里斯坦-达库尼亚群岛
+🇹🇨	特克斯和凯科斯群岛	tekesihekaikesiqundao tkshkksqd 特克斯和凯科斯群岛
+🇹🇩	乍得	zd zdghg zhade zhadegongheguo 乍得 乍得共和国
+🇹🇫	法属南部领地	fashunanbulingde fsnbld 法属南部领地
+🇹🇬	多哥	dg dgghg duoge duogegongheguo 多哥 多哥共和国
+🇹🇭	泰国	taiguo taiwangguo tg twg xianluo xl 暹罗 泰国 泰王国
+🇹🇯	塔吉克斯坦	tajikesitan tajikesitangongheguo tjkst tjkstghg 塔吉克斯坦 塔吉克斯坦共和国
+🇹🇰	托克劳	tkl tuokelao 托克劳
+🇹🇱	东帝汶	ddw ddwmzghg dongdiwen dongdiwenminzhugongheguo 东帝汶 东帝汶民主共和国
+🇹🇲	土库曼斯坦	tkmst tukumansitan 土库曼斯坦
+🇹🇳	突尼斯	tns tnsghg tunisi tunisigongheguo 突尼斯 突尼斯共和国
+🇹🇴	汤加	tangjia tangjiawangguo tj tjwg 汤加 汤加王国
+🇹🇷	土耳其	teq teqghg tuerqi tuerqigongheguo 土耳其 土耳其共和国
+🇹🇹	特立尼达和多巴哥	telinidaheduobage telinidaheduobagegongheguo tlndhdbg tlndhdbgghg 特立尼达和多巴哥 特立尼达和多巴哥共和国
+🇹🇻	图瓦卢	tuwalu twl 图瓦卢
+🇹🇿	坦桑尼亚	tansangniya tansangniyalianhegongheguo tsny tsnylhghg 坦桑尼亚 坦桑尼亚联合共和国
+🇺🇦	乌克兰	wkl wukelan 乌克兰
+🇺🇬	乌干达	wgd wgdghg wuganda wugandagongheguo 乌干达 乌干达共和国
+🇺🇲	美国本土外小岛屿	meiguobentuwaixiaodaoyu mgbtwxdy 美国本土外小岛屿
+🇺🇳	联合国	lhg lianheguo 联合国
+🇺🇸	美国	meiguo meilijian meilijianhezhongguo mg mlj mljhzg xingtiaoqi xtq 星条旗 美利坚 美利坚合众国 美国
+🇺🇾	乌拉圭	wlg wlgdaghg wulagui wulaguidongangongheguo 乌拉圭 乌拉圭东岸共和国
+🇺🇿	乌兹别克斯坦	wuzibiekesitan wuzibiekesitangongheguo wzbkst wzbkstghg 乌兹别克斯坦 乌兹别克斯坦共和国
+🇻🇦	梵蒂冈	fandigang fandigangchengguo fdg fdgcg 梵蒂冈 梵蒂冈城国
+🇻🇨	圣文森特和格林纳丁斯	shengwensentehegelinnadingsi swsthglnds 圣文森特和格林纳丁斯
+🇻🇪	委内瑞拉	weineiruila weineiruilaboliwaergongheguo wnrl wnrlblweghg 委内瑞拉 委内瑞拉玻利瓦尔共和国
+🇻🇬	英属维尔京群岛	yingshuweierjingqundao yswejqd 英属维尔京群岛
+🇻🇮	美属维尔京群岛	meishuweierjingqundao mswejqd 美属维尔京群岛
+🇻🇳	越南	yn ynshzyghg yuenan yuenanshehuizhuyigongheguo 越南 越南社会主义共和国
+🇻🇺	瓦努阿图	wanuatu wanuatugongheguo wnat wnatghg 瓦努阿图 瓦努阿图共和国
+🇼🇫	瓦利斯和富图纳	walisihefutuna wlshftn 瓦利斯和富图纳
+🇼🇸	萨摩亚	samoya samoyaduliguo smy smydlg 萨摩亚 萨摩亚独立国
+🇽🇰	科索沃	kesuowo kesuowogongheguo ksw kswghg 科索沃 科索沃共和国
+🇾🇪	也门	yemen yemengongheguo ym ymghg 也门 也门共和国
+🇾🇹	马约特	mayuete myt 马约特
+🇿🇦	南非	nanfei nanfeigongheguo nf nfghg 南非 南非共和国
+🇿🇲	赞比亚	zanbiya zanbiyagongheguo zby zbyghg 赞比亚 赞比亚共和国
+🇿🇼	津巴布韦	jbbw jbbwghg jinbabuwei jinbabuweigongheguo 津巴布韦 津巴布韦共和国
+🏴󠁧󠁢󠁥󠁮󠁧󠁿	英格兰	ygl yinggelan 英格兰
+🏴󠁧󠁢󠁳󠁣󠁴󠁿	苏格兰	sgl sugelan 苏格兰
+🏴󠁧󠁢󠁷󠁬󠁳󠁿	威尔士	weiershi wes 威尔士

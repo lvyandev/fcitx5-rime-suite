@@ -1,0 +1,4 @@
+patch:
+  # 英文派生规则适配小鹤双拼
+  speller/algebra:
+    __include: melt_eng.schema.yaml:/algebra_double_pinyin_flypy
