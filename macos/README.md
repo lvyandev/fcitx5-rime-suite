@@ -8,7 +8,7 @@
 
 | 文件 | 作用 |
 | :--- | :--- |
-| `helper/Fcitx5Helper.swift` | 原生 AppKit/Carbon 驻留伴侣 (v3.2)：按 App 自动切中英、Liquid Glass HUD、`双击 ⌥` Spotlight 随手查、TSM Port-7 防假切、`SecureEventInput` 泄露告警、划词 AI、`⌃⌥H` 离线 Apple Vision 截图 OCR & 译英、`Shift+BackSpace` 一键撤回重选、`⌃⌥V` 语音指令与选区口头改写、动态远控 `⌃⌥Space`、SSE 云剪贴板 |
+| `helper/Fcitx5Helper.swift` | 原生 AppKit/Carbon 驻留伴侣 (v3.3)：极简 4 入口无痛热键（`⌥Space` 万能指挥栏、`⌥V` 云剪贴板+离线 Vision OCR、`双击 ⌃` 语音指令、`双击 ⌥` Spotlight 随手查，均由 `~/.config/fcitx5-hotkeys.conf` 3s 热重载）、按 App 自动切中英、Liquid Glass HUD、TSM Port-7 防假切、`SecureEventInput` 泄露告警、`Shift+BackSpace` 一键撤回重选、动态远控 `⌃⌥Space` |
 | `scripts/fcitx5-ai-bridge` | 仅监听 `127.0.0.1:19876` 的本地桥接服务 (v5.1)：OpenAI 兼容 LLM 代理（翻译 / 纠错自动回写 `ai_typo_feedback.jsonl` / 语音指令 `/voice-command` / 随手查 `/ask`）+ `clip-hub` SSE 实时推送长连接 |
 | `scripts/rime-sync` | 纯系统 `/usr/bin/curl` + `/usr/bin/python3` WebDAV 双向同步（凭据通过 `curl -K -` stdin 传入不落 argv，同步词频、动态变量模板 `rime_templates.txt`、纠错反馈 `ai_typo_feedback.jsonl`，支持 `meta/revision.txt` 1 秒快检跳过与 SHA-256 差量重部署） |
 | `scripts/fcitx5-theme` | 终端一键切换皮肤、横竖排布局与预编辑模式（`fcitx5-theme list`） |
@@ -17,6 +17,7 @@
 | `webpanel/custom.css` & `themes/` | 4 套自适应日夜主题：`liquid-blue`（macOS 26 液态玻璃）、`clean-blue`、`wetype-pro`、`apple-tahoe` |
 | `config/karabiner-rules.json` | Karabiner-Elements 复杂规则：短按 `CapsLock` 切输入法 / 长按大写锁定、RustDesk 窗口内穿透 `⌃⌥Space`、中文态成对符号自动补全 |
 | `config/fcitx5-app-rules.conf` | 按 Bundle ID 自动切换 `en` (ABC) / `zh` (Fcitx5) 规则，修改后热生效 |
+| `config/fcitx5-hotkeys.conf` | 全局热键配置文件（默认 `⌥Space` / `⌥V` / `双击 ⌃` / `双击 ⌥`，可选解锁独立 `translate`/`polish` 等直达键，保存后 3 秒热重载） |
 
 ---
 

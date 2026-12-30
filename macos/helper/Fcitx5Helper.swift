@@ -970,6 +970,7 @@ final class VoiceDictationController {
     }
 
     var active: Bool { isListening }
+    var stopHint: String = "双击 ⌃"
 
     func toggle() {
         if isListening {
@@ -1037,7 +1038,7 @@ final class VoiceDictationController {
             return
         }
 
-        hud.showMessage("🎙️ 正在聆听…（再按 ⌃⌥V 或停顿结束）", dotColor: .systemRed, duration: 0)
+        hud.showMessage("🎙️ 正在聆听…（再次 \(stopHint) 或停顿结束）", dotColor: .systemRed, duration: 0)
         resetSilenceTimer(seconds: 6.0)
 
         self.task = recognizer.recognitionTask(with: req) { [weak self] result, error in
@@ -1093,6 +1094,145 @@ final class VoiceDictationController {
     }
 }
 
+enum HotkeyTrigger: Equatable {
+    case disabled
+    case carbon(keyCode: UInt32, modifiers: UInt32, display: String)
+    case doubleOpt
+    case doubleCtrl
+
+    var displayLabel: String {
+        switch self {
+        case .disabled: return ""
+        case .carbon(_, _, let d): return d
+        case .doubleOpt: return "双击 ⌥"
+        case .doubleCtrl: return "双击 ⌃"
+        }
+    }
+
+    static let keyCodeTable: [String: (UInt32, String)] = [
+        "a": (0, "A"), "s": (1, "S"), "d": (2, "D"), "f": (3, "F"), "h": (4, "H"),
+        "g": (5, "G"), "z": (6, "Z"), "x": (7, "X"), "c": (8, "C"), "v": (9, "V"),
+        "b": (11, "B"), "q": (12, "Q"), "w": (13, "W"), "e": (14, "E"), "r": (15, "R"),
+        "y": (16, "Y"), "t": (17, "T"),
+        "1": (18, "1"), "2": (19, "2"), "3": (20, "3"), "4": (21, "4"),
+        "6": (22, "6"), "5": (23, "5"), "equal": (24, "="), "=": (24, "="),
+        "9": (25, "9"), "7": (26, "7"), "minus": (27, "-"), "-": (27, "-"),
+        "8": (28, "8"), "0": (29, "0"), "]": (30, "]"), "o": (31, "O"),
+        "u": (32, "U"), "[": (33, "["), "i": (34, "I"), "p": (35, "P"),
+        "return": (36, "↩"), "enter": (36, "↩"), "l": (37, "L"), "j": (38, "J"),
+        "'": (39, "'"), "k": (40, "K"), "semicolon": (41, ";"), ";": (41, ";"),
+        "\\": (42, "\\"), "comma": (43, ","), ",": (43, ","), "slash": (44, "/"), "/": (44, "/"),
+        "n": (45, "N"), "m": (46, "M"), "period": (47, "."), ".": (47, "."),
+        "tab": (48, "⇥"), "space": (49, "Space"), "`": (50, "`"),
+        "escape": (53, "Esc"), "esc": (53, "Esc"),
+        "f1": (122, "F1"), "f2": (120, "F2"), "f3": (99, "F3"), "f4": (118, "F4"),
+        "f5": (96, "F5"), "f6": (97, "F6"), "f7": (98, "F7"), "f8": (100, "F8"),
+        "f9": (101, "F9"), "f10": (109, "F10"), "f11": (103, "F11"), "f12": (111, "F12"),
+    ]
+
+    static func parse(_ raw: String) -> HotkeyTrigger? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if s.isEmpty || s == "none" || s == "off" || s == "disabled" { return .disabled }
+        if s == "double_opt" || s == "double_option" || s == "doubleopt" { return .doubleOpt }
+        if s == "double_ctrl" || s == "double_control" || s == "doublectrl" { return .doubleCtrl }
+        let tokens = s.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !tokens.isEmpty else { return nil }
+        var mods: UInt32 = 0
+        var hasCtrl = false, hasOpt = false, hasShift = false, hasCmd = false
+        var keyEntry: (UInt32, String)? = nil
+        for tok in tokens {
+            switch tok {
+            case "ctrl", "control", "⌃":
+                mods |= UInt32(controlKey); hasCtrl = true
+            case "opt", "alt", "option", "⌥":
+                mods |= UInt32(optionKey); hasOpt = true
+            case "shift", "⇧":
+                mods |= UInt32(shiftKey); hasShift = true
+            case "cmd", "command", "super", "⌘":
+                mods |= UInt32(cmdKey); hasCmd = true
+            default:
+                if keyEntry == nil, let found = keyCodeTable[tok] {
+                    keyEntry = found
+                } else {
+                    return nil
+                }
+            }
+        }
+        guard let (kc, keyDisp) = keyEntry else { return nil }
+        let isFnKey = kc >= 96 && kc <= 122
+        guard mods != 0 || isFnKey else { return nil }
+        var disp = ""
+        if hasCtrl { disp += "⌃" }
+        if hasOpt { disp += "⌥" }
+        if hasShift { disp += "⇧" }
+        if hasCmd { disp += "⌘" }
+        disp += keyDisp
+        return .carbon(keyCode: kc, modifiers: mods, display: disp)
+    }
+}
+
+struct HotkeyBindings: Equatable {
+    var actionPalette: HotkeyTrigger = .carbon(keyCode: 49, modifiers: UInt32(optionKey), display: "⌥Space")
+    var cloudClipboard: HotkeyTrigger = .carbon(keyCode: 9, modifiers: UInt32(optionKey), display: "⌥V")
+    var voice: HotkeyTrigger = .doubleCtrl
+    var quickAsk: HotkeyTrigger = .doubleOpt
+    var commitLatest: HotkeyTrigger = .disabled
+    var translate: HotkeyTrigger = .disabled
+    var polish: HotkeyTrigger = .disabled
+    var rewriteMenu: HotkeyTrigger = .disabled
+    var wrapMenu: HotkeyTrigger = .disabled
+    var ocrLatest: HotkeyTrigger = .disabled
+    var ocrTranslate: HotkeyTrigger = .disabled
+
+    static let defaultConfigTemplate: String = """
+    # Fcitx5Helper 全局热键配置（修改后自动热重载，无需重编译；支持 WebDAV 跨设备同步）
+    # 修饰键：cmd / opt(alt) / ctrl / shift，用 + 连接；填 none 表示禁用
+    # 双击修饰键支持：double_opt（双击 ⌥）/ double_ctrl（双击 ⌃）
+    # ------------------------------------------------------------------
+    # 核心 4 入口（极简无痛布局，彻底告别 ⌃⌥ 三键拧麻花）：
+    action_palette = opt+space
+    cloud_clipboard = opt+v
+    voice = double_ctrl
+    quick_ask = double_opt
+
+    # 可选独立直达热键（默认收归 ⌥Space 万能指挥栏敲单字母秒选；如需独立热键取消注释保存即生效）：
+    # translate = opt+e
+    # polish = opt+r
+    # rewrite_menu = none
+    # wrap_menu = none
+    # commit_latest = none
+    # ocr_latest = none
+    # ocr_translate = none
+    """
+
+    static func load(fromFile path: String) -> HotkeyBindings {
+        var b = HotkeyBindings()
+        guard let txt = try? String(contentsOfFile: path, encoding: .utf8) else { return b }
+        for raw in txt.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = raw.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if line.isEmpty { continue }
+            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2, let trig = HotkeyTrigger.parse(parts[1]) else { continue }
+            switch parts[0].lowercased() {
+            case "action_palette", "palette": b.actionPalette = trig
+            case "cloud_clipboard", "clipboard": b.cloudClipboard = trig
+            case "voice", "dictation": b.voice = trig
+            case "quick_ask", "ask": b.quickAsk = trig
+            case "commit_latest", "commit": b.commitLatest = trig
+            case "translate": b.translate = trig
+            case "polish": b.polish = trig
+            case "rewrite_menu", "rewrite": b.rewriteMenu = trig
+            case "wrap_menu", "wrap": b.wrapMenu = trig
+            case "ocr_latest", "ocr": b.ocrLatest = trig
+            case "ocr_translate", "ocr_tr": b.ocrTranslate = trig
+            default: break
+            }
+        }
+        return b
+    }
+}
+
 final class Fcitx5Helper: NSObject {
     private let abcID = "com.apple.keylayout.ABC"
     private let zhID = "org.fcitx.inputmethod.Fcitx5.zhHans"
@@ -1132,11 +1272,18 @@ final class Fcitx5Helper: NSObject {
     private var pendingMenuText: String = ""
     private var pendingMenuEditable: Bool = false
     private var pendingSavedClipboard: String? = nil
+    private var paletteSelectionText: String = ""
+    private var paletteSelectionEditable: Bool = false
     private var axSettingsPrompted = false
     private var voiceSelectedContext: String = ""
     private var voiceSelectedEditable: Bool = false
     private var reselectWatchSource: DispatchSourceFileSystemObject?
     private var reselectWatchFd: Int32 = -1
+    private let hotkeysPath = NSString(string: "~/.config/fcitx5-hotkeys.conf").expandingTildeInPath
+    private var hotkeysMtime: Date = .distantPast
+    private var hotkeyBindings = HotkeyBindings()
+    private var hotkeyWatchCounter: Int = 0
+    private var lastInputSourceChangeTime: Date = .distantPast
 
     // Cross-device cloud clipboard sync (text + image) via localhost bridge -> clip-hub SSE
     private let deviceId: String = {
@@ -1215,15 +1362,19 @@ final class Fcitx5Helper: NSObject {
         39: 39, // Shift+quote " -> Shift+quote " => “|”
     ]
 
-    // Double-Tap Option (双击 ⌥) detector state (symmetric with Alfred Double-Tap ⌘, zero false positives)
+    // Double-Tap Modifier detector state (双击 ⌥ 随手查 / 双击 ⌃ 语音指令，对称 Alfred 双击 ⌘，防误触)
+    private struct DoubleTapState {
+        var isDown: Bool = false
+        var downTime: TimeInterval = 0
+        var dirtied: Bool = false
+        var lastCleanTapTime: TimeInterval = 0
+    }
     private var optGlobalFlagsMon: Any?
     private var optGlobalKeyMon: Any?
     private var optLocalFlagsMon: Any?
     private var optLocalKeyMon: Any?
-    private var optIsDown: Bool = false
-    private var optDownTime: TimeInterval = 0
-    private var optDirtied: Bool = false
-    private var lastCleanOptTapTime: TimeInterval = 0
+    private var optTapState = DoubleTapState()
+    private var ctrlTapState = DoubleTapState()
 
     init(enableAutoPair: Bool, enableHud: Bool, enableRemoteToggleHotkey: Bool) {
         self.enableAutoPair = enableAutoPair
@@ -1250,7 +1401,7 @@ final class Fcitx5Helper: NSObject {
             )
         }
         installCarbonHotKeys()
-        setupDoubleOptionDetector()
+        setupDoubleModifierDetector()
         installDarwinCommitObserver()
         setupReselectWatcher()
         activityToken = ProcessInfo.processInfo.beginActivity(
@@ -1266,8 +1417,12 @@ final class Fcitx5Helper: NSObject {
         startCloudClipboardSync()
 
         NSLog(
-            "[Fcitx5Helper] v3.2 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, quickAsk=doubleOpt, ocr=vision, reselect=on, voiceCmd=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
+            "[Fcitx5Helper] v3.3 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, palette=%@, clip=%@, voice=%@, ask=%@, ocr=vision, reselect=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, cloudClip=sse)",
             deviceId,
+            hotkeyBindings.actionPalette.displayLabel,
+            hotkeyBindings.cloudClipboard.displayLabel,
+            hotkeyBindings.voice.displayLabel,
+            hotkeyBindings.quickAsk.displayLabel,
             rules.count,
             enableHud ? "on" : "off",
             enableAutoPair ? "on" : "off",
@@ -1346,77 +1501,139 @@ final class Fcitx5Helper: NSObject {
         }
         InstallEventHandler(GetApplicationEventTarget(), handler, 1, &eventSpec, refcon, &hotKeyHandlerRef)
 
-        func reg(_ id: UInt32, _ keyCode: UInt32, _ mods: UInt32, _ label: String) {
-            var ref: EventHotKeyRef?
-            let hkID = EventHotKeyID(signature: 0x4635_484B, id: id)
-            let st = RegisterEventHotKey(keyCode, mods, hkID, GetApplicationEventTarget(), 0, &ref)
-            hotKeyRefs.append(ref)
-            NSLog("[Fcitx5Helper] RegisterEventHotKey(%@) status=%d", label, st)
-        }
-
-        let ctrlOpt = UInt32(controlKey | optionKey)
         if enableRemoteToggleHotkey {
             updateRemoteToggleRegistration(forBundleID: lastActiveBundleID)
         }
-        reg(2, 8, ctrlOpt, "Ctrl+Opt+C")  // Commit latest ofy/oai/converter WebPanel result
-        reg(3, 14, ctrlOpt, "Ctrl+Opt+E") // AI Translate selected text (CN <-> EN)
-        reg(4, 15, ctrlOpt, "Ctrl+Opt+R") // AI Polish selected text
-        reg(5, 9, ctrlOpt, "Ctrl+Opt+V")  // AI Voice Input (Speech + AI punctuation)
-        reg(6, 13, ctrlOpt, "Ctrl+Opt+W") // AI Multi-tone Rewrite menu
-        reg(7, 11, ctrlOpt, "Ctrl+Opt+B") // Wrap selection in paired brackets/quotes
-        reg(8, 4, ctrlOpt, "Ctrl+Opt+H")  // Cross-device cloud clipboard history menu
+        reloadHotkeysIfNeeded(force: true, notify: false)
     }
 
-    private func setupDoubleOptionDetector() {
+    private func reloadHotkeysIfNeeded(force: Bool = false, notify: Bool = false) {
+        let fm = FileManager.default
+        var curMtime: Date = .distantPast
+        if let attrs = try? fm.attributesOfItem(atPath: hotkeysPath),
+           let m = attrs[.modificationDate] as? Date {
+            curMtime = m
+        }
+        if !force && curMtime == hotkeysMtime { return }
+        hotkeysMtime = curMtime
+        let newBindings = HotkeyBindings.load(fromFile: hotkeysPath)
+        if !force && newBindings == hotkeyBindings { return }
+        hotkeyBindings = newBindings
+
+        for ref in hotKeyRefs {
+            if let r = ref { UnregisterEventHotKey(r) }
+        }
+        hotKeyRefs.removeAll()
+
+        func regTrigger(_ id: UInt32, _ name: String, _ trigger: HotkeyTrigger) {
+            guard case let .carbon(kc, mods, disp) = trigger else { return }
+            var ref: EventHotKeyRef?
+            let hkID = EventHotKeyID(signature: 0x4635_484B, id: id)
+            let st = RegisterEventHotKey(kc, mods, hkID, GetApplicationEventTarget(), 0, &ref)
+            hotKeyRefs.append(ref)
+            NSLog("[Fcitx5Helper] RegisterEventHotKey(%@=%@) status=%d", name, disp, st)
+        }
+
+        regTrigger(2, "commit_latest", hotkeyBindings.commitLatest)
+        regTrigger(3, "translate", hotkeyBindings.translate)
+        regTrigger(4, "polish", hotkeyBindings.polish)
+        regTrigger(5, "voice", hotkeyBindings.voice)
+        regTrigger(6, "rewrite_menu", hotkeyBindings.rewriteMenu)
+        regTrigger(7, "wrap_menu", hotkeyBindings.wrapMenu)
+        regTrigger(8, "cloud_clipboard", hotkeyBindings.cloudClipboard)
+        regTrigger(9, "action_palette", hotkeyBindings.actionPalette)
+        regTrigger(10, "quick_ask", hotkeyBindings.quickAsk)
+        regTrigger(11, "ocr_latest", hotkeyBindings.ocrLatest)
+        regTrigger(12, "ocr_translate", hotkeyBindings.ocrTranslate)
+
+        voiceController.stopHint = hotkeyBindings.voice.displayLabel.isEmpty ? "触发热键" : hotkeyBindings.voice.displayLabel
+        if notify {
+            hud.showMessage("⌨️ 热键配置已热重载", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.6)
+        }
+    }
+
+    private func setupDoubleModifierDetector() {
         optGlobalFlagsMon = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] ev in
-            self?.handleOptionFlagsChanged(ev)
+            self?.handleModifierFlagsChanged(ev)
         }
         optGlobalKeyMon = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] _ in
-            self?.handleNonModifierKeyDown()
+            self?.resetDoubleTapStates()
         }
         optLocalFlagsMon = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] ev in
-            self?.handleOptionFlagsChanged(ev)
+            self?.handleModifierFlagsChanged(ev)
             return ev
         }
         optLocalKeyMon = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] ev in
-            self?.handleNonModifierKeyDown()
+            self?.resetDoubleTapStates()
             return ev
         }
-        NSLog("[Fcitx5Helper] Double-Tap Option detector active")
+        NSLog("[Fcitx5Helper] Double-Tap Modifier detector active (opt=%@, ctrl=%@)",
+              hotkeyBindings.quickAsk == .doubleOpt ? "quick_ask" : "off",
+              hotkeyBindings.voice == .doubleCtrl ? "voice" : "off")
     }
 
-    private func handleNonModifierKeyDown() {
-        if optIsDown { optDirtied = true }
-        lastCleanOptTapTime = 0
+    private func resetDoubleTapStates() {
+        if optTapState.isDown { optTapState.dirtied = true }
+        optTapState.lastCleanTapTime = 0
+        if ctrlTapState.isDown { ctrlTapState.dirtied = true }
+        ctrlTapState.lastCleanTapTime = 0
     }
 
-    private func handleOptionFlagsChanged(_ ev: NSEvent) {
-        let now = ProcessInfo.processInfo.systemUptime
-        let mods = ev.modifierFlags.intersection([.option, .command, .control, .shift])
-        let optNow = mods.contains(.option)
-        let otherMod = !mods.subtracting(.option).isEmpty
-
+    private func updateDoubleTap(
+        state: inout DoubleTapState,
+        targetNow: Bool,
+        otherMod: Bool,
+        now: TimeInterval
+    ) -> Bool {
         if otherMod {
-            optDirtied = true
-            lastCleanOptTapTime = 0
+            state.dirtied = true
+            state.lastCleanTapTime = 0
         }
-
-        if !optIsDown && optNow {
-            optIsDown = true
-            optDownTime = now
-            optDirtied = otherMod
-        } else if optIsDown && !optNow {
-            optIsDown = false
-            let held = now - optDownTime
-            if !optDirtied && held <= 0.30 {
-                if lastCleanOptTapTime > 0 && (now - lastCleanOptTapTime) <= 0.36 {
-                    lastCleanOptTapTime = 0
-                    showQuickAskPanel()
+        if !state.isDown && targetNow {
+            state.isDown = true
+            state.downTime = now
+            state.dirtied = otherMod
+            return false
+        } else if state.isDown && !targetNow {
+            state.isDown = false
+            let held = now - state.downTime
+            if !state.dirtied && held <= 0.30 {
+                let gap = now - state.lastCleanTapTime
+                if state.lastCleanTapTime > 0 && gap >= 0.04 && gap <= 0.36 {
+                    state.lastCleanTapTime = 0
+                    return true
                 } else {
-                    lastCleanOptTapTime = now
+                    state.lastCleanTapTime = now
                 }
             } else {
-                lastCleanOptTapTime = 0
+                state.lastCleanTapTime = 0
+            }
+        }
+        return false
+    }
+
+    private func fireActionsForTrigger(_ target: HotkeyTrigger) {
+        if hotkeyBindings.quickAsk == target { showQuickAskPanel(); return }
+        if hotkeyBindings.voice == target { toggleVoiceDictation(); return }
+        if hotkeyBindings.actionPalette == target { showActionPaletteMenu(); return }
+        if hotkeyBindings.cloudClipboard == target { showCloudClipboardMenu(); return }
+    }
+
+    private func handleModifierFlagsChanged(_ ev: NSEvent) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let mods = ev.modifierFlags.intersection([.option, .command, .control, .shift])
+
+        let optNow = mods.contains(.option)
+        let optOther = !mods.subtracting(.option).isEmpty
+        if updateDoubleTap(state: &optTapState, targetNow: optNow, otherMod: optOther, now: now) {
+            fireActionsForTrigger(.doubleOpt)
+        }
+
+        let ctrlNow = mods.contains(.control)
+        let ctrlOther = !mods.subtracting(.control).isEmpty
+        if updateDoubleTap(state: &ctrlTapState, targetNow: ctrlNow, otherMod: ctrlOther, now: now) {
+            if Date().timeIntervalSince(lastInputSourceChangeTime) >= 0.45 {
+                fireActionsForTrigger(.doubleCtrl)
             }
         }
     }
@@ -1443,7 +1660,20 @@ final class Fcitx5Helper: NSObject {
         }
     }
 
+    private func toggleVoiceDictation() {
+        if !voiceController.active {
+            let sel = readAXSelectedText()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            voiceSelectedContext = sel
+            voiceSelectedEditable = !sel.isEmpty && isFocusedElementEditable()
+            if !sel.isEmpty {
+                hud.showMessage("🎙️ 语音改写选区（请说出要求…）", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+            }
+        }
+        voiceController.toggle()
+    }
+
     private func handleHotKey(id: UInt32) {
+        resetDoubleTapStates()
         switch id {
         case 1:
             if let bid = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
@@ -1458,23 +1688,207 @@ final class Fcitx5Helper: NSObject {
         case 4:
             runSelectedTextAi(endpoint: "/polish", loadingLabel: "✨ AI 润色中…", doneLabel: "✨ 已替换为润色文本")
         case 5:
-            if !voiceController.active {
-                let sel = readAXSelectedText()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                voiceSelectedContext = sel
-                voiceSelectedEditable = !sel.isEmpty && isFocusedElementEditable()
-                if !sel.isEmpty {
-                    hud.showMessage("🎙️ 语音改写选区（请说出要求…）", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
-                }
-            }
-            voiceController.toggle()
+            toggleVoiceDictation()
         case 6:
             showRewriteToneMenu()
         case 7:
             showWrapSelectionMenu()
         case 8:
             showCloudClipboardMenu()
+        case 9:
+            showActionPaletteMenu()
+        case 10:
+            showQuickAskPanel()
+        case 11:
+            triggerOcrLatestImage(translateAfter: false)
+        case 12:
+            triggerOcrLatestImage(translateAfter: true)
         default:
             break
+        }
+    }
+
+    private func showActionPaletteMenu() {
+        let axSel = readAXSelectedText()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        paletteSelectionText = axSel
+        paletteSelectionEditable = !axSel.isEmpty && isFocusedElementEditable()
+
+        let menu = NSMenu(title: "⚡ AI & 文本效率指挥栏")
+        let headerTitle: String
+        if !axSel.isEmpty {
+            let oneLine = axSel.replacingOccurrences(of: "\n", with: " ")
+            let short = oneLine.count > 18 ? String(oneLine.prefix(18)) + "…" : oneLine
+            headerTitle = "📝 已选「\(short)」（\(axSel.count)字）· 敲字母秒选"
+        } else {
+            headerTitle = "⚡ AI & 文本指挥栏 · 敲右侧字母秒选"
+        }
+        let header = NSMenuItem(title: headerTitle, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(NSMenuItem.separator())
+
+        func addDirect(_ title: String, key: String, action: Selector, tag: Int = 0, obj: Any? = nil) {
+            let mi = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            mi.keyEquivalentModifierMask = []
+            mi.target = self
+            mi.tag = tag
+            mi.representedObject = obj
+            menu.addItem(mi)
+        }
+
+        addDirect("🌐 翻译选中文本（中↔英）", key: "e", action: #selector(onPaletteTranslate(_:)))
+        addDirect("✨ 纠错与润色选区", key: "r", action: #selector(onPalettePolish(_:)))
+        addDirect("🤖 生成命令（Shell / SQL / 正则）", key: "m", action: #selector(onPaletteRewriteSubItem(_:)), obj: "cmd")
+
+        let rewriteItem = NSMenuItem(title: "✍️ AI 语气改写", action: nil, keyEquivalent: "")
+        let rewriteSub = NSMenu(title: "AI 语气改写")
+        let rewriteStyles: [(String, String)] = [
+            ("💬 改写为高情商委婉回复", "polite"),
+            ("📝 改写为精炼工作汇报", "report"),
+            ("📧 改写为正式英文邮件", "email_en"),
+            ("🔖 生成规范 Git Commit Message", "commit"),
+        ]
+        for (title, mode) in rewriteStyles {
+            let si = NSMenuItem(title: title, action: #selector(onPaletteRewriteSubItem(_:)), keyEquivalent: "")
+            si.target = self
+            si.representedObject = mode
+            rewriteSub.addItem(si)
+        }
+        rewriteItem.submenu = rewriteSub
+        menu.addItem(rewriteItem)
+
+        let wrapItem = NSMenuItem(title: "🧩 成对符号包裹选区", action: nil, keyEquivalent: "")
+        let wrapSub = NSMenu(title: "成对符号包裹")
+        let pairs: [(String, String)] = [
+            ("（ ） 全角括号", "（|）"),
+            ("“ ” 中文双引号", "“|”"),
+            ("「 」 直角引号", "「|」"),
+            ("《 》 书名号", "《|》"),
+            ("【 】 方头括号", "【|】"),
+            ("` ` 行内代码", "`|`"),
+            ("( ) 英文括号", "(|)"),
+            ("\" \" 英文双引号", "\"|\""),
+        ]
+        for (title, spec) in pairs {
+            let si = NSMenuItem(title: title, action: #selector(onPaletteWrapSubItem(_:)), keyEquivalent: "")
+            si.target = self
+            si.representedObject = spec
+            wrapSub.addItem(si)
+        }
+        wrapItem.submenu = wrapSub
+        menu.addItem(wrapItem)
+
+        menu.addItem(NSMenuItem.separator())
+        addDirect("📝 截图离线提字（Vision OCR）", key: "o", action: #selector(onOcrLatestImage(_:)), tag: 0)
+        addDirect("🌐 截图提字并译英（OCR + 译）", key: "t", action: #selector(onOcrLatestImage(_:)), tag: 1)
+        let clipHint = hotkeyBindings.cloudClipboard.displayLabel
+        addDirect(clipHint.isEmpty ? "☁️ 跨端云剪贴板历史" : "☁️ 跨端云剪贴板历史（\(clipHint)）", key: "v", action: #selector(onPaletteCloudClip(_:)))
+
+        menu.addItem(NSMenuItem.separator())
+        let voiceHint = hotkeyBindings.voice.displayLabel
+        addDirect(voiceHint.isEmpty ? "🎙️ 语音输入 / 语音指令" : "🎙️ 语音输入 / 语音指令（\(voiceHint)）", key: "s", action: #selector(onPaletteVoice(_:)))
+        let askHint = hotkeyBindings.quickAsk.displayLabel
+        addDirect(askHint.isEmpty ? "🧠 随手查 / 随手记" : "🧠 随手查 / 随手记（\(askHint)）", key: "q", action: #selector(onPaletteQuickAsk(_:)))
+        addDirect("⚡ 上屏候选窗最新结果（ofy / oai）", key: "c", action: #selector(onPaletteCommitLatest(_:)))
+
+        if let statsSummary = readLocalTypingStatsSummary() {
+            menu.addItem(NSMenuItem.separator())
+            let stItem = NSMenuItem(title: "📊 \(statsSummary)", action: #selector(onCopyTypingStats(_:)), keyEquivalent: "")
+            stItem.target = self
+            stItem.representedObject = statsSummary
+            menu.addItem(stItem)
+        }
+        menu.addItem(NSMenuItem.separator())
+        let cfgItem = NSMenuItem(title: "⚙️ 自定义热键配置（fcitx5-hotkeys.conf）", action: #selector(onOpenHotkeysConfig(_:)), keyEquivalent: "")
+        cfgItem.target = self
+        menu.addItem(cfgItem)
+
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    @objc private func onPaletteTranslate(_ sender: NSMenuItem) {
+        runSelectedTextAi(endpoint: "/translate", loadingLabel: "⏳ AI 翻译中…", doneLabel: "🌐 已替换译文")
+    }
+
+    @objc private func onPalettePolish(_ sender: NSMenuItem) {
+        runSelectedTextAi(endpoint: "/polish", loadingLabel: "✨ AI 润色中…", doneLabel: "✨ 已替换为润色文本")
+    }
+
+    @objc private func onPaletteCloudClip(_ sender: NSMenuItem) {
+        showCloudClipboardMenu()
+    }
+
+    @objc private func onPaletteVoice(_ sender: NSMenuItem) {
+        toggleVoiceDictation()
+    }
+
+    @objc private func onPaletteQuickAsk(_ sender: NSMenuItem) {
+        showQuickAskPanel()
+    }
+
+    @objc private func onPaletteCommitLatest(_ sender: NSMenuItem) {
+        commitLatestAiTranslation()
+    }
+
+    @objc private func onOpenHotkeysConfig(_ sender: NSMenuItem) {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: hotkeysPath) {
+            let dir = (hotkeysPath as NSString).deletingLastPathComponent
+            try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? HotkeyBindings.defaultConfigTemplate.write(toFile: hotkeysPath, atomically: true, encoding: .utf8)
+        }
+        NSWorkspace.shared.open(URL(fileURLWithPath: hotkeysPath))
+        hud.showMessage("⚙️ 已打开热键配置，保存后自动生效", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 2.0)
+    }
+
+    @objc private func onPaletteRewriteSubItem(_ sender: NSMenuItem) {
+        guard let mode = sender.representedObject as? String else { return }
+        if aiBusy { return }
+        guard ensureAccessibilityForSelection() else { return }
+        let cached = paletteSelectionText
+        let cachedEditable = paletteSelectionEditable
+        paletteSelectionText = ""
+        if !cached.isEmpty {
+            executeRewriteOrCmd(text: cached, mode: mode, isEditable: cachedEditable, savedText: nil)
+            return
+        }
+        let isEditable = isFocusedElementEditable()
+        captureSelectedText { [weak self] grabbed, saved in
+            guard let self = self else { return }
+            if grabbed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let hint = self.hotkeyBindings.actionPalette.displayLabel
+                self.hud.showMessage("请先选中一段文本再按 \(hint.isEmpty ? "⌥Space" : hint)", dotColor: .systemOrange, duration: 1.5)
+                return
+            }
+            self.executeRewriteOrCmd(text: grabbed, mode: mode, isEditable: isEditable, savedText: saved)
+        }
+    }
+
+    @objc private func onPaletteWrapSubItem(_ sender: NSMenuItem) {
+        guard let spec = sender.representedObject as? String else { return }
+        guard ensureAccessibilityForSelection() else { return }
+        let cached = paletteSelectionText
+        paletteSelectionText = ""
+        let applyWrap: (String) -> Void = { [weak self] txt in
+            guard let self = self else { return }
+            let parts = spec.split(separator: "|", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return }
+            let wrapped = parts[0] + txt + parts[1]
+            self.pasteTextRestoringClipboard(wrapped, cancelPreeditFirst: false)
+            self.hud.showMessage("已包裹 " + parts[0] + "…" + parts[1], dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 0.9)
+        }
+        if !cached.isEmpty {
+            applyWrap(cached)
+            return
+        }
+        captureSelectedText { [weak self] grabbed, _ in
+            guard let self = self else { return }
+            if grabbed.isEmpty {
+                let hint = self.hotkeyBindings.actionPalette.displayLabel
+                self.hud.showMessage("请先选中文本再按 \(hint.isEmpty ? "⌥Space" : hint) 包裹", dotColor: .systemOrange, duration: 1.4)
+                return
+            }
+            applyWrap(grabbed)
         }
     }
 
@@ -1727,7 +2141,8 @@ final class Fcitx5Helper: NSObject {
         captureSelectedText { [weak self] grabbed, saved in
             guard let self = self else { return }
             if grabbed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                self.hud.showMessage("请先选中一段文本再按 ⌃⌥W", dotColor: .systemOrange, duration: 1.4)
+                let hint = self.hotkeyBindings.actionPalette.displayLabel
+                self.hud.showMessage("请先选中一段文本再按 \(hint.isEmpty ? "⌥Space" : hint)", dotColor: .systemOrange, duration: 1.4)
                 return
             }
             self.pendingMenuText = grabbed
@@ -1780,6 +2195,10 @@ final class Fcitx5Helper: NSObject {
         let savedText = pendingSavedClipboard
         pendingMenuText = ""
         pendingSavedClipboard = nil
+        executeRewriteOrCmd(text: text, mode: mode, isEditable: isEditable, savedText: savedText)
+    }
+
+    private func executeRewriteOrCmd(text: String, mode: String, isEditable: Bool, savedText: String?) {
         if aiBusy { return }
         aiBusy = true
         let isCmd = (mode == "cmd")
@@ -1814,7 +2233,8 @@ final class Fcitx5Helper: NSObject {
         captureSelectedText { [weak self] grabbed, saved in
             guard let self = self else { return }
             if grabbed.isEmpty {
-                self.hud.showMessage("请先选中文本再按 ⌃⌥B 包裹", dotColor: .systemOrange, duration: 1.4)
+                let hint = self.hotkeyBindings.actionPalette.displayLabel
+                self.hud.showMessage("请先选中文本再按 \(hint.isEmpty ? "⌥Space" : hint) 包裹", dotColor: .systemOrange, duration: 1.4)
                 return
             }
             self.pendingMenuText = grabbed
@@ -1900,7 +2320,13 @@ final class Fcitx5Helper: NSObject {
             }
         }
         clipWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { [weak self] _ in
-            self?.checkLocalPasteboardAndPush()
+            guard let self = self else { return }
+            self.checkLocalPasteboardAndPush()
+            self.hotkeyWatchCounter += 1
+            if self.hotkeyWatchCounter >= 6 {
+                self.hotkeyWatchCounter = 0
+                self.reloadHotkeysIfNeeded(force: false, notify: true)
+            }
         }
         // SSE wakes pollRemoteClipboard() in <50ms via Darwin notify; 8s timer is belt-and-suspenders catch-up
         clipPollTimer = Timer.scheduledTimer(withTimeInterval: 8.0, repeats: true) { [weak self] _ in
@@ -2281,7 +2707,10 @@ final class Fcitx5Helper: NSObject {
     }
 
     @objc private func onOcrLatestImage(_ sender: NSMenuItem) {
-        let translateAfter = (sender.tag == 1)
+        triggerOcrLatestImage(translateAfter: sender.tag == 1)
+    }
+
+    private func triggerOcrLatestImage(translateAfter: Bool) {
         let pb = NSPasteboard.general
         if let (png, _) = extractPasteboardPng(pb, requireExplicitPng: false) {
             runOfflineVisionOcr(imageData: png, translateAfter: translateAfter)
@@ -2645,6 +3074,8 @@ final class Fcitx5Helper: NSObject {
     }
 
     @objc private func inputSourceChanged(_ note: Notification) {
+        lastInputSourceChangeTime = Date()
+        resetDoubleTapStates()
         guard let cur = currentInputSourceID() else { return }
         cachedIsChinese = cur.hasPrefix("org.fcitx.inputmethod.Fcitx5")
         if cur == lastNotifiedInputSource { return }
@@ -2673,6 +3104,7 @@ final class Fcitx5Helper: NSObject {
 
     @objc private func appActivated(_ note: Notification) {
         reloadRulesIfNeeded()
+        reloadHotkeysIfNeeded(force: false, notify: true)
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
               let bid = app.bundleIdentifier else { return }
         let appPID = app.processIdentifier
@@ -2847,6 +3279,13 @@ if CommandLine.arguments.contains("--selftest-quickask") {
         let ocr = Fcitx5Helper.performVisionOcrSync(imageData: png)
         print("OCR_SELFTEST=\(ocr.contains("2026") ? "PASS" : "FAIL") TEXT=\(ocr)")
     }
+    let hkOk = (HotkeyTrigger.parse("opt+space") == .carbon(keyCode: 49, modifiers: UInt32(optionKey), display: "⌥Space"))
+        && (HotkeyTrigger.parse("opt+v") == .carbon(keyCode: 9, modifiers: UInt32(optionKey), display: "⌥V"))
+        && (HotkeyTrigger.parse("double_ctrl") == .doubleCtrl)
+        && (HotkeyTrigger.parse("double_opt") == .doubleOpt)
+        && (HotkeyTrigger.parse("cmd+shift+v") == .carbon(keyCode: 9, modifiers: UInt32(cmdKey | shiftKey), display: "⇧⌘V"))
+        && (HotkeyTrigger.parse("none") == .disabled)
+    print("HOTKEY_SELFTEST=\(hkOk ? "PASS" : "FAIL")")
     exit(0)
 }
 let helper = Fcitx5Helper(

@@ -336,8 +336,9 @@ if CMD in ("sync", "auto"):
         if sync_bidirectional(os.path.join(RIME_DIR, "lua", "cold_word_drop", fn), f"shared/cold_word_drop/{fn}") > 0:
             need_deploy = True
 
-    print("==> 4/4 双向同步按 App 自动切中英规则、QuickPhrase、共享短语与主题样式 ...")
+    print("==> 4/4 双向同步按 App 自动切中英规则、热键配置、QuickPhrase、共享短语与主题样式 ...")
     sync_bidirectional(os.path.join(HOME, ".config", "fcitx5-app-rules.conf"), "config/fcitx5/fcitx5-app-rules.conf")
+    sync_bidirectional(os.path.join(HOME, ".config", "fcitx5-hotkeys.conf"), "config/fcitx5/fcitx5-hotkeys.conf")
     sync_bidirectional(os.path.join(HOME, ".local", "share", "fcitx5", "data", "quickphrase.d", "dev.mb"), "config/fcitx5/dev.mb")
     sync_bidirectional(os.path.join(HOME, ".local", "share", "fcitx5", "www", "custom.css"), "config/fcitx5/custom.css")
     sync_bidirectional(os.path.join(HOME, ".local", "share", "fcitx5", "www", "plugin", "dict-assist", "dist", "index.js"), "config/fcitx5/dict-assist-index.js")
@@ -348,7 +349,7 @@ if CMD in ("sync", "auto"):
     sync_bidirectional(snip_local, "shared/snippets.txt")
     if os.path.isfile(snip_local):
         os.makedirs(os.path.dirname(qp_shared), exist_ok=True)
-        mb_lines = ["# 自动从跨端共享短语（shared/snippets.txt）生成，按 Ctrl+Alt+; 呼出\n"]
+        mb_lines = ["# 自动从跨端共享短语（shared/snippets.txt）生成，按 Option+; 呼出\n"]
         with open(snip_local, encoding="utf-8") as sf:
             idx = 1
             for raw in sf:

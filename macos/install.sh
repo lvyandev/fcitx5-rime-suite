@@ -28,6 +28,9 @@ cp "$SCRIPT_DIR/quickphrase/dev.mb" "$HOME/.local/share/fcitx5/data/quickphrase.
 if [[ ! -f "$HOME/.config/fcitx5-app-rules.conf" ]]; then
   cp "$SCRIPT_DIR/config/fcitx5-app-rules.conf" "$HOME/.config/fcitx5-app-rules.conf"
 fi
+if [[ ! -f "$HOME/.config/fcitx5-hotkeys.conf" ]]; then
+  cp "$SCRIPT_DIR/config/fcitx5-hotkeys.conf" "$HOME/.config/fcitx5-hotkeys.conf"
+fi
 if [[ ! -f "$HOME/.config/fcitx5-suite/suite.env" ]]; then
   cp "$SCRIPT_DIR/config/suite.env.example" "$HOME/.config/fcitx5-suite/suite.env"
   chmod 600 "$HOME/.config/fcitx5-suite/suite.env"
@@ -55,7 +58,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>3.2</string>
+  <string>3.3</string>
   <key>LSUIElement</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>
