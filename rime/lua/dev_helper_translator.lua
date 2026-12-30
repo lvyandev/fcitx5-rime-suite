@@ -2,7 +2,7 @@
 -- 用法：
 --   dTnow / dTts    当前时间戳（秒/毫秒）与 ISO 8601
 --   dTdate / dTwk   今日中文日期星期 / 明天 / 昨天 / 下周一 / 周次季度
---   dTp / dTb       成对括号与引号（Android 端上屏后光标自动回中）
+--   dTp / dTb       成对括号与引号（OPPO 端上屏后光标自动回中）
 --   dTuuid / dTid   UUID v4（小写/大写）/ 21位 NanoID / 12位短 Hex ID
 --   dT#2F6BFF       Hex 颜色转 RGB / HSL / Flutter Color(0xFF...)（Mac 候选栏带真彩色圆点）
 --   dTh             最近 5 条上屏历史回溯（由 commit_history 模块提供）
@@ -99,7 +99,14 @@ local function translator(input, seg, env)
     end
 
     if body == "" then
-        emit(seg, tostring(os.time()), "odtn时间 odtd日期 odth历史 odtuID odtp密码 odts战报 odtz时区")
+        if input == "dT" then
+            -- dT 首页已由 cmd_palette.translator 提供 5 项直接日期/时间戳 + 可展开子工具
+            return
+        end
+        local sec = os.time()
+        emit(seg, os.date("%Y-%m-%d", sec), "今日日期")
+        emit(seg, os.date("%Y-%m-%d %H:%M:%S", sec), "当前时间")
+        emit(seg, tostring(sec), "Unix秒 · odtd日期 odth历史 odtuID odtp密码 odtz时区")
         return
     end
 
@@ -145,7 +152,7 @@ local function translator(input, seg, env)
         return
     end
 
-    -- 1c. 成对符号（Android 端上屏后光标自动回中）
+    -- 1c. 成对符号（OPPO 端上屏后光标自动回中）
     if lower == "p" or lower == "b" then
         emit(seg, "（）", "中文圆括号")
         emit(seg, "「」", "直角引号")

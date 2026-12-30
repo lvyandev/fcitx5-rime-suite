@@ -14,19 +14,20 @@ M.PALETTE_ITEMS = {
 }
 
 M.DT_GUIDE = {
-    { text = "⏰时间", comment = "dTnow",  fill = "dTnow" },
-    { text = "📅日期", comment = "dTdate", fill = "dTdate" },
-    { text = "🌍时区", comment = "dTtz",   fill = "dTtz" },
-    { text = "🕘历史", comment = "dTh",    fill = "dTh" },
-    { text = "📊战报", comment = "dTstat", fill = "dTstat" },
-    { text = "🔐密码", comment = "dTpw",   fill = "dTpw" },
-    { text = "🎨颜色", comment = "dT#",    fill = "dT#" },
-    { text = "🔢进制", comment = "dT0x",   fill = "dT0x" },
+    { text = "📅明昨周次", comment = "dTdate", fill = "dTdate" },
+    { text = "🌍时区",     comment = "dTtz",   fill = "dTtz" },
+    { text = "🕘历史",     comment = "dTh",    fill = "dTh" },
+    { text = "📊战报",     comment = "dTstat", fill = "dTstat" },
+    { text = "🔐密码",     comment = "dTpw",   fill = "dTpw" },
+    { text = "🎨颜色",     comment = "dT#",    fill = "dT#" },
+    { text = "🔢进制",     comment = "dT0x",   fill = "dT0x" },
 }
 
 M.FILL_MAP = {
     ["🤖打双拼描述需求"] = "oai",
     ["🌐打双拼写中文"] = "ofy",
+    ["⏰时间"] = "dTnow",
+    ["📅日期"] = "dTdate",
 }
 for _, it in ipairs(M.PALETTE_ITEMS) do M.FILL_MAP[it.text] = it.fill end
 for _, it in ipairs(M.DT_GUIDE) do M.FILL_MAP[it.text] = it.fill end

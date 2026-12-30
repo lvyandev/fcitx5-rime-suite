@@ -106,7 +106,7 @@ object NasRimeSyncManager {
 
             withContext(Dispatchers.IO) {
                 val uri = URI(cfg.baseUrl)
-                val host = uri.host ?: "webdav.example.com"
+                val host = uri.host ?: "rime.your-domain.example"
                 val port = when {
                     uri.port > 0 -> uri.port
                     uri.scheme.equals("https", ignoreCase = true) -> 443
@@ -120,7 +120,7 @@ object NasRimeSyncManager {
                     )
                 }
 
-                // 1. Trigger local Rime native sync first to export fresh <deviceId>/*.userdb.txt
+                // 1. Trigger local Rime native sync first to export fresh oppo/*.userdb.txt
                 val triggeredFirst = triggerLocalRimeSync(fcitx)
                 if (triggeredFirst) {
                     delay(1500)
@@ -151,7 +151,7 @@ object NasRimeSyncManager {
                     }
                 }
 
-                // 3. Upload local device userdb snapshots (sync/<deviceId>/*.userdb.txt)
+                // 3. Upload local device userdb snapshots (sync/oppo/*.userdb.txt)
                 val mySyncDir = File(syncDir, cfg.deviceId)
                 if (mySyncDir.isDirectory) {
                     mkcolPath(cfg.baseUrl, "sync/${cfg.deviceId}", authHeader)
@@ -190,7 +190,7 @@ object NasRimeSyncManager {
                     }
                 }
 
-                // 4b. Cross-device bidirectional Pinned Snippets sync (shared/snippets.txt <-> Android Pinned Clipboard)
+                // 4b. Cross-device bidirectional Pinned Snippets sync (shared/snippets.txt <-> OPPO Pinned Clipboard)
                 val snippetsFile = File(ext, "config/shared-snippets.txt")
                 val snipDelta = syncBidirectionalSnippets(cfg.baseUrl, snippetsFile, authHeader)
                 if (snipDelta.first > 0) pulled += snipDelta.first
@@ -252,7 +252,7 @@ object NasRimeSyncManager {
                 .filter { it.isNotEmpty() }
             val localSet = localPinned.toSet()
 
-            // Import remote snippets not yet pinned on Android
+            // Import remote snippets not yet pinned on OPPO
             for (snip in remoteLines) {
                 if (snip !in localSet) {
                     ClipboardManager.insertPinned(snip)
@@ -260,7 +260,7 @@ object NasRimeSyncManager {
                 }
             }
 
-            // Export any locally pinned Android snippets missing from remote back to WebDAV
+            // Export any locally pinned OPPO snippets missing from remote back to NAS
             val union = linkedSetOf<String>()
             union.addAll(remoteLines)
             var hasLocalNew = false
@@ -272,7 +272,7 @@ object NasRimeSyncManager {
 
             if (hasLocalNew || (remoteMtime == null && union.isNotEmpty())) {
                 localCacheFile.parentFile?.mkdirs()
-                val header = "# 跨端共享常用短语（macOS QuickPhrase <-> Android 剪贴板置顶 📌）\n"
+                val header = "# 三端共享常用短语（Mac quickphrase <-> OPPO 剪贴板置顶 📌）\n"
                 val content = buildString {
                     append(header)
                     var idx = 1
@@ -296,6 +296,16 @@ object NasRimeSyncManager {
 
     private suspend fun triggerLocalRimeSync(fcitx: FcitxConnection): Boolean {
         return activateRimeAction(fcitx, "fcitx-rime-sync")
+    }
+
+    suspend fun deployIfCustomYamlNewer(context: Context, fcitx: FcitxConnection) {
+        val ext = context.getExternalFilesDir(null) ?: return
+        val rimeDir = File(ext, "data/rime")
+        val customYaml = File(rimeDir, "double_pinyin_flypy.custom.yaml")
+        val builtSchema = File(rimeDir, "build/double_pinyin_flypy.schema.yaml")
+        if (customYaml.isFile && (!builtSchema.isFile || customYaml.lastModified() > builtSchema.lastModified())) {
+            triggerLocalRimeDeploy(fcitx)
+        }
     }
 
     private suspend fun triggerLocalRimeDeploy(fcitx: FcitxConnection): Boolean {

@@ -72,6 +72,16 @@ object CloudClipboardManager {
     private var recentCloudTextSha: String = ""
     @Volatile
     private var recentCloudWriteTs: Long = 0L
+    @Volatile
+    private var lastSyncedRemoteImageSha: String = ""
+    @Volatile
+    private var lastUploadedScreenshotId: Long = -1L
+
+    sealed class ScreenshotSyncResult {
+        data class Uploaded(val summary: String) : ScreenshotSyncResult()
+        data object Pending : ScreenshotSyncResult()
+        data object Skipped : ScreenshotSyncResult()
+    }
 
     private data class HubConfig(
         val lanBase: String,
@@ -483,6 +493,7 @@ object CloudClipboardManager {
     fun applySyncedClipOnMain(context: Context, ev: SyncEvent): SyncEvent {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
         return if (ev.item.type == "image" && ev.imageBytes != null) {
+            lastSyncedRemoteImageSha = ev.item.sha256.ifEmpty { sha256Hex(ev.imageBytes) }
             val uri = ev.imageUri ?: materializeImageUri(context, ev.item.id, ev.imageBytes)
             if (uri != null) {
                 runCatching {
@@ -523,6 +534,143 @@ object CloudClipboardManager {
         } ?: return null
         return withContext(Dispatchers.Main) {
             applySyncedClipOnMain(context, fetched)
+        }
+    }
+
+    /**
+     * Automatically detects a newly captured device screenshot (within `maxAgeSec`) and uploads it
+     * to clip-hub so Macs receive it via SSE in ~1s without manual button taps.
+     * Strictly ignores Pictures/Fcitx5Sync/ and non-screenshot camera/chat photos.
+     */
+    suspend fun checkAndUploadRecentScreenshot(
+        context: Context,
+        maxAgeSec: Long = 20L
+    ): ScreenshotSyncResult = withContext(Dispatchers.IO) {
+        runCatching {
+            val cfg = loadConfig(context) ?: return@withContext ScreenshotSyncResult.Skipped
+            val resolver = context.contentResolver
+            val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    MediaStore.Images.Media.DATE_ADDED,
+                    MediaStore.Images.Media.IS_PENDING
+                )
+            } else {
+                arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    MediaStore.Images.Media.DATE_ADDED
+                )
+            }
+            val cursor = resolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${MediaStore.Images.Media.DATE_ADDED} DESC"
+            ) ?: return@withContext ScreenshotSyncResult.Skipped
+
+            val nowSec = System.currentTimeMillis() / 1000L
+            var foundPending = false
+            var targetId = -1L
+            var targetName = ""
+
+            cursor.use { c ->
+                var checked = 0
+                while (c.moveToNext() && checked < 5) {
+                    checked++
+                    val id = c.getLong(c.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
+                    val name = c.getString(c.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)).orEmpty()
+                    val dateAdded = c.getLong(c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED))
+                    val relPath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        c.getString(c.getColumnIndexOrThrow(MediaStore.Images.Media.RELATIVE_PATH)).orEmpty()
+                    } else ""
+                    val isPending = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        c.getInt(c.getColumnIndexOrThrow(MediaStore.Images.Media.IS_PENDING))
+                    } else 0
+
+                    if (nowSec - dateAdded > maxAgeSec) break
+                    if (relPath.contains("Fcitx5Sync", ignoreCase = true)) continue
+                    val isShot = relPath.contains("Screenshot", ignoreCase = true) ||
+                        relPath.contains("截屏") ||
+                        name.startsWith("Screenshot", ignoreCase = true) ||
+                        name.contains("截屏")
+                    if (!isShot) continue
+                    if (id == lastUploadedScreenshotId) return@withContext ScreenshotSyncResult.Skipped
+                    if (isPending != 0) {
+                        foundPending = true
+                        continue
+                    }
+                    targetId = id
+                    targetName = name
+                    break
+                }
+            }
+
+            if (targetId < 0L) {
+                return@withContext if (foundPending) ScreenshotSyncResult.Pending else ScreenshotSyncResult.Skipped
+            }
+            // Mark optimistically to prevent duplicate concurrent observer triggers
+            lastUploadedScreenshotId = targetId
+
+            val uri = Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, targetId.toString())
+            val rawInput = resolver.openInputStream(uri)?.use { it.readBytes() }
+            if (rawInput == null || rawInput.isEmpty()) {
+                lastUploadedScreenshotId = -1L
+                return@withContext ScreenshotSyncResult.Pending
+            }
+            val rawSha = sha256Hex(rawInput)
+            if (rawSha == lastSyncedRemoteImageSha) {
+                return@withContext ScreenshotSyncResult.Skipped
+            }
+            val bmp = BitmapFactory.decodeByteArray(rawInput, 0, rawInput.size)
+            if (bmp == null) {
+                lastUploadedScreenshotId = -1L
+                return@withContext ScreenshotSyncResult.Pending
+            }
+            val maxSide = 1920f
+            val scale = min(1f, maxSide / max(bmp.width, bmp.height).toFloat())
+            val outBmp = if (scale < 0.99f) {
+                Bitmap.createScaledBitmap(
+                    bmp,
+                    max(1, (bmp.width * scale).roundToInt()),
+                    max(1, (bmp.height * scale).roundToInt()),
+                    true
+                )
+            } else bmp
+            val outW = outBmp.width
+            val outH = outBmp.height
+            val baos = ByteArrayOutputStream()
+            outBmp.compress(Bitmap.CompressFormat.PNG, 92, baos)
+            val pngBytes = baos.toByteArray()
+            if (outBmp !== bmp) outBmp.recycle()
+            bmp.recycle()
+            if (pngBytes.size > 8 * 1024 * 1024) {
+                return@withContext ScreenshotSyncResult.Skipped
+            }
+            val preview = "截屏 ${outW}×${outH} (${pngBytes.size / 1024} KB)"
+            val b64 = Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+            val payload = JSONObject().apply {
+                put("device", cfg.deviceId)
+                put("type", "image")
+                put("image_b64", b64)
+                put("preview", preview)
+            }.toString().toByteArray(Charsets.UTF_8)
+            val (code, respBytes) = hubRequest(cfg, "POST", "/v1/push", payload, "application/json; charset=utf-8", timeoutMs = 20000)
+            if (code == 200) {
+                val seq = runCatching { JSONObject(String(respBytes, Charsets.UTF_8)).optInt("seq", 0) }.getOrDefault(0)
+                if (seq > 0) ackSeq(context, seq)
+                Timber.i("CloudClip: auto-uploaded screenshot %s (seq=%d, %d KB)", targetName, seq, pngBytes.size / 1024)
+                ScreenshotSyncResult.Uploaded("$preview")
+            } else {
+                lastUploadedScreenshotId = -1L
+                ScreenshotSyncResult.Skipped
+            }
+        }.getOrElse {
+            Timber.w(it, "CloudClip: checkAndUploadRecentScreenshot failed")
+            ScreenshotSyncResult.Skipped
         }
     }
 

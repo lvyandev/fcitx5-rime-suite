@@ -20,8 +20,24 @@ function translator.func(input, seg, env)
         return
     end
 
-    -- 2. dT 刚输完前缀：紧凑开发者子命令
+    -- 2. dT 刚输完前缀：前 5 位直接出真实日期/时间/时间戳（一键上屏），后面附可展开子工具
     if input == "dT" then
+        local weekdays = { "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六" }
+        local sec = os.time()
+        local dt = os.date("*t", sec)
+        local wday = weekdays[dt.wday] or ""
+        local direct = {
+            { os.date("%Y-%m-%d", sec), "今日日期" },
+            { os.date("%Y-%m-%d %H:%M:%S", sec), "当前时间" },
+            { string.format("%04d年%02d月%02d日 %s", dt.year, dt.month, dt.day, wday), "中文日期" },
+            { tostring(sec), "Unix秒" },
+            { tostring(sec) .. "000", "Unix毫秒" },
+        }
+        for i, item in ipairs(direct) do
+            local c = Candidate("dev_helper", seg.start, seg._end, item[1], item[2])
+            c.quality = 200020 - i
+            yield(c)
+        end
         for i, it in ipairs(shared.DT_GUIDE) do
             local c = Candidate("cmd_palette", seg.start, seg._end, it.text, it.comment)
             c.quality = 200000 - i
@@ -30,16 +46,16 @@ function translator.func(input, seg, env)
         return
     end
 
-    -- 3. oai / ofy 刚输完前缀：简短提示
+    -- 3. oai / ofy 刚输完前缀：简短提示（空文本防误点上屏占位字）
     if input == "oai" then
-        local c1 = Candidate("cmd_palette", seg.start, seg._end, "🤖打双拼描述需求", "⌃⌥C上屏")
+        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", "🤖打双拼描述需求 · ⌃⌥C上屏")
         c1.quality = 200000
         yield(c1)
         return
     end
 
     if input == "ofy" then
-        local c1 = Candidate("cmd_palette", seg.start, seg._end, "🌐打双拼写中文", "⌃⌥C上屏")
+        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", "🌐打双拼写中文 · ⌃⌥C上屏")
         c1.quality = 200000
         yield(c1)
         return

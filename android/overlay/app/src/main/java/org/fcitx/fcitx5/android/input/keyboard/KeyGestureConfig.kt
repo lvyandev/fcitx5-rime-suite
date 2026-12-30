@@ -49,7 +49,7 @@ object KeyGestureConfig {
         // AI 助手
         AI_TRANSLATE("ai_translate", "翻译", "AI 中英互译", "AI 助手", R.drawable.ic_baseline_translate_24, "一键翻译当前输入或选中文本"),
         AI_POLISH("ai_polish", "润色", "AI 书面润色", "AI 助手", R.drawable.ic_gesture_polish_24, "优化当前文本语序、标点与专业度"),
-        AI_POLITE("ai_polite", "得体", "AI 礼貌回复", "AI 助手", R.drawable.ic_gesture_polite_24, "改写为高情商、柔和得体的职场沟通"),
+        AI_POLITE("ai_polite", "委婉", "AI 委婉回复", "AI 助手", R.drawable.ic_gesture_polite_24, "高情商委婉改写当前输入或选中文本"),
         AI_REPORT("ai_report", "汇报", "AI 工作汇报", "AI 助手", R.drawable.ic_gesture_report_24, "改写为结论先行的简洁工作汇报"),
 
         // 跨端云剪贴板

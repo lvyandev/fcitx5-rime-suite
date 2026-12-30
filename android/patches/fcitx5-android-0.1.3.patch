@@ -179,7 +179,7 @@ index cf55dad..5f505a3 100644
      suspend fun find(text: String, sensitive: Boolean = false): ClipboardEntry?
  
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
-index bed1cbf..cccbc41 100644
+index bed1cbf..3034aae 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt
 @@ -18,7 +18,9 @@ import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesOrie
@@ -332,17 +332,20 @@ index bed1cbf..cccbc41 100644
                  R.string.landscape,
                  "keyboard_bottom_padding_landscape",
                  0,
-@@ -355,6 +372,9 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -355,6 +372,12 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
          val clipboardMaskSensitive = switch(
              R.string.clipboard_mask_sensitive, "clipboard_mask_sensitive", true
          ) { clipboardListening.getValue() }
 +        val clipboardClearUrls = switch(
 +            R.string.clipboard_clear_urls, "clipboard_clear_urls", true
 +        ) { clipboardListening.getValue() }
++        val autoSyncScreenshots = switch(
++            R.string.auto_sync_screenshots, "auto_sync_screenshots", true
++        )
      }
  
      inner class Symbols : ManagedPreferenceCategory(R.string.emoji_and_symbols, sharedPreferences) {
-@@ -409,6 +429,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -409,6 +432,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
              listOf(
                  internal.verboseLog,
                  internal.editorInfoInspector,
@@ -350,7 +353,7 @@ index bed1cbf..cccbc41 100644
                  advanced.ignoreSystemCursor,
                  advanced.disableAnimation,
                  advanced.vivoKeypressWorkaround
-@@ -437,6 +458,33 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
+@@ -437,6 +461,33 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
              if (instance != null)
                  return
              instance = AppPrefs(sharedPreferences)
@@ -787,18 +790,36 @@ index a533be6..ac9cd63 100644
  
      protected fun getNavBarBottomInset(windowInsets: WindowInsets): Int {
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-index 277f0c4..914e536 100644
+index 277f0c4..e134e1b 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-@@ -11,6 +11,7 @@ import android.content.pm.ActivityInfo
+@@ -10,11 +10,17 @@ import android.app.Dialog
+ import android.content.pm.ActivityInfo
  import android.content.res.ColorStateList
  import android.content.res.Configuration
++import android.database.ContentObserver
  import android.graphics.Color
 +import android.graphics.drawable.ColorDrawable
  import android.graphics.drawable.Icon
++import android.net.Uri
  import android.os.Build
  import android.os.Bundle
-@@ -41,11 +42,18 @@ import androidx.autofill.inline.v1.InlineSuggestionUi
++import android.os.Handler
++import android.os.Looper
+ import android.os.SystemClock
++import android.provider.MediaStore
+ import android.text.InputType
+ import android.util.LruCache
+ import android.util.Size
+@@ -30,6 +36,7 @@ import android.view.inputmethod.InlineSuggestionsRequest
+ import android.view.inputmethod.InlineSuggestionsResponse
+ import android.view.inputmethod.InputMethodSubtype
+ import android.widget.FrameLayout
++import android.widget.Toast
+ import android.widget.inline.InlinePresentationSpec
+ import androidx.annotation.Keep
+ import androidx.annotation.RequiresApi
+@@ -41,11 +48,18 @@ import androidx.autofill.inline.v1.InlineSuggestionUi
  import androidx.core.view.updateLayoutParams
  import androidx.lifecycle.lifecycleScope
  import kotlinx.coroutines.CoroutineStart
@@ -817,7 +838,7 @@ index 277f0c4..914e536 100644
  import org.fcitx.fcitx5.android.core.CapabilityFlags
  import org.fcitx.fcitx5.android.core.FcitxAPI
  import org.fcitx.fcitx5.android.core.FcitxEvent
-@@ -78,6 +86,7 @@ import splitties.dimensions.dp
+@@ -78,6 +92,7 @@ import splitties.dimensions.dp
  import splitties.resources.styledColor
  import timber.log.Timber
  import kotlin.math.max
@@ -825,7 +846,7 @@ index 277f0c4..914e536 100644
  
  class FcitxInputMethodService : LifecycleInputMethodService() {
  
-@@ -144,9 +153,28 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -144,9 +159,28 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          prefs.keyboard.expandKeypressArea,
          prefs.advanced.disableAnimation,
          prefs.advanced.ignoreSystemWindowInsets,
@@ -854,7 +875,114 @@ index 277f0c4..914e536 100644
          val newInputView = InputView(this, fcitx, theme)
          setInputView(newInputView)
          inputDeviceMgr.setInputView(newInputView)
-@@ -312,10 +340,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -201,6 +235,53 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         return job
+     }
+ 
++    private var screenshotObserver: ContentObserver? = null
++    private var screenshotDebounceJob: Job? = null
++
++    private fun registerScreenshotAutoSyncObserver() {
++        if (screenshotObserver != null) return
++        val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
++            override fun onChange(selfChange: Boolean, uri: Uri?) {
++                if (!AppPrefs.getInstance().clipboard.autoSyncScreenshots.getValue()) return
++                screenshotDebounceJob?.cancel()
++                screenshotDebounceJob = lifecycleScope.launch {
++                    delay(650L)
++                    when (val res = CloudClipboardManager.checkAndUploadRecentScreenshot(this@FcitxInputMethodService)) {
++                        is CloudClipboardManager.ScreenshotSyncResult.Uploaded -> {
++                            Toast.makeText(
++                                this@FcitxInputMethodService,
++                                "📤 截屏已自动同步到电脑 (${res.summary})",
++                                Toast.LENGTH_SHORT
++                            ).show()
++                        }
++                        is CloudClipboardManager.ScreenshotSyncResult.Pending -> {
++                            delay(850L)
++                            val retry = CloudClipboardManager.checkAndUploadRecentScreenshot(this@FcitxInputMethodService)
++                            if (retry is CloudClipboardManager.ScreenshotSyncResult.Uploaded) {
++                                Toast.makeText(
++                                    this@FcitxInputMethodService,
++                                    "📤 截屏已自动同步到电脑 (${retry.summary})",
++                                    Toast.LENGTH_SHORT
++                                ).show()
++                            }
++                        }
++                        CloudClipboardManager.ScreenshotSyncResult.Skipped -> {}
++                    }
++                }
++            }
++        }
++        runCatching {
++            contentResolver.registerContentObserver(
++                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
++                true,
++                obs
++            )
++            screenshotObserver = obs
++        }.onFailure {
++            Timber.w(it, "Failed to register screenshot observer")
++        }
++    }
++
+     override fun onCreate() {
+         fcitx = FcitxDaemon.connect(javaClass.name)
+         lifecycleScope.launch {
+@@ -217,6 +298,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         }
+         prefs.candidates.registerOnChangeListener(recreateCandidatesViewListener)
+         ThemeManager.addOnChangedListener(onThemeChangeListener)
++        registerScreenshotAutoSyncObserver()
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+             postFcitxJob {
+                 SubtypeManager.syncWith(enabledIme())
+@@ -228,9 +310,44 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+         lastKnownConfig = resources.configuration
+     }
+ 
++    private val commandPaletteExpansions = mapOf(
++        "😀表情" to "/em/",
++        "✨符号" to "/sym/",
++        "🧮计算" to "/=",
++        "🌐译英" to "ofy",
++        "🤖命令" to "oai",
++        "🛠工具" to "dT",
++        "🔐密码" to "/mima",
++        "💰大写" to "R",
++        "📅假日" to "djr",
++        "⏰时间" to "dTnow",
++        "📅日期" to "dTdate",
++        "📅明昨周次" to "dTdate",
++        "🌍时区" to "dTtz",
++        "🕘历史" to "dTh",
++        "📊战报" to "dTstat",
++        "🎨颜色" to "dT#",
++        "🔢进制" to "dT0x",
++        "🤖打双拼描述需求" to "",
++        "🌐打双拼写中文" to ""
++    )
++
+     private fun handleFcitxEvent(event: FcitxEvent<*>) {
+         when (event) {
+             is FcitxEvent.CommitStringEvent -> {
++                val expand = commandPaletteExpansions[event.data.text]
++                if (expand != null) {
++                    resetComposingState()
++                    if (expand.isNotEmpty()) {
++                        postFcitxJob {
++                            reset()
++                            for (ch in expand) {
++                                sendKey(KeySym(ch.code), KeyStates.Virtual)
++                            }
++                        }
++                    }
++                    return
++                }
+                 commitText(event.data.text, event.data.cursor)
+             }
+             is FcitxEvent.KeyEvent -> event.data.let event@{
+@@ -312,10 +429,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
              is FcitxEvent.IMChangeEvent -> {
                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                      val im = event.data.uniqueName
@@ -876,7 +1004,7 @@ index 277f0c4..914e536 100644
                  }
                  if (inputDeviceMgr.evaluateOnInputMethodActivate()) {
                      showStatusIcon(StatusIconMapping.fromEntry(event.data))
-@@ -348,8 +383,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -348,8 +472,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          }
      }
  
@@ -945,7 +1073,7 @@ index 277f0c4..914e536 100644
          if (lastSelection.isNotEmpty()) {
              selection.predict(lastSelection.start)
          } else if (lastSelection.start > 0) {
-@@ -419,11 +514,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -419,11 +603,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          currentInputConnection.setSelection(target, target)
      }
  
@@ -1016,7 +1144,7 @@ index 277f0c4..914e536 100644
              val target = composing.start + c
              resetComposingState()
              ic.withBatchEdit {
-@@ -439,14 +591,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -439,14 +680,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          // or simply prepend before cursor
          val start = if (composing.isEmpty()) selection.latest.start else composing.start
          resetComposingState()
@@ -1039,7 +1167,7 @@ index 277f0c4..914e536 100644
                  setSelection(target, target)
              }
          }
-@@ -491,6 +646,83 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -491,6 +735,83 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          currentInputConnection?.commitText("", 1)
      }
  
@@ -1123,7 +1251,7 @@ index 277f0c4..914e536 100644
      fun sendCombinationKeyEvents(
          keyEventCode: Int,
          alt: Boolean = false,
-@@ -674,6 +906,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -674,6 +995,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private var firstBindInput = true
@@ -1133,7 +1261,7 @@ index 277f0c4..914e536 100644
  
      override fun onBindInput() {
          val uid = currentInputBinding.uid
-@@ -685,16 +920,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -685,18 +1009,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          }
          if (firstBindInput) {
              firstBindInput = false
@@ -1154,8 +1282,14 @@ index 277f0c4..914e536 100644
 +                    activateIme("rime")
                  }
              }
++            lifecycleScope.launch(Dispatchers.IO) {
++                delay(1200L)
++                runCatching { NasRimeSyncManager.deployIfCustomYamlNewer(this@FcitxInputMethodService, fcitx) }
++            }
          }
-@@ -720,6 +950,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+     }
+ 
+@@ -720,6 +1043,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                  skipNextSubtypeChange = null
                  return
              }
@@ -1166,7 +1300,7 @@ index 277f0c4..914e536 100644
              postFcitxJob {
                  activateIme(im)
              }
-@@ -733,12 +967,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -733,12 +1060,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          // right cursor position, try to workaround this would simply introduce more bugs.
          selection.resetTo(attribute.initialSelStart, attribute.initialSelEnd)
          resetComposingState()
@@ -1196,7 +1330,7 @@ index 277f0c4..914e536 100644
          // wait until InputContext created/activated
          postFcitxJob {
              if (restarting) {
-@@ -754,14 +1005,32 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -754,14 +1098,32 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
              if (!isNullType) {
                  focus(true)
              }
@@ -1221,15 +1355,15 @@ index 277f0c4..914e536 100644
 +                    activateIme("rime")
 +                }
 +            }
-         }
++        }
 +        lifecycleScope.launch(Dispatchers.IO) {
 +            NasRimeSyncManager.syncIfDue(this@FcitxInputMethodService, fcitx)
-+        }
+         }
 +        startLiveCloudClipboardPolling()
          if (inputDeviceMgr.evaluateOnStartInputView(info, this)) {
              // because onStartInputView will always be called after onStartInput,
              // editorInfo and capFlags should be up-to-date
-@@ -791,6 +1060,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -791,6 +1153,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          cursorUpdateIndex += 1
          Timber.d("onUpdateSelection: old=[$oldSelStart,$oldSelEnd] new=[$newSelStart,$newSelEnd] cand=[$candidatesStart,$candidatesEnd]")
          handleCursorUpdate(
@@ -1238,7 +1372,7 @@ index 277f0c4..914e536 100644
              newSelStart,
              newSelEnd,
              candidatesStart,
-@@ -856,6 +1127,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -856,6 +1220,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private fun handleCursorUpdate(
@@ -1247,7 +1381,7 @@ index 277f0c4..914e536 100644
          newSelStart: Int,
          newSelEnd: Int,
          newComposingStart: Int,
-@@ -880,6 +1153,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -880,6 +1246,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          if (newSelStart != newSelEnd) return
          // do reset if composing is empty && input panel is not empty
          if (composing.isEmpty()) {
@@ -1261,7 +1395,7 @@ index 277f0c4..914e536 100644
              postFcitxJob {
                  if (!isEmpty()) {
                      Timber.d("handleCursorUpdate: reset")
-@@ -1049,7 +1329,77 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1049,7 +1422,77 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          return inputView?.handleInlineSuggestions(response) == true
      }
  
@@ -1339,6 +1473,18 @@ index 277f0c4..914e536 100644
          Timber.d("onFinishInputView: finishingInput=$finishingInput")
          decorLocationUpdated = false
          inputDeviceMgr.onFinishInputView()
+@@ -1086,6 +1529,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+     }
+ 
+     override fun onDestroy() {
++        screenshotDebounceJob?.cancel()
++        screenshotObserver?.let {
++            runCatching { contentResolver.unregisterContentObserver(it) }
++            screenshotObserver = null
++        }
+         recreateInputViewPrefs.forEach {
+             it.unregisterOnChangeListener(recreateInputViewListener)
+         }
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
 index 261d815..c34d297 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
@@ -4660,10 +4806,10 @@ index a425df0..0798767 100644
          exitProcess(0)
      }
 diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
-index 40ef2c9..960ae89 100644
+index 40ef2c9..d287eee 100644
 --- a/app/src/main/res/values-zh-rCN/strings.xml
 +++ b/app/src/main/res/values-zh-rCN/strings.xml
-@@ -321,4 +321,37 @@
+@@ -321,4 +321,38 @@
      <string name="keyboard_height_percent_base">键盘高度百分比</string>
      <string name="display_metrics">显示指标 (Resources.getDisplayMetrics)</string>
      <string name="real_size">真实尺寸 (Display.getRealSize)</string>
@@ -4700,6 +4846,7 @@ index 40ef2c9..960ae89 100644
 +    <string name="swipe_down_hint_hidden">隐藏左下标注（手势仍可用）</string>
 +    <string name="key_gestures_and_help">26 键手势映射与帮助</string>
 +    <string name="key_gestures_and_help_summary">查看完整键位映射说明，并逐键自定义上滑 / 下滑功能</string>
++    <string name="auto_sync_screenshots">截屏后自动同步到电脑剪贴板</string>
  </resources>
 diff --git a/app/src/main/res/values/keyboard_26_ids.xml b/app/src/main/res/values/keyboard_26_ids.xml
 index e296d9f..35291fb 100644
@@ -4715,10 +4862,10 @@ index e296d9f..35291fb 100644
  </resources>
 \ No newline at end of file
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index fe1fd3a..13b346f 100644
+index fe1fd3a..09012c2 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
-@@ -321,4 +321,37 @@
+@@ -321,4 +321,38 @@
      <string name="keyboard_height_percent_base">Keyboard height percent base</string>
      <string name="display_metrics">Display metrics (Resources.getDisplayMetrics)</string>
      <string name="real_size">Real size (Display.getRealSize)</string>
@@ -4755,6 +4902,7 @@ index fe1fd3a..13b346f 100644
 +    <string name="swipe_down_hint_hidden">Hidden (gestures stay active)</string>
 +    <string name="key_gestures_and_help">26-Key Gestures &amp; Help</string>
 +    <string name="key_gestures_and_help_summary">View &amp; customize swipe-up/down actions for all 26 keys</string>
++    <string name="auto_sync_screenshots">Auto-sync new screenshots to Mac</string>
  </resources>
 diff --git a/plugin/clipboard-filter/src/main/java/org/fcitx/fcitx5/android/plugin/clipboard_filter/MainService.kt b/plugin/clipboard-filter/src/main/java/org/fcitx/fcitx5/android/plugin/clipboard_filter/MainService.kt
 index d901903..41c60bf 100644
