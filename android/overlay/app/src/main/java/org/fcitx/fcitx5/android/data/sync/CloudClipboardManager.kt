@@ -20,6 +20,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -294,15 +295,11 @@ object CloudClipboardManager {
 
     /**
      * Real-time SSE event stream while keyboard is visible (`GET /v1/events`).
-     * Delivers remote copies in 50-150ms with zero polling; immediately disconnects on coroutine cancel.
+     * The server immediately emits any missed item (`seq > since`) on the first frame,
+     * eliminating redundant pre-SSE HTTP round-trips and cutting keyboard-open sync latency in half.
      */
     suspend fun observeLiveEvents(context: Context, onEvent: suspend (SyncEvent) -> Unit) {
         withContext(Dispatchers.IO) {
-            // Immediate catch-up pull in case something arrived while keyboard was hidden
-            runCatching {
-                syncOnKeyboardOpen(context, force = false)?.let { onEvent(it) }
-            }
-
             var backoffMs = 1000L
             while (currentCoroutineContext().isActive) {
                 val cfg = loadConfig(context)
@@ -339,6 +336,7 @@ object CloudClipboardManager {
                         }
                         connectedOnce = true
                         backoffMs = 1000L
+                        Timber.d("CloudClip SSE connected (%s, since=%d)", fullUrl, since)
                         BufferedReader(InputStreamReader(c.inputStream, Charsets.UTF_8)).use { reader ->
                             while (currentCoroutineContext().isActive) {
                                 val line = reader.readLine() ?: break
@@ -361,6 +359,8 @@ object CloudClipboardManager {
                             }
                         }
                         break
+                    } catch (ce: CancellationException) {
+                        throw ce
                     } catch (e: Exception) {
                         if (!currentCoroutineContext().isActive) return@withContext
                         if (isLan) {
@@ -412,6 +412,8 @@ object CloudClipboardManager {
                 }
                 hydrateItemNetwork(cfg, item, obj.optString("text", "").ifEmpty { null })
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Timber.w(e, "CloudClip: syncOnKeyboardOpen failed")
             null

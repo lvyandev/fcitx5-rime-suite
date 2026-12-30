@@ -790,7 +790,7 @@ index a533be6..ac9cd63 100644
  
      protected fun getNavBarBottomInset(windowInsets: WindowInsets): Int {
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-index 277f0c4..e134e1b 100644
+index 277f0c4..a4020e1 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 @@ -10,11 +10,17 @@ import android.app.Dialog
@@ -1251,17 +1251,18 @@ index 277f0c4..e134e1b 100644
      fun sendCombinationKeyEvents(
          keyEventCode: Int,
          alt: Boolean = false,
-@@ -674,6 +995,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -674,6 +995,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private var firstBindInput = true
 +    private var lastNormalFieldKey: String = ""
 +    private var pendingEnsureChineseOnView = false
 +    private var cloudClipPollJob: Job? = null
++    private var cloudClipGraceStopJob: Job? = null
  
      override fun onBindInput() {
          val uid = currentInputBinding.uid
-@@ -685,18 +1009,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -685,18 +1010,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          }
          if (firstBindInput) {
              firstBindInput = false
@@ -1289,7 +1290,7 @@ index 277f0c4..e134e1b 100644
          }
      }
  
-@@ -720,6 +1043,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -720,6 +1044,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                  skipNextSubtypeChange = null
                  return
              }
@@ -1300,7 +1301,7 @@ index 277f0c4..e134e1b 100644
              postFcitxJob {
                  activateIme(im)
              }
-@@ -733,12 +1060,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -733,12 +1061,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          // right cursor position, try to workaround this would simply introduce more bugs.
          selection.resetTo(attribute.initialSelStart, attribute.initialSelEnd)
          resetComposingState()
@@ -1330,7 +1331,7 @@ index 277f0c4..e134e1b 100644
          // wait until InputContext created/activated
          postFcitxJob {
              if (restarting) {
-@@ -754,14 +1098,32 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -754,14 +1099,32 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
              if (!isNullType) {
                  focus(true)
              }
@@ -1363,7 +1364,7 @@ index 277f0c4..e134e1b 100644
          if (inputDeviceMgr.evaluateOnStartInputView(info, this)) {
              // because onStartInputView will always be called after onStartInput,
              // editorInfo and capFlags should be up-to-date
-@@ -791,6 +1153,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -791,6 +1154,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          cursorUpdateIndex += 1
          Timber.d("onUpdateSelection: old=[$oldSelStart,$oldSelEnd] new=[$newSelStart,$newSelEnd] cand=[$candidatesStart,$candidatesEnd]")
          handleCursorUpdate(
@@ -1372,7 +1373,7 @@ index 277f0c4..e134e1b 100644
              newSelStart,
              newSelEnd,
              candidatesStart,
-@@ -856,6 +1220,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -856,6 +1221,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private fun handleCursorUpdate(
@@ -1381,7 +1382,7 @@ index 277f0c4..e134e1b 100644
          newSelStart: Int,
          newSelEnd: Int,
          newComposingStart: Int,
-@@ -880,6 +1246,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -880,6 +1247,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          if (newSelStart != newSelEnd) return
          // do reset if composing is empty && input panel is not empty
          if (composing.isEmpty()) {
@@ -1395,7 +1396,7 @@ index 277f0c4..e134e1b 100644
              postFcitxJob {
                  if (!isEmpty()) {
                      Timber.d("handleCursorUpdate: reset")
-@@ -1049,7 +1422,77 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1049,7 +1423,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          return inputView?.handleInlineSuggestions(response) == true
      }
  
@@ -1447,7 +1448,23 @@ index 277f0c4..e134e1b 100644
 +    }
 +
 +    private fun startLiveCloudClipboardPolling() {
-+        cloudClipPollJob?.cancel()
++        cloudClipGraceStopJob?.cancel()
++        cloudClipGraceStopJob = null
++        // Catch up any fresh screenshot if OS throttled ContentObserver while IME was idle
++        if (AppPrefs.getInstance().clipboard.autoSyncScreenshots.getValue()) {
++            lifecycleScope.launch {
++                val res = CloudClipboardManager.checkAndUploadRecentScreenshot(this@FcitxInputMethodService, maxAgeSec = 15L)
++                if (res is CloudClipboardManager.ScreenshotSyncResult.Uploaded) {
++                    Toast.makeText(
++                        this@FcitxInputMethodService,
++                        "📤 截屏已自动同步到电脑 (${res.summary})",
++                        Toast.LENGTH_SHORT
++                    ).show()
++                }
++            }
++        }
++        // Keep existing warm SSE connection alive across restarting input views (e.g. sending messages)!
++        if (cloudClipPollJob?.isActive == true) return
 +        cloudClipPollJob = lifecycleScope.launch(Dispatchers.IO) {
 +            CloudClipboardManager.observeLiveEvents(this@FcitxInputMethodService) { fetched ->
 +                withContext(Dispatchers.Main) {
@@ -1461,22 +1478,36 @@ index 277f0c4..e134e1b 100644
 +        }
 +    }
 +
++    private fun scheduleStopLiveCloudClipboard() {
++        cloudClipGraceStopJob?.cancel()
++        cloudClipGraceStopJob = lifecycleScope.launch {
++            // Keep warm SSE socket for 5s so quick app switches reuse TCP with 0ms handshake
++            delay(5000L)
++            if (!isInputViewShown) {
++                cloudClipPollJob?.cancel()
++                cloudClipPollJob = null
++            }
++        }
++    }
++
 +    override fun onWindowHidden() {
-+        cloudClipPollJob?.cancel()
-+        cloudClipPollJob = null
++        scheduleStopLiveCloudClipboard()
 +        super.onWindowHidden()
 +    }
 +
      override fun onFinishInputView(finishingInput: Boolean) {
-+        cloudClipPollJob?.cancel()
-+        cloudClipPollJob = null
++        if (finishingInput) {
++            scheduleStopLiveCloudClipboard()
++        }
          Timber.d("onFinishInputView: finishingInput=$finishingInput")
          decorLocationUpdated = false
          inputDeviceMgr.onFinishInputView()
-@@ -1086,6 +1529,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1086,6 +1558,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      override fun onDestroy() {
++        cloudClipGraceStopJob?.cancel()
++        cloudClipPollJob?.cancel()
 +        screenshotDebounceJob?.cancel()
 +        screenshotObserver?.let {
 +            runCatching { contentResolver.unregisterContentObserver(it) }
@@ -2657,7 +2688,7 @@ index 6b6fac7..d68c25c 100644
      }
  
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
-index 84a2144..4cc2776 100644
+index 84a2144..4b0c88c 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
 @@ -66,6 +66,8 @@ abstract class BaseKeyboard(
@@ -2732,16 +2763,48 @@ index 84a2144..4cc2776 100644
              def.behaviors.forEach {
                  when (it) {
                      is KeyDef.Behavior.Press -> {
-@@ -233,7 +257,7 @@ abstract class BaseKeyboard(
+@@ -230,20 +254,105 @@ abstract class BaseKeyboard(
+                         swipeThresholdX = disabledSwipeThreshold
+                         swipeThresholdY = inputSwipeThreshold
+                         val oldOnGestureListener = onGestureListener ?: OnGestureListener.Empty
++                        var swipeArmed = false
                          onGestureListener = OnGestureListener { view, event ->
++                            view as KeyView
                              when (event.type) {
++                                GestureType.Down -> {
++                                    swipeArmed = false
++                                    false
++                                }
++                                GestureType.Move -> {
++                                    val armedNow = !longPressPopupActive && swipeSymbolDirection.checkY(event.totalY)
++                                    if (armedNow != swipeArmed) {
++                                        swipeArmed = armedNow
++                                        if (armedNow) {
++                                            InputFeedbacks.hapticFeedback(view)
++                                            if (it.action is KeyAction.VoiceInputAction && popupOnKeyPress) {
++                                                onPopupAction(PopupAction.PreviewAction(view.id, "语音", view.bounds))
++                                            }
++                                        } else if (it.action is KeyAction.VoiceInputAction && popupOnKeyPress) {
++                                            onPopupAction(PopupAction.DismissAction(view.id))
++                                        }
++                                    }
++                                    false
++                                }
                                  GestureType.Up -> {
 -                                    if (!event.consumed && swipeSymbolDirection.checkY(event.totalY)) {
-+                                    if (!event.consumed && !longPressPopupActive && swipeSymbolDirection.checkY(event.totalY)) {
++                                    if (it.action is KeyAction.VoiceInputAction && popupOnKeyPress) {
++                                        onPopupAction(PopupAction.DismissAction(view.id))
++                                    }
++                                    val wasArmed = swipeArmed
++                                    swipeArmed = false
++                                    if (!event.consumed && !longPressPopupActive && (wasArmed || swipeSymbolDirection.checkY(event.totalY))) {
                                          onAction(it.action)
                                          true
                                      } else {
-@@ -244,6 +268,66 @@ abstract class BaseKeyboard(
+                                         false
+                                     }
+                                 }
+-                                else -> false
                              } || oldOnGestureListener.onGesture(view, event)
                          }
                      }
@@ -2808,7 +2871,7 @@ index 84a2144..4cc2776 100644
                      is KeyDef.Behavior.DoubleTap -> {
                          doubleTapEnabled = true
                          onDoubleTapListener = { _ ->
-@@ -258,6 +342,7 @@ abstract class BaseKeyboard(
+@@ -258,6 +367,7 @@ abstract class BaseKeyboard(
                      is KeyDef.Popup.Menu -> {
                          setOnLongClickListener { view ->
                              view as KeyView
@@ -2816,7 +2879,7 @@ index 84a2144..4cc2776 100644
                              onPopupAction(PopupAction.ShowMenuAction(view.id, it, view.bounds))
                              // do not consume this LongClick gesture
                              false
-@@ -267,19 +352,26 @@ abstract class BaseKeyboard(
+@@ -267,19 +377,26 @@ abstract class BaseKeyboard(
                          onGestureListener = OnGestureListener { view, event ->
                              view as KeyView
                              when (event.type) {
@@ -2845,7 +2908,7 @@ index 84a2144..4cc2776 100644
                              onPopupAction(PopupAction.ShowKeyboardAction(view.id, it, view.bounds))
                              // do not consume this LongClick gesture
                              false
-@@ -289,13 +381,19 @@ abstract class BaseKeyboard(
+@@ -289,13 +406,19 @@ abstract class BaseKeyboard(
                          onGestureListener = OnGestureListener { view, event ->
                              view as KeyView
                              when (event.type) {
@@ -2867,7 +2930,7 @@ index 84a2144..4cc2776 100644
                              } || oldOnGestureListener.onGesture(view, event)
                          }
                      }
-@@ -384,17 +482,101 @@ abstract class BaseKeyboard(
+@@ -384,17 +507,101 @@ abstract class BaseKeyboard(
          )
      }
  
@@ -2974,7 +3037,7 @@ index 84a2144..4cc2776 100644
                      touchTarget[event.getPointerId(0)] = target
                      target.dispatchTouchEvent(
                          transformMotionEventToChild(target, event, MotionEvent.ACTION_DOWN, 0)
-@@ -403,7 +585,7 @@ abstract class BaseKeyboard(
+@@ -403,7 +610,7 @@ abstract class BaseKeyboard(
                  }
                  MotionEvent.ACTION_POINTER_DOWN -> {
                      val i = event.actionIndex
@@ -2983,7 +3046,7 @@ index 84a2144..4cc2776 100644
                      touchTarget[event.getPointerId(i)] = target
                      target.dispatchTouchEvent(
                          transformMotionEventToChild(target, event, MotionEvent.ACTION_DOWN, i)
-@@ -427,6 +609,7 @@ abstract class BaseKeyboard(
+@@ -427,6 +634,7 @@ abstract class BaseKeyboard(
                          transformMotionEventToChild(target, event, MotionEvent.ACTION_UP, i)
                      )
                      touchTarget.remove(pid)
@@ -2991,7 +3054,7 @@ index 84a2144..4cc2776 100644
                      return true
                  }
                  MotionEvent.ACTION_POINTER_UP -> {
-@@ -447,6 +630,7 @@ abstract class BaseKeyboard(
+@@ -447,6 +655,7 @@ abstract class BaseKeyboard(
                          transformMotionEventToChild(target, event, MotionEvent.ACTION_CANCEL, i)
                      )
                      touchTarget.remove(pid)
@@ -2999,7 +3062,7 @@ index 84a2144..4cc2776 100644
                      return true
                  }
              }
-@@ -499,6 +683,10 @@ abstract class BaseKeyboard(
+@@ -499,6 +708,10 @@ abstract class BaseKeyboard(
          // do nothing by default
      }
  
@@ -3613,7 +3676,7 @@ index 7bb9476..8b01f46 100644
 +    }
 +}
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
-index 9bfc478..0b95422 100644
+index 9bfc478..5239a95 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
 @@ -25,6 +25,7 @@ import androidx.annotation.FloatRange
@@ -3703,7 +3766,7 @@ index 9bfc478..0b95422 100644
          setTextColor(
              when (def.variant) {
                  Variant.Normal -> theme.keyTextColor
-@@ -284,9 +311,15 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -284,9 +311,17 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
      val altText = view(::AutoScaleTextView) {
          isClickable = false
          isFocusable = false
@@ -3718,11 +3781,13 @@ index 9bfc478..0b95422 100644
 +        setTextSize(TypedValue.COMPLEX_UNIT_DIP, sz)
 +        includeFontPadding = false
 +        typeface = FontManager.altKeyTypeface(ctx)
-+        alpha = if (def.isDualSwipe) 0.66f else 0.76f
++        alpha = if (def.isDualSwipe) {
++            if (theme.isDark) 0.72f else 0.64f
++        } else 0.76f
          text = def.altText
          textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
          setTextColor(
-@@ -297,13 +330,117 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -297,13 +332,117 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
          )
      }
  
@@ -3746,7 +3811,7 @@ index 9bfc478..0b95422 100644
 +    val downIcon = imageView {
 +        isClickable = false
 +        isFocusable = false
-+        alpha = 0.48f
++        alpha = if (theme.isDark) 0.56f else 0.46f
 +        scaleType = ImageView.ScaleType.FIT_CENTER
 +        imageTintList = ColorStateList.valueOf(
 +            when (def.variant) {
@@ -3840,7 +3905,7 @@ index 9bfc478..0b95422 100644
      private fun applyTopRightAltTextPosition() {
          mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
              // reset
-@@ -318,7 +455,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -318,7 +457,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
              // reset
              bottomToBottom = unset; bottomMargin = 0
              // set
@@ -3849,7 +3914,7 @@ index 9bfc478..0b95422 100644
              leftToLeft = unset
              rightToRight = parentId; rightMargin = hMargin + dp(4)
          }
-@@ -357,6 +494,10 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -357,6 +496,10 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
      }
  
      private fun applyLayout(orientation: Int) {
@@ -3860,7 +3925,7 @@ index 9bfc478..0b95422 100644
          when (ThemeManager.prefs.punctuationPosition.getValue()) {
              PunctuationPosition.Bottom -> when (orientation) {
                  Configuration.ORIENTATION_LANDSCAPE -> applyTopRightAltTextPosition()
-@@ -368,6 +509,10 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -368,6 +511,10 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
      }
  
      override fun onConfigurationChanged(newConfig: Configuration) {
@@ -3871,7 +3936,7 @@ index 9bfc478..0b95422 100644
          if (ThemeManager.prefs.punctuationPosition.getValue() == PunctuationPosition.TopRight) {
              return
          }
-@@ -379,12 +524,36 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -379,12 +526,37 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
  class ImageKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Image) :
      KeyView(ctx, theme, def) {
      val img = imageView { configure(theme, def.src, def.variant) }
@@ -3898,17 +3963,18 @@ index 9bfc478..0b95422 100644
                  centerInParent()
              })
 +            badge?.let { b ->
-+                add(b, lParams(dp(10), dp(10)) {
++                val bPx = dp(9.5f).roundToInt()
++                add(b, lParams(bPx, bPx) {
 +                    topToTop = parentId
-+                    topMargin = vMargin + dp(3)
++                    topMargin = vMargin + dp(2.5f).roundToInt()
 +                    rightToRight = parentId
-+                    rightMargin = hMargin + dp(4)
++                    rightMargin = hMargin + dp(3.5f).roundToInt()
 +                })
 +            }
          }
      }
  }
-@@ -392,6 +561,8 @@ class ImageKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Image) :
+@@ -392,6 +564,8 @@ class ImageKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Image) :
  private fun ImageView.configure(theme: Theme, @DrawableRes src: Int, variant: Variant) = apply {
      isClickable = false
      isFocusable = false
@@ -3917,7 +3983,7 @@ index 9bfc478..0b95422 100644
      imageTintList = ColorStateList.valueOf(
          when (variant) {
              Variant.Normal -> theme.keyTextColor
-@@ -407,16 +578,17 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
+@@ -407,16 +581,17 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
      TextKeyView(ctx, theme, def) {
      val img = imageView {
          configure(theme, def.src, def.variant)
@@ -3937,7 +4003,7 @@ index 9bfc478..0b95422 100644
              topToTop = unset
          }
          img.updateLayoutParams<ConstraintLayout.LayoutParams> {
-@@ -430,18 +602,18 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
+@@ -430,18 +605,18 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
          when (orientation) {
              Configuration.ORIENTATION_LANDSCAPE -> {
                  mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
@@ -4213,8 +4279,102 @@ index 368cf6c..f6840fc 100644
              } else {
                  it.def as KeyDef.Appearance.Text
                  it.mainText.text = it.def.displayText.let { str ->
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupComponent.kt
+index daa13c4..72cb1ee 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupComponent.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupComponent.kt
+@@ -39,6 +39,7 @@ class PopupComponent :
+     private val punctuation: PunctuationComponent by manager.must()
+ 
+     private val showingEntryUi = HashMap<Int, PopupEntryUi>()
++    private val showingEntryBounds = HashMap<Int, Rect>()
+     private val dismissJobs = HashMap<Int, Job>()
+     private val freeEntryUi = LinkedList<PopupEntryUi>()
+ 
+@@ -50,6 +51,9 @@ class PopupComponent :
+     private val popupWidth by lazy {
+         context.dp(38)
+     }
++    private val actionPopupWidth by lazy {
++        context.dp(56)
++    }
+     private val popupHeight by lazy {
+         context.dp(116)
+     }
+@@ -80,12 +84,29 @@ class PopupComponent :
+         }
+     }
+ 
++    private fun applyPopupFrame(popup: PopupEntryUi, bounds: Rect, content: String) {
++        val isAction = content.length >= 2 && content.any { it.code > 127 }
++        val w = if (isAction) actionPopupWidth else popupWidth
++        val maxLeft = (rootBounds.width() - w).coerceAtLeast(0)
++        val desiredLeft = (bounds.left + bounds.right - w) / 2
++        val clampedLeft = if (rootBounds.width() > 0) desiredLeft.coerceIn(0, maxLeft) else desiredLeft
++        val lp = (popup.root.layoutParams as? FrameLayout.LayoutParams)
++            ?: FrameLayout.LayoutParams(w, popupHeight)
++        lp.width = w
++        lp.height = popupHeight
++        lp.topMargin = bounds.bottom - popupHeight - keyBottomMargin
++        lp.leftMargin = clampedLeft
++        popup.root.layoutParams = lp
++    }
++
+     private fun showPopup(viewId: Int, content: String, bounds: Rect) {
++        showingEntryBounds[viewId] = bounds
+         showingEntryUi[viewId]?.apply {
+             dismissJobs[viewId]?.also {
+                 dismissJobs.remove(viewId)?.cancel()
+             }
+             lastShowTime = System.currentTimeMillis()
++            applyPopupFrame(this, bounds, content)
+             setText(content)
+             return
+         }
+@@ -94,11 +115,7 @@ class PopupComponent :
+             lastShowTime = System.currentTimeMillis()
+             setText(content)
+         }
+-        popup.root.layoutParams = FrameLayout.LayoutParams(popupWidth, popupHeight).apply {
+-            // align popup bottom with key border bottom [^1]
+-            topMargin = bounds.bottom - popupHeight - keyBottomMargin
+-            leftMargin = (bounds.left + bounds.right - popupWidth) / 2
+-        }
++        applyPopupFrame(popup, bounds, content)
+         // make sure that popup.root does not have parent view before adding it under root container
+         // it's wired that on some devices it would have a parent view despite it was newly created
+         // or just polled from freeEntryUi
+@@ -112,7 +129,11 @@ class PopupComponent :
+     }
+ 
+     private fun updatePopup(viewId: Int, content: String) {
+-        showingEntryUi[viewId]?.setText(content)
++        val popup = showingEntryUi[viewId] ?: return
++        showingEntryBounds[viewId]?.let { bounds ->
++            applyPopupFrame(popup, bounds, content)
++        }
++        popup.setText(content)
+     }
+ 
+     private fun showKeyboard(viewId: Int, keyboard: KeyDef.Popup.Keyboard, bounds: Rect) {
+@@ -208,6 +229,7 @@ class PopupComponent :
+ 
+     private fun dismissPopupEntry(viewId: Int, popup: PopupEntryUi) {
+         showingEntryUi.remove(viewId)
++        showingEntryBounds.remove(viewId)
+         root.removeView(popup.root)
+         freeEntryUi.add(popup)
+     }
+@@ -229,6 +251,7 @@ class PopupComponent :
+             freeEntryUi.add(entry)
+         }
+         showingEntryUi.clear()
++        showingEntryBounds.clear()
+     }
+ 
+     val listener = PopupActionListener { action ->
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupEntryUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupEntryUi.kt
-index ed6a05f..99116be 100644
+index ed6a05f..7402959 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupEntryUi.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/popup/PopupEntryUi.kt
 @@ -8,7 +8,9 @@ import android.content.Context
@@ -4238,15 +4398,25 @@ index ed6a05f..99116be 100644
          gravity = gravityCenter
          setTextColor(theme.popupTextColor)
      }
-@@ -45,6 +49,12 @@ class PopupEntryUi(override val ctx: Context, theme: Theme, keyHeight: Int, radi
+@@ -44,7 +48,22 @@ class PopupEntryUi(override val ctx: Context, theme: Theme, keyHeight: Int, radi
+         })
      }
  
++    private val normalColor = theme.popupTextColor
++    private val accentColor = theme.accentKeyBackgroundColor
++    private val normalTypeface = FontManager.keyTypeface(ctx)
++
      fun setText(text: String) {
++        val isActionLabel = text.length >= 2 && text.any { it.code > 127 }
 +        val baseSize = (ThemeManager.prefs.keyTextSize.getValue() + 3f).coerceAtLeast(16f)
-+        textView.textSize = when {
-+            text.length >= 3 -> 11.5f
-+            text.length == 2 -> 13.5f
-+            else -> baseSize
++        if (isActionLabel) {
++            textView.textSize = if (text.length >= 3) 12f else 14f
++            textView.setTextColor(accentColor)
++            textView.setTypeface(normalTypeface, android.graphics.Typeface.BOLD)
++        } else {
++            textView.textSize = if (text.length >= 2) 15f else baseSize
++            textView.setTextColor(normalColor)
++            textView.setTypeface(normalTypeface, android.graphics.Typeface.NORMAL)
 +        }
          textView.text = text
      }
