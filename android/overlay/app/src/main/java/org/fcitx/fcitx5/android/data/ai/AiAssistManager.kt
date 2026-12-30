@@ -39,6 +39,7 @@ object AiAssistManager {
     enum class Mode(val label: String) {
         Polish("✨ 智能纠错与润色"),
         Translate("🌐 译成地道英文 / 中文"),
+        Cmd("🤖 AI 生成命令（Shell/SQL/正则）"),
         Polite("💬 高情商委婉回复"),
         Report("📝 AI 改写为工作汇报"),
         AsrPolish("🎙️ 语音标点纠错")
@@ -126,6 +127,10 @@ object AiAssistManager {
         } else {
             "你是精炼的中英互译助手。先识别并修正原文中的拼写错误，再翻译为自然地道、简洁的简体中文，保留常见专业英文缩写。只输出中文译文，不要解释。"
         }
+        Mode.Cmd ->
+            "You are an expert macOS/Linux/DevOps engineer. First silently fix any obvious Chinese pinyin/homophone typos, " +
+                "then convert the user's request into a SINGLE ready-to-run Shell command, regex, SQL, jq, git, or docker one-liner. " +
+                "Output ONLY the raw command/expression itself. No markdown backticks, no explanation, no prefix."
         Mode.Polite ->
             "你是高情商职场与日常沟通专家。先自动纠正输入中的同音错别字/误选词（如「沃德」→「我的」），" +
                 "再将草稿改写为得体、礼貌、语气柔和有分寸且直达核心诉求的回复，不生硬不卑微，不扩写废话。只输出改写后的最终文本。"
@@ -230,6 +235,15 @@ object AiAssistManager {
                     if (content.isNotEmpty()) {
                         val parsed = if (mode == Mode.Polish) {
                             parseStructuredResult(content, text)
+                        } else if (mode == Mode.Cmd) {
+                            var cmd = content.trim()
+                            if (cmd.startsWith("```")) {
+                                cmd = cmd.lines().filterNot { it.trim().startsWith("```") }.joinToString("\n").trim()
+                            }
+                            if (cmd.length >= 2 && cmd.first() == '`' && cmd.last() == '`') {
+                                cmd = cmd.substring(1, cmd.length - 1).trim()
+                            }
+                            AiResult(text = cmd)
                         } else {
                             AiResult(text = stripQuotes(content))
                         }

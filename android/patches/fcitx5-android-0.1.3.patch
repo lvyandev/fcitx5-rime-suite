@@ -1867,7 +1867,7 @@ index 261d815..c34d297 100644
      fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
          return kawaiiBar.handleInlineSuggestions(response)
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
-index fe90eda..b145e6a 100644
+index fe90eda..bb4520b 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 @@ -4,8 +4,17 @@
@@ -1897,9 +1897,11 @@ index fe90eda..b145e6a 100644
  import android.widget.ViewAnimator
  import android.widget.inline.InlineContentView
  import androidx.annotation.Keep
-@@ -30,8 +41,15 @@ import org.fcitx.fcitx5.android.R
+@@ -29,9 +40,17 @@ import kotlinx.coroutines.suspendCancellableCoroutine
+ import org.fcitx.fcitx5.android.R
  import org.fcitx.fcitx5.android.core.CapabilityFlag
  import org.fcitx.fcitx5.android.core.CapabilityFlags
++import org.fcitx.fcitx5.android.core.FcitxEvent
  import org.fcitx.fcitx5.android.core.FcitxEvent.CandidateListEvent
 +import org.fcitx.fcitx5.android.core.InputMethodEntry
 +import org.fcitx.fcitx5.android.core.KeyStates
@@ -1913,7 +1915,7 @@ index fe90eda..b145e6a 100644
  import org.fcitx.fcitx5.android.data.prefs.AppPrefs
  import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
  import org.fcitx.fcitx5.android.data.theme.ThemeManager
-@@ -61,6 +79,9 @@ import org.fcitx.fcitx5.android.input.dependency.theme
+@@ -61,6 +80,9 @@ import org.fcitx.fcitx5.android.input.dependency.theme
  import org.fcitx.fcitx5.android.input.editing.TextEditingWindow
  import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
  import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
@@ -1923,7 +1925,7 @@ index fe90eda..b145e6a 100644
  import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
  import org.fcitx.fcitx5.android.input.popup.PopupComponent
  import org.fcitx.fcitx5.android.input.status.StatusAreaWindow
-@@ -104,9 +125,16 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -104,9 +126,24 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private val expandToolbarByDefault by prefs.keyboard.expandToolbarByDefault
      private val toolbarNumRowOnPassword by prefs.keyboard.toolbarNumRowOnPassword
      private val showVoiceInputButton by prefs.keyboard.showVoiceInputButton
@@ -1937,10 +1939,18 @@ index fe90eda..b145e6a 100644
 +    private var pendingCloudImageUri: Uri? = null
 +    private var aiBusy: Boolean = false
 +    private var aiPopupMenu: PopupMenu? = null
++
++    // Live inline AI command (oai) / translate (ofy) bar state on Android
++    private var liveAiMode: AiAssistManager.Mode? = null
++    private var liveAiPreedit: String = ""
++    private var liveAiQuery: String = ""
++    private var liveAiResult: String? = null
++    private var liveAiJob: Job? = null
++    private val liveAiCache = LinkedHashMap<String, String>(32, 0.75f, true)
  
      private var isClipboardFresh: Boolean = false
      private var isInlineSuggestionPresent: Boolean = false
-@@ -122,14 +150,39 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -122,14 +159,39 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private val onClipboardUpdateListener =
          ClipboardManager.OnClipboardUpdateListener {
              if (!clipboardSuggestion.getValue()) return@OnClipboardUpdateListener
@@ -1984,7 +1994,7 @@ index fe90eda..b145e6a 100644
                      }
                      isClipboardFresh = true
                      launchClipboardTimeoutJob()
-@@ -168,8 +221,44 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -168,8 +230,44 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
          if (timeout < 0L) return
          clipboardTimeoutJob = service.lifecycleScope.launch {
              delay(timeout)
@@ -2029,7 +2039,7 @@ index fe90eda..b145e6a 100644
          }
      }
  
-@@ -209,7 +298,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -209,7 +307,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      // - If vertical is dominant and down, hide keyboard.
      private val swipeHideKeyboardCallback = CustomGestureView.OnGestureListener { v, e ->
          require(v is ToolButton)
@@ -2038,7 +2048,7 @@ index fe90eda..b145e6a 100644
          if (numberRowAvailable) {
              val dir = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1 else -1
              // `e.x` and `e.y` are relative to the view's top-left corner
-@@ -257,8 +346,482 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -257,8 +355,485 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
  
      private val switchToVoiceInputCallback = View.OnClickListener {
@@ -2301,6 +2311,8 @@ index fe90eda..b145e6a 100644
 +            true
 +        }
 +        val quickCmds = listOf(
++            "🤖 AI 生成命令 (oai)" to "oai",
++            "🌐 实时译英 (ofy)" to "ofy",
 +            "😀 搜 Emoji 表情 (/em/)" to "/em/",
 +            "✨ 搜超级符号 (/sym/)" to "/sym/",
 +            "🧮 即时计算器 (/=)" to "/=",
@@ -2363,6 +2375,7 @@ index fe90eda..b145e6a 100644
 +        val modes = listOf(
 +            AiAssistManager.Mode.Polish,
 +            AiAssistManager.Mode.Translate,
++            AiAssistManager.Mode.Cmd,
 +            AiAssistManager.Mode.Polite,
 +            AiAssistManager.Mode.Report
 +        )
@@ -2523,7 +2536,7 @@ index fe90eda..b145e6a 100644
      }
  
      private val idleUi: IdleUi by lazy {
-@@ -291,26 +854,65 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -291,26 +866,65 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  onGestureListener = swipeHideKeyboardCallback
              }
              buttonsUi.apply {
@@ -2599,12 +2612,15 @@ index fe90eda..b145e6a 100644
                      }
                      clipboardTimeoutJob?.cancel()
                      clipboardTimeoutJob = null
-@@ -318,6 +920,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -318,6 +932,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                      evalIdleUiState()
                  }
                  setOnLongClickListener {
-+                    if (pendingUndoClearText != null) {
++                    if (pendingUndoClearText != null || pendingCloudText != null || pendingCloudImageUri != null || pendingOtpCode != null) {
 +                        pendingUndoClearText = null
++                        pendingCloudText = null
++                        pendingCloudImageUri = null
++                        pendingOtpCode = null
 +                        clipboardTimeoutJob?.cancel()
 +                        clipboardTimeoutJob = null
 +                        isClipboardFresh = false
@@ -2614,10 +2630,130 @@ index fe90eda..b145e6a 100644
                      ClipboardManager.lastEntry?.let {
                          AppUtil.launchClipboardEdit(context, it.id, true)
                      }
-@@ -432,6 +1042,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -340,6 +965,118 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+                 swipeThresholdY = dp(HEIGHT.toFloat())
+                 onGestureListener = swipeDownExpandCallback
+             }
++            aiActionBanner.setOnClickListener {
++                val res = liveAiResult
++                if (!res.isNullOrEmpty()) {
++                    clearLiveAiBanner()
++                    service.postFcitxJob { reset() }
++                    service.commitText(res)
++                }
++            }
++            aiActionBanner.setOnLongClickListener {
++                val res = liveAiResult ?: return@setOnLongClickListener false
++                val title = if (liveAiMode == AiAssistManager.Mode.Cmd) "🤖 AI 生成命令预览" else "🌐 AI 译文预览"
++                val dlg = AlertDialog.Builder(context)
++                    .setTitle(title)
++                    .setMessage(res)
++                    .setPositiveButton("上屏") { _, _ ->
++                        clearLiveAiBanner()
++                        service.postFcitxJob { reset() }
++                        service.commitText(res)
++                    }
++                    .setNeutralButton("复制") { _, _ ->
++                        runCatching {
++                            val cm = service.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
++                            cm?.setPrimaryClip(ClipData.newPlainText("AiResult", res))
++                        }
++                        Toast.makeText(service, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
++                    }
++                    .setNegativeButton("关闭", null)
++                    .create()
++                service.showDialog(dlg)
++                true
++            }
++        }
++    }
++
++    private fun clearLiveAiBanner() {
++        liveAiJob?.cancel()
++        liveAiJob = null
++        liveAiMode = null
++        liveAiPreedit = ""
++        liveAiQuery = ""
++        liveAiResult = null
++        candidateUi.aiActionBanner.visibility = View.GONE
++        candidateUi.aiActionBanner.text = ""
++    }
++
++    private fun showLiveAiBanner(text: String, result: String? = null) {
++        liveAiResult = result
++        candidateUi.aiActionBanner.text = text
++        candidateUi.aiActionBanner.visibility = View.VISIBLE
++    }
++
++    private fun scheduleLiveAi(mode: AiAssistManager.Mode, query: String) {
++        val clean = query.trim()
++        if (clean.isEmpty() || clean.startsWith("🤖") || clean.startsWith("🌐") || clean.startsWith("💡")) {
++            liveAiJob?.cancel()
++            liveAiQuery = ""
++            val tip = if (mode == AiAssistManager.Mode.Cmd) {
++                "💡 继续打双拼描述需求（如查8080端口）→ 点此上屏命令"
++            } else {
++                "💡 继续打双拼写中文（如明天开会）→ 点此上屏英文"
++            }
++            showLiveAiBanner(tip, null)
++            return
++        }
++        val cacheKey = "${mode.name}:$clean"
++        if (clean == liveAiQuery && liveAiResult != null) return
++        liveAiQuery = clean
++        liveAiJob?.cancel()
++
++        val icon = if (mode == AiAssistManager.Mode.Cmd) "🤖" else "🌐"
++        liveAiCache[cacheKey]?.let { cached ->
++            showLiveAiBanner("$icon $cached · 点此上屏", cached)
++            return
++        }
++        val shortQ = if (clean.length > 12) clean.take(12) + "…" else clean
++        showLiveAiBanner("⏳ $icon 生成「$shortQ」中…", null)
++        liveAiJob = service.lifecycleScope.launch {
++            delay(460L)
++            if (liveAiMode != mode || liveAiQuery != clean) return@launch
++            val res = AiAssistManager.run(service, mode, clean, timeoutMs = 9500)
++            if (liveAiMode != mode || liveAiQuery != clean) return@launch
++            res.onSuccess { out ->
++                if (liveAiCache.size >= 32) {
++                    val firstKey = liveAiCache.keys.firstOrNull()
++                    if (firstKey != null) liveAiCache.remove(firstKey)
++                }
++                liveAiCache[cacheKey] = out
++                showLiveAiBanner("$icon $out · 点此上屏", out)
++            }.onFailure { err ->
++                showLiveAiBanner("⚠️ AI 生成失败：${err.message?.take(18) ?: "网络异常"}", null)
++            }
++        }
++    }
++
++    override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
++        val auxUp = data.auxUp.toString()
++        val preeditStr = data.preedit.toString()
++        val combined = "$auxUp $preeditStr"
++        val nextMode = when {
++            combined.contains("🤖 AI命令") -> AiAssistManager.Mode.Cmd
++            combined.contains("🌐 译英") -> AiAssistManager.Mode.Translate
++            else -> null
++        }
++        if (nextMode == null) {
++            if (liveAiMode != null) clearLiveAiBanner()
++            return
++        }
++        liveAiMode = nextMode
++        liveAiPreedit = preeditStr
++        val rawStrip = preeditStr.replace(Regex("〔[^〕]*〕"), "").replace(Regex("^(?:oai|ofy)\\s*", RegexOption.IGNORE_CASE), "").replace(" ", "").trim()
++        if (rawStrip.isEmpty()) {
++            scheduleLiveAi(nextMode, "")
+         }
+     }
+ 
+@@ -432,6 +1169,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
++        if (liveAiMode != null) clearLiveAiBanner()
 +        if (pendingUndoClearText != null) {
 +            pendingUndoClearText = null
 +            isClipboardFresh = false
@@ -2627,7 +2763,7 @@ index fe90eda..b145e6a 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
              idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
          }
-@@ -442,15 +1058,19 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -442,21 +1186,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
              idleUi.inlineSuggestionsBar.clear()
          }
          voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
@@ -2651,9 +2787,33 @@ index fe90eda..b145e6a 100644
 +    }
 +
      override fun onPreeditEmptyStateUpdate(empty: Boolean) {
++        if (empty && liveAiMode != null) clearLiveAiBanner()
          barStateMachine.push(PreeditUpdated, PreeditEmpty to empty)
      }
-@@ -537,7 +1157,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+ 
+     override fun onCandidateUpdate(data: CandidateListEvent.Data) {
+         barStateMachine.push(CandidatesUpdated, CandidateEmpty to data.candidates.isEmpty())
++        val mode = liveAiMode
++        if (mode != null) {
++            val firstCand = data.candidates.firstOrNull()?.text?.trim().orEmpty()
++            val cleanPre = liveAiPreedit
++                .replace(Regex("〔[^〕]*〕"), "")
++                .replace(Regex("^(?:oai|ofy)\\s*", RegexOption.IGNORE_CASE), "")
++                .replace(" ", "")
++                .trim()
++            val query = if (cleanPre.any { it in '\u4e00'..'\u9fff' } && cleanPre.length > firstCand.length) {
++                if (firstCand.isNotEmpty() && !cleanPre.endsWith(firstCand) && cleanPre.last() in 'a'..'z') {
++                    cleanPre.replace(Regex("[a-zA-Z']+$"), "") + firstCand
++                } else cleanPre
++            } else {
++                firstCand
++            }
++            scheduleLiveAi(mode, query)
++        }
+     }
+ 
+     override fun onWindowAttached(window: InputWindow) {
+@@ -537,7 +1303,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      companion object {
@@ -2672,6 +2832,66 @@ index fe90eda..b145e6a 100644
      }
  
      fun onKeyboardLayoutSwitched(isNumber: Boolean) {
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/CandidateUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/CandidateUi.kt
+index bb756df..abbdec1 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/CandidateUi.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/CandidateUi.kt
+@@ -5,6 +5,10 @@
+ package org.fcitx.fcitx5.android.input.bar.ui
+ 
+ import android.content.Context
++import android.graphics.Typeface
++import android.graphics.drawable.GradientDrawable
++import android.text.TextUtils
++import android.view.Gravity
+ import android.view.View
+ import org.fcitx.fcitx5.android.R
+ import org.fcitx.fcitx5.android.data.theme.Theme
+@@ -17,6 +21,8 @@ import splitties.views.dsl.constraintlayout.lParams
+ import splitties.views.dsl.constraintlayout.startOfParent
+ import splitties.views.dsl.core.Ui
+ import splitties.views.dsl.core.add
++import splitties.views.dsl.core.matchParent
++import splitties.views.dsl.core.textView
+ 
+ class CandidateUi(override val ctx: Context, theme: Theme, private val horizontalView: View) : Ui {
+ 
+@@ -25,6 +31,24 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
+         visibility = View.INVISIBLE
+     }
+ 
++    val aiActionBanner = ctx.textView {
++        visibility = View.GONE
++        isClickable = true
++        isFocusable = true
++        gravity = Gravity.CENTER_VERTICAL
++        maxLines = 1
++        ellipsize = TextUtils.TruncateAt.END
++        textSize = 13f
++        typeface = Typeface.DEFAULT_BOLD
++        setTextColor(theme.accentKeyTextColor)
++        setPadding(ctx.dp(12), 0, ctx.dp(12), 0)
++        background = GradientDrawable().apply {
++            shape = GradientDrawable.RECTANGLE
++            cornerRadius = ctx.dp(16f)
++            setColor(theme.accentKeyBackgroundColor)
++        }
++    }
++
+     override val root = ctx.constraintLayout {
+         add(expandButton, lParams(dp(40)) {
+             centerVertically()
+@@ -35,5 +59,10 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
+             startOfParent()
+             before(expandButton)
+         })
++        add(aiActionBanner, lParams(matchParent, dp(30)) {
++            centerVertically()
++            startOfParent(dp(8))
++            endOfParent(dp(8))
++        })
+     }
+ }
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/IdleUi.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/IdleUi.kt
 index 14c09e6..5ac2893 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/ui/IdleUi.kt

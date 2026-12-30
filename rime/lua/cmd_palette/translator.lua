@@ -46,16 +46,16 @@ function translator.func(input, seg, env)
         return
     end
 
-    -- 3. oai / ofy 刚输完前缀：简短提示（空文本防误点上屏占位字）
+    -- 3. oai / ofy 刚输完前缀：清晰示例提示（空文本防误点上屏占位字）
     if input == "oai" then
-        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", "🤖打双拼描述需求 · ⌃⌥C上屏")
+        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", "🤖接着打双拼如查8080端口 · 点底栏/⌃⌥C上屏")
         c1.quality = 200000
         yield(c1)
         return
     end
 
     if input == "ofy" then
-        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", "🌐打双拼写中文 · ⌃⌥C上屏")
+        local c1 = Candidate("cmd_palette", seg.start, seg._end, "", "🌐接着打双拼写中文如明天开会 · 点底栏/⌃⌥C上屏")
         c1.quality = 200000
         yield(c1)
         return

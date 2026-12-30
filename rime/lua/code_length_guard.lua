@@ -14,7 +14,7 @@ local function is_exempt(input)
         return true
     end
     local c3 = input:sub(1, 3)
-    if c3 == "odt" or c3 == "ofy" then
+    if c3 == "odt" or c3 == "ofy" or c3 == "oai" then
         return true
     end
     if input:match("^https?://") or input:match("^ssh:") or input:match("^ftp:") or input:match("^wss?:") then

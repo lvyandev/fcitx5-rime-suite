@@ -38,6 +38,7 @@
   let lastArgs = null;
   let aiMode = ''; // '' | 'translate' | 'cmd'
   let lastRawPreedit = '';
+  let lastVisiblePreedit = '';
 
   function parseColorHex(text) {
     if (!text || typeof text !== 'string') return null;
@@ -390,8 +391,8 @@
     // Don't send palette guide placeholder strings to AI; show clear usage tip instead
     if (zhText.startsWith('🤖') || zhText.startsWith('🌐') || zhText.startsWith('💡')) {
       const tip = mode === 'cmd'
-        ? '直接继续打双拼描述需求（如：查8080端口），出命令后按 ⌃⌥C 上屏'
-        : '直接继续打双拼写中文（如：明天开会），出英文后按 ⌃⌥C 上屏';
+        ? '直接打双拼描述需求（如：查8080端口、找大于100M的文件）→ 点此或 ⌃⌥C 上屏'
+        : '直接打双拼写中文（如：明天上午十点开会）→ 点此或 ⌃⌥C 上屏';
       renderBottomBar('💡', tip, '', false, accent);
       return;
     }
@@ -402,14 +403,35 @@
       syncLatestBridge(zhText, cached);
       return;
     }
-    renderBottomBar(icon, mode === 'cmd' ? 'AI 生成命令中…' : 'AI 译英中…', '', true, accent);
-    aiTimer = setTimeout(() => lookupAi(mode, zhText, myAiSeq), 340);
+    const shortQ = zhText.length > 16 ? zhText.slice(0, 16) + '…' : zhText;
+    renderBottomBar(icon, mode === 'cmd' ? 'AI 生成「' + shortQ + '」命令中…' : 'AI 译英「' + shortQ + '」中…', '', true, accent);
+    aiTimer = setTimeout(() => lookupAi(mode, zhText, myAiSeq), 360);
+  }
+
+  function extractAiQuery(candText) {
+    const cleanCand = (candText || '').trim();
+    const rawPre = (lastVisiblePreedit || '')
+      .replace(/〔[^〕]*〕/g, '')
+      .replace(/^(?:oai|ofy)\s*/i, '')
+      .replace(/\s+/g, '')
+      .trim();
+    // When numbers/segments split Rime preedit (e.g. "查8080端口"), keep the full Chinese+digit preedit
+    if (rawPre && /[\u4e00-\u9fff]/.test(rawPre)) {
+      if (!cleanCand || rawPre.length > cleanCand.length) {
+        if (cleanCand && !rawPre.endsWith(cleanCand) && /[a-zA-Z]+$/.test(rawPre)) {
+          return rawPre.replace(/[a-zA-Z']+$/, '') + cleanCand;
+        }
+        return rawPre;
+      }
+    }
+    return cleanCand;
   }
 
   function wrappedUpdateInputPanel() {
     const args = Array.prototype.slice.call(arguments);
     const combined = (args[0] || '') + ' ' + (args[1] || '') + ' ' + (args[2] || '');
-    lastRawPreedit = ((args[0] || '') + (args[1] || '')).replace(/\s+/g, '').trim();
+    lastVisiblePreedit = ((args[0] || '') + (args[1] || '')).trim();
+    lastRawPreedit = lastVisiblePreedit.replace(/\s+/g, '').trim();
 
     let nextMode = '';
     if (combined.indexOf('🤖 AI命令') !== -1) nextMode = 'cmd';
@@ -428,8 +450,8 @@
     const r = origUpdateInputPanel.apply(window.fcitx, args);
     if (aiMode && (lastRawPreedit === 'oai' || lastRawPreedit === 'ofy')) {
       const tip = aiMode === 'cmd'
-        ? '直接继续打双拼描述需求（如：查8080端口），出命令后按 ⌃⌥C 上屏'
-        : '直接继续打双拼写中文（如：明天开会），出英文后按 ⌃⌥C 上屏';
+        ? '直接打双拼描述需求（如：查8080端口、找大于100M的文件）→ 点此或 ⌃⌥C 上屏'
+        : '直接打双拼写中文（如：明天上午十点开会）→ 点此或 ⌃⌥C 上屏';
       renderBottomBar('💡', tip, '', false, aiMode === 'cmd' ? 'rgba(16,185,129,0.11)' : 'rgba(47,107,255,0.11)');
     } else if (!aiMode && lastRawPreedit) {
       const conv = computeInstantConversion(lastRawPreedit);
@@ -457,8 +479,9 @@
       const target = cands[highlighted];
       const text = target && typeof target.text === 'string' ? target.text.trim() : '';
 
-      if (aiMode && text) {
-        scheduleAi(aiMode, text);
+      if (aiMode) {
+        const q = extractAiQuery(text);
+        if (q) scheduleAi(aiMode, q);
       } else {
         const conv = computeInstantConversion(lastRawPreedit) || computeInstantConversion(text);
         if (conv) {
@@ -522,7 +545,7 @@
         origUpdateInputPanel = window.fcitx.updateInputPanel;
         window.fcitx.updateInputPanel = wrappedUpdateInputPanel;
       }
-      window.fcitx.log('[dict-assist] loaded v6 (youdao+swatch+ofy+oai+guide+instant-converter)');
+      window.fcitx.log('[dict-assist] loaded v7 (youdao+swatch+ofy+oai-fullpreedit+guide+instant-converter)');
     },
     unload: function () {
       seq += 1;

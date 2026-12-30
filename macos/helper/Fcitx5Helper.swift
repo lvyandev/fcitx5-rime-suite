@@ -824,7 +824,7 @@ final class Fcitx5Helper: NSObject {
         startCloudClipboardSync()
 
         NSLog(
-            "[Fcitx5Helper] v2.10 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
+            "[Fcitx5Helper] v2.11 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
             deviceId,
             rules.count,
             enableHud ? "on" : "off",
@@ -1209,10 +1209,11 @@ final class Fcitx5Helper: NSObject {
             self.pendingMenuText = grabbed
             self.pendingMenuEditable = isEditable
             self.pendingSavedClipboard = saved
-            let menu = NSMenu(title: "AI 语气改写")
+            let menu = NSMenu(title: "AI 语气改写与命令生成")
             let styles: [(String, String)] = [
-                ("📊 专业简洁汇报", "report"),
+                ("🤖 生成 Shell / SQL / 正则命令", "cmd"),
                 ("💬 高情商委婉沟通", "polite"),
+                ("📊 专业简洁工作汇报", "report"),
                 ("📧 地道英文邮件", "email_en"),
                 ("🏷️ 精炼 Git Commit", "commit"),
             ]
@@ -1235,12 +1236,20 @@ final class Fcitx5Helper: NSObject {
         pendingSavedClipboard = nil
         if aiBusy { return }
         aiBusy = true
-        hud.showMessage("✨ AI 改写中…", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
-        callBridge(endpoint: "/rewrite", payload: ["text": text, "mode": mode], timeout: 8.5) { [weak self] res in
+        let isCmd = (mode == "cmd")
+        hud.showMessage(isCmd ? "🤖 AI 生成命令中…" : "✨ AI 改写中…", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+        let ep = isCmd ? "/cmd" : "/rewrite"
+        let payload: [String: Any] = isCmd ? ["text": text] : ["text": text, "mode": mode]
+        callBridge(endpoint: ep, payload: payload, timeout: 9.5) { [weak self] res in
             guard let self = self else { return }
             self.aiBusy = false
             if let out = res?["result"] as? String, !out.isEmpty {
-                self.deliverAiResult(out, cardTitle: "✨ AI 改写结果", replacedHudLabel: "✨ 已替换为改写文本", isEditable: isEditable)
+                self.deliverAiResult(
+                    out,
+                    cardTitle: isCmd ? "🤖 AI 生成命令" : "✨ AI 改写结果",
+                    replacedHudLabel: isCmd ? "🤖 已替换为命令" : "✨ 已替换为改写文本",
+                    isEditable: isEditable
+                )
             } else {
                 if let s = savedText {
                     self.suppressClipPushUntil = Date().addingTimeInterval(2.0)
@@ -1587,8 +1596,45 @@ final class Fcitx5Helper: NSObject {
                     menu.addItem(mi)
                 }
             }
+            if let statsSummary = self.readLocalTypingStatsSummary() {
+                menu.addItem(NSMenuItem.separator())
+                let stItem = NSMenuItem(title: "📊 \(statsSummary)", action: #selector(self.onCopyTypingStats(_:)), keyEquivalent: "")
+                stItem.target = self
+                stItem.representedObject = statsSummary
+                menu.addItem(stItem)
+            }
             menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         }
+    }
+
+    private func readLocalTypingStatsSummary() -> String? {
+        let p = NSString(string: "~/.local/share/fcitx5/rime/typing_stats.dat").expandingTildeInPath
+        guard let raw = try? String(contentsOfFile: p, encoding: .utf8) else { return nil }
+        var map: [String: String] = [:]
+        for line in raw.split(separator: "\n") {
+            let parts = line.split(separator: "=", maxSplits: 1)
+            if parts.count == 2 {
+                map[String(parts[0]).trimmingCharacters(in: .whitespaces)] = String(parts[1]).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        let dfDay = DateFormatter(); dfDay.dateFormat = "yyyy-MM-dd"
+        let dfMon = DateFormatter(); dfMon.dateFormat = "yyyy-MM"
+        let today = dfDay.string(from: Date())
+        let mon = dfMon.string(from: Date())
+        let dayChars = (map["day"] == today) ? (Int(map["day_chars"] ?? "0") ?? 0) : 0
+        let monChars = (map["month"] == mon) ? (Int(map["month_chars"] ?? "0") ?? 0) : 0
+        let totalChars = Int(map["total_chars"] ?? "0") ?? 0
+        guard totalChars > 0 || dayChars > 0 else { return nil }
+        return "今日 \(dayChars) 字 · 本月 \(monChars) 字 · 累计 \(totalChars) 字"
+    }
+
+    @objc private func onCopyTypingStats(_ sender: NSMenuItem) {
+        guard let summary = sender.representedObject as? String else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(summary, forType: .string)
+        lastLocalChangeCount = pb.changeCount
+        hud.showMessage("📊 已复制战报：\(summary)", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.6)
     }
 
     @objc private func onForcePullCloudClip(_ sender: NSMenuItem) {

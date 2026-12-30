@@ -111,6 +111,13 @@ function processor.func(key, env)
     elseif inp == "dT" and (repr == "numbersign" or repr == "Shift+numbersign" or repr == "#") then
         ctx:push_input("#")
         return 1
+    elseif (inp:sub(1, 3) == "oai" or inp:sub(1, 3) == "ofy") and #inp >= 3 then
+        -- 在 oai / ofy 模式下，数字键直接写入输入串（如查8080端口、找100M文件），绝不触发候选选词
+        local digit = repr:match("^([0-9])$") or repr:match("^KP_([0-9])$")
+        if digit then
+            ctx:push_input(digit)
+            return 1
+        end
     end
 
     -- 3. 面板菜单激活时：键盘选词直接切入对应命令前缀
