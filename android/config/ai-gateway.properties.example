@@ -4,4 +4,5 @@
 url=https://api.openai.com/v1/chat/completions
 apiKey=sk-replace-with-your-api-key
 models=gpt-4o-mini,deepseek-chat
+visionModels=gpt-4o-mini
 hotwords=Docker, Kubernetes, Nginx, Flutter, Dart, Swift, Kotlin, GitHub, Fcitx5, Rime, 小鹤双拼, 雾凇拼音, 万象, RustDesk, Tailscale, WebDAV

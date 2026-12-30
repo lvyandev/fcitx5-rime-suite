@@ -10,7 +10,7 @@ local function is_exempt(input)
         return true
     end
     local c2 = input:sub(1, 2)
-    if c2 == "--" or c2 == "dT" or c2 == "cC" or c2 == "uU" then
+    if c2 == "--" or c2 == "dT" or c2 == "cC" or c2 == "uU" or c2 == "os" then
         return true
     end
     local c3 = input:sub(1, 3)

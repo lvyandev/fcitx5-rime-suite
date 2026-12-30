@@ -9,6 +9,7 @@ local SKIP_TYPES = {
     ["calc"] = true,
     ["random_tools"] = true,
     ["dev_helper"] = true,
+    ["snippet"] = true,
 }
 
 local function filter(input, env)

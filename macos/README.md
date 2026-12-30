@@ -8,9 +8,9 @@
 
 | 文件 | 作用 |
 | :--- | :--- |
-| `helper/Fcitx5Helper.swift` | 原生 AppKit/Carbon 驻留伴侣：按 App 自动切中英、Liquid Glass HUD、TSM Port-7 防假切、`SecureEventInput` 泄露告警、划词 AI（可编辑原地替换 / 只读弹悬浮玻璃卡）、Apple Speech 语音输入、动态远控 `⌃⌥Space`、40-SHA 去重云剪贴板 |
-| `scripts/fcitx5-ai-bridge` | 仅监听 `127.0.0.1:19876` 的本地桥接服务：OpenAI 兼容 LLM 代理 + WebDAV Keep-Alive 长连接池（支持可选 LAN 直连与 `inline_text` 1-RTT 快速通道） |
-| `scripts/rime-sync` | 纯系统 `/usr/bin/curl` + `/usr/bin/python3` WebDAV 双向同步（凭据通过 `curl -K -` stdin 传入不落 argv，支持 `meta/revision.txt` 1 秒快检跳过与 SHA-256 差量重部署） |
+| `helper/Fcitx5Helper.swift` | 原生 AppKit/Carbon 驻留伴侣 (v3.2)：按 App 自动切中英、Liquid Glass HUD、`双击 ⌥` Spotlight 随手查、TSM Port-7 防假切、`SecureEventInput` 泄露告警、划词 AI、`⌃⌥H` 离线 Apple Vision 截图 OCR & 译英、`Shift+BackSpace` 一键撤回重选、`⌃⌥V` 语音指令与选区口头改写、动态远控 `⌃⌥Space`、SSE 云剪贴板 |
+| `scripts/fcitx5-ai-bridge` | 仅监听 `127.0.0.1:19876` 的本地桥接服务 (v5.1)：OpenAI 兼容 LLM 代理（翻译 / 纠错自动回写 `ai_typo_feedback.jsonl` / 语音指令 `/voice-command` / 随手查 `/ask`）+ `clip-hub` SSE 实时推送长连接 |
+| `scripts/rime-sync` | 纯系统 `/usr/bin/curl` + `/usr/bin/python3` WebDAV 双向同步（凭据通过 `curl -K -` stdin 传入不落 argv，同步词频、动态变量模板 `rime_templates.txt`、纠错反馈 `ai_typo_feedback.jsonl`，支持 `meta/revision.txt` 1 秒快检跳过与 SHA-256 差量重部署） |
 | `scripts/fcitx5-theme` | 终端一键切换皮肤、横竖排布局与预编辑模式（`fcitx5-theme list`） |
 | `scripts/fcitx5-safe-restart` | 安全重启并修复 Fcitx5-macOS Beast HTTP socket 死锁 |
 | `webpanel/dict-assist/index.js` | WebPanel 插件：英文音标释义 + 色值真彩色圆点 + `ofy`/`oai` 异步结果栏 + 零占槽时间戳/进制/存储/汇率即时换算 |

@@ -1,0 +1,12 @@
+# 三端同步动态变量文本片段（Text Expander）
+# 格式：短码<Tab>名称说明<Tab>模板内容（换行写 \n，支持 {{date}} {{time}} {{datetime}} {{weekday}} {{ts}} {{clipboard}}）
+# 用法：中文态敲 os 浏览全部模板，或直接敲 os<短码>（如 osmd / oscode / oswk / ospr / osbug / osmeet / osdone）
+# 将本文件复制为 Rime 用户目录下的 rime_templates.txt 启用，并支持 WebDAV 三端 5 秒热重载同步
+md	Markdown 链接	[标题]({{clipboard}})
+code	代码块包裹剪贴板	```\n{{clipboard}}\n```
+quote	引用块包裹剪贴板	> {{clipboard}}
+wk	今日工作记录	### {{date}}（{{weekday}}）\n- 已完成：\n- 进行中：\n- 待跟进：
+pr	PR / 变更说明	## 背景\n- \n\n## 改动\n- \n\n## 验证\n- 
+bug	Bug 排查记录	【现象】\n【复现】\n【根因】\n【修复】
+meet	会议纪要框架	【会议纪要 {{date}} {{time}}】\n参会：\n结论：\n待办：
+done	验收完成回复	已部署并实测验证通过（{{date}} {{time}}），请复核。

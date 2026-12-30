@@ -8,6 +8,7 @@ M.PALETTE_ITEMS = {
     { text = "🌐译英", comment = "ofy",   fill = "ofy" },
     { text = "🤖命令", comment = "oai",   fill = "oai" },
     { text = "🛠工具", comment = "dT",    fill = "dT" },
+    { text = "⚡模板", comment = "os",    fill = "os" },
     { text = "🔐密码", comment = "/mima", fill = "/mima" },
     { text = "💰大写", comment = "R",     fill = "R" },
     { text = "📅假日", comment = "djr",   fill = "djr" },

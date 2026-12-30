@@ -265,7 +265,7 @@ def latest_local_userdb_mtime():
                 best = max(best, os.path.getmtime(fp))
             except Exception:
                 pass
-    for extra in ("custom_phrase_double.txt", "next_word_user.dat", "pinned_words.dat"):
+    for extra in ("custom_phrase_double.txt", "next_word_user.dat", "pinned_words.dat", "rime_templates.txt", "ai_typo_feedback.jsonl"):
         fp = os.path.join(RIME_DIR, extra)
         if os.path.isfile(fp):
             try:
@@ -328,6 +328,10 @@ if CMD in ("sync", "auto"):
         need_deploy = True
     sync_bidirectional(os.path.join(RIME_DIR, "pinned_words.dat"), "shared/pinned_words.dat")
     sync_bidirectional(os.path.join(RIME_DIR, "next_word_user.dat"), "shared/next_word_user.dat")
+    sync_bidirectional(os.path.join(RIME_DIR, "rime_templates.txt"), "shared/rime_templates.txt")
+    typo_fb = os.path.join(RIME_DIR, "ai_typo_feedback.jsonl")
+    if os.path.isfile(typo_fb) and os.path.getsize(typo_fb) > 0:
+        sync_bidirectional(typo_fb, f"sync/{DEVICE_ID}/ai_typo_feedback.jsonl")
     for fn in ("drop_words.lua", "hide_words.lua", "reduce_freq_words.lua"):
         if sync_bidirectional(os.path.join(RIME_DIR, "lua", "cold_word_drop", fn), f"shared/cold_word_drop/{fn}") > 0:
             need_deploy = True

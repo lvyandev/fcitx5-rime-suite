@@ -37,7 +37,7 @@ fi
 echo "==> 3/5 Building Fcitx5Helper.app ..."
 APP_DIR="$HOME/Applications/Fcitx5Helper.app"
 swiftc -O \
-  -framework AppKit -framework Carbon -framework ApplicationServices -framework AVFoundation -framework Speech -framework IOKit -framework CryptoKit \
+  -framework AppKit -framework Carbon -framework ApplicationServices -framework AVFoundation -framework Speech -framework IOKit -framework CryptoKit -framework Vision \
   "$SCRIPT_DIR/helper/Fcitx5Helper.swift" \
   -o "$APP_DIR/Contents/MacOS/Fcitx5Helper"
 
@@ -55,7 +55,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>2.7</string>
+  <string>3.2</string>
   <key>LSUIElement</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>

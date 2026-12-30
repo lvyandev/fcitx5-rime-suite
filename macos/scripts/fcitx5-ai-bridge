@@ -571,6 +571,34 @@ def _parse_structured_polish(raw: str, fallback: str):
     return {"text": s or fallback, "fixes": [], "tip": ""}
 
 
+TYPO_FEEDBACK_PATH = os.path.expanduser("~/.local/share/fcitx5/rime/ai_typo_feedback.jsonl")
+_CJK_ONLY_RE = re.compile(r"^[\u4e00-\u9fff]{2,6}$")
+
+
+def record_typo_feedback(fixes: list):
+    if not fixes:
+        return
+    try:
+        rows = []
+        now = int(time.time())
+        for item in fixes:
+            s = str(item or "").strip()
+            parts = re.split(r"\s*(?:→|->|=>)\s*", s, maxsplit=1)
+            if len(parts) != 2:
+                continue
+            wrong, right = parts[0].strip(), parts[1].strip()
+            if wrong != right and _CJK_ONLY_RE.match(wrong) and _CJK_ONLY_RE.match(right):
+                rows.append(json.dumps({"ts": now, "dev": LOCAL_DEVICE_ID, "wrong": wrong, "right": right}, ensure_ascii=False))
+        if not rows:
+            return
+        os.makedirs(os.path.dirname(TYPO_FEEDBACK_PATH), exist_ok=True)
+        with open(TYPO_FEEDBACK_PATH, "a", encoding="utf-8") as f:
+            for ln in rows:
+                f.write(ln + "\n")
+    except Exception as e:
+        log_err(f"record_typo_feedback failed: {e}")
+
+
 def do_polish(text: str, style: str = "written"):
     text = text.strip()
     if not text:
@@ -598,8 +626,81 @@ def do_polish(text: str, style: str = "written"):
         )
     raw = call_llm(sys_prompt, text, max_tokens=460, timeout=8.5)
     parsed = _parse_structured_polish(raw, text)
+    if parsed.get("fixes"):
+        record_typo_feedback(parsed["fixes"])
     cache_put(ckey, parsed)
     return parsed, False
+
+
+_VOICE_TRANSLATE_RE = re.compile(
+    r"^(?:请|帮我|麻烦)?(?:翻译成英文|译成英文|翻译一下|翻译|译成中文|翻译成中文)[:：，,\s]*(.+)$",
+    re.DOTALL,
+)
+_VOICE_NOTE_RE = re.compile(
+    r"^(?:请|帮我|麻烦)?(?:记待办|记个待办|记一条待办|加待办|添加待办|提醒我|记一下|备忘录)[:：，,\s]*(.+)$",
+    re.DOTALL,
+)
+_VOICE_CMD_RE = re.compile(
+    r"^(?:请|帮我|麻烦)?(?:写个命令|生成命令|给个命令|写一条命令|写个脚本|命令)[:：，,\s]*(.+)$",
+    re.DOTALL,
+)
+_VOICE_ASK_RE = re.compile(
+    r"^(?:请|帮我|麻烦)?(?:查一下|搜一下|搜索一下|查一查|问一下|帮我查|帮我搜)[:：，,\s]*(.+)$",
+    re.DOTALL,
+)
+
+
+def do_voice_command(transcript: str, selected: str = ""):
+    transcript = (transcript or "").strip()
+    selected = (selected or "").strip()
+    if not transcript:
+        return {"action": "commit", "result": "", "badge": "🎙️ 语音输入"}
+
+    # Mode 1: Selection + Spoken instruction -> rewrite selection
+    if selected:
+        sys_prompt = (
+            "你是高效文字编辑助手。用户选中了一段原文，并用语音下达了修改/处理要求。"
+            "请严格按照用户的口头要求处理原文（如改写语气、精简、翻译、扩写、提取要点、改格式等），"
+            "只输出处理后的最终正文，不要解释、不要加前缀或引号。"
+        )
+        user_msg = f"【原文】\n{selected}\n\n【语音要求】\n{transcript}"
+        out = call_llm(sys_prompt, user_msg, max_tokens=560, timeout=9.0)
+        return {"action": "replace", "result": out or selected, "badge": "🎙️ 语音指令改写"}
+
+    # Mode 2: Explicit spoken intent prefixes
+    m = _VOICE_NOTE_RE.match(transcript)
+    if m and m.group(1).strip():
+        res = do_ask(m.group(1).strip(), mode="note", domain="personal")
+        return {
+            "action": "card",
+            "result": res.get("answer") or "",
+            "badge": "🎙️→📌 已记入待办",
+            "has_internal_ip": bool(res.get("has_internal_ip")),
+        }
+
+    m = _VOICE_TRANSLATE_RE.match(transcript)
+    if m and m.group(1).strip():
+        tr, _ = do_translate(m.group(1).strip(), direction="auto")
+        return {"action": "commit", "result": tr, "badge": "🎙️→🌐 语音译文"}
+
+    m = _VOICE_CMD_RE.match(transcript)
+    if m and m.group(1).strip():
+        cmd, _ = do_cmd(m.group(1).strip())
+        return {"action": "card", "result": cmd, "badge": "🎙️→🤖 语音命令", "has_internal_ip": False}
+
+    m = _VOICE_ASK_RE.match(transcript)
+    if m and m.group(1).strip():
+        res = do_ask(m.group(1).strip(), mode="auto", domain="personal")
+        return {
+            "action": "card",
+            "result": res.get("answer") or "",
+            "badge": "🎙️→" + (res.get("badge") or "🧠 随手查"),
+            "has_internal_ip": bool(res.get("has_internal_ip")),
+        }
+
+    # Mode 3: Standard dictation -> lightweight punctuation & hotword polish
+    polished, _ = do_asr_polish(transcript)
+    return {"action": "commit", "result": polished or transcript, "badge": "🎙️ 语音输入"}
 
 
 def do_asr_polish(text: str):
@@ -975,7 +1076,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 seq = _SSE_LATEST_SEQ
             self._send_json(200, {
                 "ok": True,
-                "version": 5.0,
+                "version": 5.1,
                 "mode": "clip-hub-sse",
                 "device": LOCAL_DEVICE_ID,
                 "hasKey": bool(API_KEY),
@@ -1035,6 +1136,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif self.path == "/asr-polish":
                 res, cached = do_asr_polish(data.get("text", ""))
                 self._send_json(200, {"ok": True, "result": res, "cached": cached, "ms": int((time.time() - t0) * 1000)})
+            elif self.path == "/voice-command":
+                res = do_voice_command(str(data.get("transcript") or data.get("text") or ""), str(data.get("selected") or ""))
+                self._send_json(200, {"ok": True, **res, "ms": int((time.time() - t0) * 1000)})
             elif self.path == "/cmd":
                 res, cached = do_cmd(data.get("text", ""))
                 self._send_json(200, {"ok": True, "result": res, "cached": cached, "ms": int((time.time() - t0) * 1000)})

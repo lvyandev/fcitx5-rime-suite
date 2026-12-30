@@ -6,6 +6,7 @@ import CryptoKit
 import Foundation
 import IOKit
 import Speech
+import Vision
 
 private let syntheticMarker: Int64 = 0x4635_4150
 private let bridgeBaseURL = "http://127.0.0.1:19876"
@@ -1132,6 +1133,10 @@ final class Fcitx5Helper: NSObject {
     private var pendingMenuEditable: Bool = false
     private var pendingSavedClipboard: String? = nil
     private var axSettingsPrompted = false
+    private var voiceSelectedContext: String = ""
+    private var voiceSelectedEditable: Bool = false
+    private var reselectWatchSource: DispatchSourceFileSystemObject?
+    private var reselectWatchFd: Int32 = -1
 
     // Cross-device cloud clipboard sync (text + image) via localhost bridge -> clip-hub SSE
     private let deviceId: String = {
@@ -1247,6 +1252,7 @@ final class Fcitx5Helper: NSObject {
         installCarbonHotKeys()
         setupDoubleOptionDetector()
         installDarwinCommitObserver()
+        setupReselectWatcher()
         activityToken = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep,
             reason: "Fcitx5Helper real-time clipboard & IME companion"
@@ -1260,7 +1266,7 @@ final class Fcitx5Helper: NSObject {
         startCloudClipboardSync()
 
         NSLog(
-            "[Fcitx5Helper] v3.1.1 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, quickAsk=doubleOpt, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
+            "[Fcitx5Helper] v3.2 started (dev=%@, tsm=on, secureWatch=on, aiCard=on, quickAsk=doubleOpt, ocr=vision, reselect=on, voiceCmd=on, rules=%d, hud=%@, autopair=%@, eventTap=%@, remoteHotkey=%@, aiHotkeys=on, cloudClip=sse)",
             deviceId,
             rules.count,
             enableHud ? "on" : "off",
@@ -1452,6 +1458,14 @@ final class Fcitx5Helper: NSObject {
         case 4:
             runSelectedTextAi(endpoint: "/polish", loadingLabel: "✨ AI 润色中…", doneLabel: "✨ 已替换为润色文本")
         case 5:
+            if !voiceController.active {
+                let sel = readAXSelectedText()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                voiceSelectedContext = sel
+                voiceSelectedEditable = !sel.isEmpty && isFocusedElementEditable()
+                if !sel.isEmpty {
+                    hud.showMessage("🎙️ 语音改写选区（请说出要求…）", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+                }
+            }
             voiceController.toggle()
         case 6:
             showRewriteToneMenu()
@@ -1988,6 +2002,7 @@ final class Fcitx5Helper: NSObject {
         }
 
         if let str = plainText, hasNonEmptyText {
+            writeClipboardCacheFile(str)
             let data = Data(str.utf8)
             if data.count > 500_000 { return }
             let sha = sha256Hex(data)
@@ -2001,6 +2016,14 @@ final class Fcitx5Helper: NSObject {
                 changeCountAtCapture: curCount
             )
         }
+    }
+
+    private func writeClipboardCacheFile(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.utf8.count <= 4096 else { return }
+        let rimeCache = NSString(string: "~/.local/share/fcitx5/rime/clip_latest.txt").expandingTildeInPath
+        try? trimmed.write(toFile: rimeCache, atomically: true, encoding: .utf8)
+        try? trimmed.write(toFile: "/tmp/fcitx5-clip-latest.txt", atomically: true, encoding: .utf8)
     }
 
     private func relativeTimeLabel(from item: [String: Any]) -> String {
@@ -2083,6 +2106,7 @@ final class Fcitx5Helper: NSObject {
                 pb.clearContents()
                 pb.setString(text, forType: .string)
                 self.lastLocalChangeCount = pb.changeCount
+                self.writeClipboardCacheFile(text)
                 if let reStr = pb.string(forType: .string) {
                     appliedShas.insert(self.sha256Hex(Data(reStr.utf8)))
                 }
@@ -2106,6 +2130,14 @@ final class Fcitx5Helper: NSObject {
             let pullItem = NSMenuItem(title: "🔄 立即拉取最新跨端剪贴板", action: #selector(self.onForcePullCloudClip(_:)), keyEquivalent: "")
             pullItem.target = self
             menu.addItem(pullItem)
+            let ocrLatestItem = NSMenuItem(title: "📝 提取最新截图文字（离线 Vision OCR）", action: #selector(self.onOcrLatestImage(_:)), keyEquivalent: "")
+            ocrLatestItem.target = self
+            ocrLatestItem.tag = 0
+            menu.addItem(ocrLatestItem)
+            let ocrTransItem = NSMenuItem(title: "🌐 提取并翻译最新截图文字（OCR + 译英）", action: #selector(self.onOcrLatestImage(_:)), keyEquivalent: "")
+            ocrTransItem.target = self
+            ocrTransItem.tag = 1
+            menu.addItem(ocrTransItem)
             menu.addItem(NSMenuItem.separator())
 
             let items = res?["items"] as? [[String: Any]] ?? []
@@ -2125,6 +2157,24 @@ final class Fcitx5Helper: NSObject {
                     let mi = NSMenuItem(title: title, action: #selector(self.onSelectCloudClipItem(_:)), keyEquivalent: "")
                     mi.target = self
                     mi.representedObject = it
+                    if ctype == "image" {
+                        let sub = NSMenu(title: "图片操作")
+                        let copyImg = NSMenuItem(title: "📋 复制图片到剪贴板 (⌘V)", action: #selector(self.onSelectCloudClipItem(_:)), keyEquivalent: "")
+                        copyImg.target = self
+                        copyImg.representedObject = it
+                        sub.addItem(copyImg)
+                        let ocrSub = NSMenuItem(title: "📝 离线提取图中文字 (OCR)", action: #selector(self.onOcrCloudClipItem(_:)), keyEquivalent: "")
+                        ocrSub.target = self
+                        ocrSub.representedObject = it
+                        ocrSub.tag = 0
+                        sub.addItem(ocrSub)
+                        let trSub = NSMenuItem(title: "🌐 提取并翻译图中文字", action: #selector(self.onOcrCloudClipItem(_:)), keyEquivalent: "")
+                        trSub.target = self
+                        trSub.representedObject = it
+                        trSub.tag = 1
+                        sub.addItem(trSub)
+                        mi.submenu = sub
+                    }
                     menu.addItem(mi)
                 }
             }
@@ -2207,6 +2257,7 @@ final class Fcitx5Helper: NSObject {
                 pb.clearContents()
                 pb.setString(text, forType: .string)
                 self.lastLocalChangeCount = pb.changeCount
+                self.writeClipboardCacheFile(text)
                 if let reStr = pb.string(forType: .string) {
                     appliedShas.insert(self.sha256Hex(Data(reStr.utf8)))
                 }
@@ -2229,13 +2280,203 @@ final class Fcitx5Helper: NSObject {
         return str
     }
 
-    private func polishAndCommitVoice(_ rawText: String) {
-        hud.showMessage("✨ AI 标点与热词纠错中…", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
-        callBridge(endpoint: "/asr-polish", payload: ["text": rawText], timeout: 7.5) { [weak self] res in
+    @objc private func onOcrLatestImage(_ sender: NSMenuItem) {
+        let translateAfter = (sender.tag == 1)
+        let pb = NSPasteboard.general
+        if let (png, _) = extractPasteboardPng(pb, requireExplicitPng: false) {
+            runOfflineVisionOcr(imageData: png, translateAfter: translateAfter)
+            return
+        }
+        hud.showMessage("⏳ 正在拉取最新云截图…", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+        callBridge(endpoint: "/clip/history", payload: nil, timeout: 6.0) { [weak self] res in
             guard let self = self else { return }
-            let finalOut = (res?["result"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? rawText
-            self.pasteTextRestoringClipboard(finalOut, cancelPreeditFirst: false)
-            self.hud.showMessage("🎙️ " + finalOut, dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.4)
+            let items = res?["items"] as? [[String: Any]] ?? []
+            guard let imgItem = items.first(where: { ($0["type"] as? String) == "image" }),
+                  let file = imgItem["file"] as? String else {
+                self.hud.showMessage("剪贴板与云端历史均暂无图片", dotColor: .systemOrange, duration: 1.8)
+                return
+            }
+            self.callBridge(endpoint: "/clip/fetch", payload: ["file": file, "type": "image"], timeout: 15.0) { fetched in
+                guard fetched?["ok"] as? Bool == true,
+                      let b64 = fetched?["image_b64"] as? String,
+                      let data = Data(base64Encoded: b64) else {
+                    self.hud.showMessage("⚠️ 拉取云截图失败", dotColor: .systemRed, duration: 1.6)
+                    return
+                }
+                self.runOfflineVisionOcr(imageData: data, translateAfter: translateAfter)
+            }
+        }
+    }
+
+    @objc private func onOcrCloudClipItem(_ sender: NSMenuItem) {
+        let translateAfter = (sender.tag == 1)
+        guard let it = sender.representedObject as? [String: Any],
+              let file = it["file"] as? String else { return }
+        hud.showMessage("⏳ 正在下载图片并 OCR 识别…", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+        callBridge(endpoint: "/clip/fetch", payload: ["file": file, "type": "image"], timeout: 15.0) { [weak self] fetched in
+            guard let self = self else { return }
+            guard fetched?["ok"] as? Bool == true,
+                  let b64 = fetched?["image_b64"] as? String,
+                  let data = Data(base64Encoded: b64) else {
+                self.hud.showMessage("⚠️ 拉取云图片失败", dotColor: .systemRed, duration: 1.6)
+                return
+            }
+            self.runOfflineVisionOcr(imageData: data, translateAfter: translateAfter)
+        }
+    }
+
+    private func runOfflineVisionOcr(imageData: Data, translateAfter: Bool) {
+        hud.showMessage(translateAfter ? "📝 离线 OCR 识别并译英中…" : "📝 离线 Vision OCR 识别中…", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let recognized = Fcitx5Helper.performVisionOcrSync(imageData: imageData)
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                guard !recognized.isEmpty else {
+                    self.hud.showMessage("未在图片中识别出文字", dotColor: .systemOrange, duration: 1.8)
+                    return
+                }
+                if translateAfter {
+                    self.callBridge(endpoint: "/translate", payload: ["text": recognized], timeout: 10.0) { res in
+                        let translated = (res?["result"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let body = translated.isEmpty ? recognized : "\(translated)\n\n— 原文 OCR —\n\(recognized)"
+                        let copyVal = translated.isEmpty ? recognized : translated
+                        self.hud.hide()
+                        let pb = NSPasteboard.general
+                        pb.clearContents()
+                        pb.setString(copyVal, forType: .string)
+                        self.lastLocalChangeCount = pb.changeCount
+                        self.writeClipboardCacheFile(copyVal)
+                        self.aiResultPanel.show(title: "🌐 截图 OCR + 译文（已复制）", text: body) { [weak self] _ in
+                            self?.pasteTextRestoringClipboard(copyVal, cancelPreeditFirst: false)
+                        }
+                    }
+                } else {
+                    self.hud.hide()
+                    let pb = NSPasteboard.general
+                    pb.clearContents()
+                    pb.setString(recognized, forType: .string)
+                    self.lastLocalChangeCount = pb.changeCount
+                    self.writeClipboardCacheFile(recognized)
+                    self.aiResultPanel.show(title: "📝 离线 OCR 提取结果（已复制）", text: recognized) { [weak self] txt in
+                        self?.pasteTextRestoringClipboard(txt, cancelPreeditFirst: false)
+                    }
+                }
+            }
+        }
+    }
+
+    static func performVisionOcrSync(imageData: Data) -> String {
+        let req = VNRecognizeTextRequest()
+        req.recognitionLevel = .accurate
+        req.recognitionLanguages = ["zh-Hans", "en-US"]
+        req.usesLanguageCorrection = true
+        let handler = VNImageRequestHandler(data: imageData, options: [:])
+        do {
+            try handler.perform([req])
+            let obs = req.results ?? []
+            let lines = obs.compactMap { $0.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            return lines.joined(separator: "\n")
+        } catch {
+            NSLog("[Fcitx5Helper] Vision OCR error: %@", error.localizedDescription)
+            return ""
+        }
+    }
+
+    // 监听 Rime reselect_last.processor 触发文件，实现「空闲态 Shift+BackSpace / Ctrl+BackSpace 一键撤回重选」
+    private func setupReselectWatcher() {
+        let rimeDir = NSString(string: "~/.local/share/fcitx5/rime").expandingTildeInPath
+        let fd = open(rimeDir, O_EVTONLY)
+        guard fd >= 0 else { return }
+        reselectWatchFd = fd
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
+        src.setEventHandler { [weak self] in
+            self?.checkAndExecuteReselectTrigger()
+        }
+        src.setCancelHandler {
+            close(fd)
+        }
+        reselectWatchSource = src
+        src.resume()
+    }
+
+    private static let asciiKeyCodeMap: [Character: CGKeyCode] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+        "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "o": 31, "u": 32,
+        "i": 34, "p": 35, "l": 37, "j": 38, "'": 39, "k": 40, "n": 45, "m": 46,
+    ]
+
+    private func checkAndExecuteReselectTrigger() {
+        let trigPath = NSString(string: "~/.local/share/fcitx5/rime/reselect_trigger.tsv").expandingTildeInPath
+        guard FileManager.default.fileExists(atPath: trigPath),
+              let content = try? String(contentsOfFile: trigPath, encoding: .utf8) else { return }
+        try? FileManager.default.removeItem(atPath: trigPath)
+
+        let parts = content.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\t", omittingEmptySubsequences: false)
+        guard parts.count >= 4,
+              let ts = Double(parts[0]),
+              let delLen = Int(parts[1]),
+              delLen >= 1 && delLen <= 20 else { return }
+        let code = String(parts[2]).lowercased()
+        let oldText = String(parts[3])
+        guard abs(Date().timeIntervalSince1970 - ts) <= 6.0, !code.isEmpty else { return }
+
+        hud.showMessage("↩ 重选「\(oldText)」", dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 1.1)
+        // Step 1: Post delLen clean BackSpaces (virtual keyCode 51)
+        var delaySec: Double = 0.015
+        for _ in 0..<delLen {
+            let d = delaySec
+            DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+                self?.postKey(51, flags: [])
+            }
+            delaySec += 0.008
+        }
+        // Step 2: Replay raw Xiaohe code so Fcitx5 re-opens candidates directly
+        delaySec += 0.025
+        for ch in code {
+            guard let kc = Fcitx5Helper.asciiKeyCodeMap[ch] else { continue }
+            let d = delaySec
+            DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+                self?.postKey(kc, flags: [])
+            }
+            delaySec += 0.009
+        }
+    }
+
+    private func polishAndCommitVoice(_ rawText: String) {
+        let sel = voiceSelectedContext
+        let selEditable = voiceSelectedEditable
+        voiceSelectedContext = ""
+        voiceSelectedEditable = false
+
+        let loading = sel.isEmpty ? "✨ AI 语义解析与纠错中…" : "✨ AI 按语音指令改写选区…"
+        hud.showMessage(loading, dotColor: NSColor(srgbRed: 0.184, green: 0.420, blue: 1.0, alpha: 1.0), duration: 0)
+        var payload: [String: Any] = ["transcript": rawText]
+        if !sel.isEmpty { payload["selected"] = sel }
+
+        callBridge(endpoint: "/voice-command", payload: payload, timeout: 14.0) { [weak self] res in
+            guard let self = self else { return }
+            let action = res?["action"] as? String ?? "commit"
+            let badge = res?["badge"] as? String ?? "🎙️ 语音输入"
+            let out = (res?["result"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? rawText
+            let hasInternalIp = res?["has_internal_ip"] as? Bool ?? false
+
+            if action == "replace" {
+                self.deliverAiResult(out, cardTitle: badge, replacedHudLabel: "\(badge)完成", isEditable: selEditable)
+            } else if action == "card" {
+                self.hud.hide()
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                pb.setString(out, forType: .string)
+                self.lastLocalChangeCount = pb.changeCount
+                self.writeClipboardCacheFile(out)
+                let title = hasInternalIp ? "⚠️ 含内网 · \(badge)（仅复制）" : "\(badge)（已复制）"
+                self.aiResultPanel.show(title: title, text: out) { [weak self] txt in
+                    self?.pasteTextRestoringClipboard(txt, cancelPreeditFirst: false)
+                }
+            } else {
+                self.pasteTextRestoringClipboard(out, cancelPreeditFirst: false)
+                self.hud.showMessage("\(badge)：\(out)", dotColor: NSColor(srgbRed: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), duration: 1.6)
+            }
         }
     }
 
@@ -2589,6 +2830,23 @@ if CommandLine.arguments.contains("--selftest-quickask") {
     let q = QuickAskPanel()
     q.runSelfTest()
     print("QUICKASK_SELFTEST=PASS")
+    let sz = NSSize(width: 420, height: 96)
+    let img = NSImage(size: sz)
+    img.lockFocus()
+    NSColor.white.setFill()
+    NSRect(origin: .zero, size: sz).fill()
+    let attrs: [NSAttributedString.Key: Any] = [
+        .font: NSFont.boldSystemFont(ofSize: 34),
+        .foregroundColor: NSColor.black,
+    ]
+    ("Fcitx5 OCR 2026" as NSString).draw(at: NSPoint(x: 24, y: 26), withAttributes: attrs)
+    img.unlockFocus()
+    if let tiff = img.tiffRepresentation,
+       let rep = NSBitmapImageRep(data: tiff),
+       let png = rep.representation(using: .png, properties: [:]) {
+        let ocr = Fcitx5Helper.performVisionOcrSync(imageData: png)
+        print("OCR_SELFTEST=\(ocr.contains("2026") ? "PASS" : "FAIL") TEXT=\(ocr)")
+    }
     exit(0)
 }
 let helper = Fcitx5Helper(

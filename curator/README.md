@@ -8,7 +8,7 @@
 
 1. **零双拼编码幻觉**：大模型仅输出标准无声调全拼；`flypy_codec.py` 使用与 `double_pinyin_flypy.schema.yaml` 完全一致的 `xform` 规则，并对照本地 SQLite 8105 字表与雾凇词库做**确定性全拼合法性校验 + 短码撞码检测**，任何非法音节直接丢弃。
 2. **模式 B 风险分层**：
-   - **低风险自动生效**：单次明显误打脏词屏蔽、单次无意义碎词联想净化、多设备/高频专属词合入独立 `sync/ai-curator/rime_ice.userdb.txt`（不篡改用户手工短语区）；
+   - **低风险自动生效**：单次明显误打脏词屏蔽、单次无意义碎词联想净化、多设备/高频专属词合入独立 `sync/ai-curator/rime_ice.userdb.txt`（不篡改用户手工短语区），以及 **跨端 AI 纠错反馈闭环**（汇总各设备 `sync/<dev>/ai_typo_feedback.jsonl`，同一错词被 AI 润色累计纠正 ≥3 次自动软降权写入 `shared/cold_word_drop/reduce_freq_words.lua`，内置 `word_weight >= 30000` 高频常用词护栏）；
    - **高风险入队审批**：短码（≤4 键）或撞高频词的置顶、中频单设备新词、高频删词进入 SQLite `pending` 队列，等待人工确认或忽略（忽略后永久不再推荐）。
 3. **字节级快照 + 一键撤回**：每次写回 WebDAV 前自动保存变更文件的原始字节快照；随时调用 `/v1/rollback`（或 Bot 回复「撤回」）即可无损恢复，并刷新 `meta/revision.txt` 通知各端自动同步。
 4. **隐私本地脱敏**：`flypy_codec.py` 在送给大模型前自动拦截/剔除 URL、邮箱、手机号、身份证、IP、长数字、常见 API Token 与文件路径。

@@ -1,6 +1,7 @@
 """Mode B Rime AI Dictionary Curator: low-risk auto-apply + high-risk QQ Bot approval + instant rollback."""
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
@@ -27,6 +28,7 @@ AI_CURATED_END = "# === AI-CURATED END ==="
 
 PATH_CUSTOM_PHRASE = "config/rime/custom_phrase_double.txt"
 PATH_DROP_WORDS = "shared/cold_word_drop/drop_words.lua"
+PATH_REDUCE_WORDS = "shared/cold_word_drop/reduce_freq_words.lua"
 PATH_NEXT_WORD = "shared/next_word_user.dat"
 PATH_AI_USERDB = "sync/ai-curator/rime_ice.userdb.txt"
 PATH_REVISION = "meta/revision.txt"
@@ -41,6 +43,31 @@ INBOX_README_TEXT = (
     "# 3. 低风险词自动合入三端词库并推送 QQ 简报；已处理文件自动归档到 processed/ 目录。\n"
     "# 注意：严禁投放公司机密、明文密码、Token 或个人敏感隐私数据。\n"
 )
+
+
+def parse_lua_string_map(lua_src: str) -> dict[str, list[str]]:
+    """Parse cold_word_drop/reduce_freq_words.lua: { ["word"] = { "py1", "py2", }, }."""
+    out: dict[str, list[str]] = {}
+    for m in re.finditer(r'\["([^"\\]+)"\]\s*=\s*\{([^}]*)\}', lua_src or ""):
+        word = m.group(1)
+        codes = re.findall(r'"([^"\\]+)"', m.group(2))
+        if word and codes:
+            out[word] = list(dict.fromkeys(codes))
+    return out
+
+
+def format_lua_string_map(var_name: str, mapping: dict[str, list[str]]) -> str:
+    lines = [f"local {var_name} =", "{"]
+    for word, codes in mapping.items():
+        clean_codes = [c.replace("\\", "").replace('"', "") for c in codes if c]
+        if not clean_codes:
+            continue
+        w_esc = word.replace("\\", "").replace('"', "")
+        c_str = ", ".join(f'"{c}"' for c in dict.fromkeys(clean_codes))
+        lines.append(f'\t["{w_esc}"] = {{ {c_str}, }},')
+    lines.append("}")
+    lines.append(f"return {var_name}")
+    return "\n".join(lines) + "\n"
 
 
 @dataclass
@@ -231,6 +258,32 @@ class RimeCurator:
                 item.max_t = max(item.max_t, t_val)
         return agg, sorted(devices_seen), max_tick
 
+    def _load_typo_feedback(self, dav: WebDavClient, devices: list[str]) -> dict[str, dict[str, Any]]:
+        """Aggregate AI-corrected homophone typos across all devices (sync/<dev>/ai_typo_feedback.jsonl)."""
+        counts: dict[str, dict[str, Any]] = {}
+        for dev in devices:
+            txt = dav.get_text(f"sync/{dev}/ai_typo_feedback.jsonl")
+            if not txt:
+                continue
+            for line in txt.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except Exception:
+                    continue
+                wrong = str(obj.get("wrong") or "").strip()
+                right = str(obj.get("right") or "").strip()
+                if not wrong or wrong == right or not is_pure_hanzi(wrong) or not (2 <= len(wrong) <= 6):
+                    continue
+                rec = counts.setdefault(wrong, {"count": 0, "rights": defaultdict(int), "devices": set()})
+                rec["count"] += 1
+                if right:
+                    rec["rights"][right] += 1
+                rec["devices"].add(dev)
+        return counts
+
     def run_curation(
         self,
         *,
@@ -249,17 +302,20 @@ class RimeCurator:
             agg_words, devices_seen, max_tick = self._load_device_userdbs(nas)
             raw_custom = nas.get_bytes(PATH_CUSTOM_PHRASE)
             raw_drop = nas.get_bytes(PATH_DROP_WORDS)
+            raw_reduce = nas.get_bytes(PATH_REDUCE_WORDS)
             raw_next = nas.get_bytes(PATH_NEXT_WORD)
             raw_ai_userdb = nas.get_bytes(PATH_AI_USERDB)
 
             custom_text = raw_custom.decode("utf-8", errors="replace") if raw_custom else ""
             drop_text = raw_drop.decode("utf-8", errors="replace") if raw_drop else ""
+            reduce_text = raw_reduce.decode("utf-8", errors="replace") if raw_reduce else ""
             next_text = raw_next.decode("utf-8", errors="replace") if raw_next else ""
             ai_userdb_text = raw_ai_userdb.decode("utf-8", errors="replace") if raw_ai_userdb else ""
 
             human_prefix, ai_custom_entries = split_custom_phrase(custom_text)
             drop_list = parse_lua_string_array(drop_text)
             drop_set = set(drop_list)
+            reduce_map = parse_lua_string_map(reduce_text)
             next_rows = parse_next_word_dat(next_text)
             ai_tick_prev, ai_userdb_entries = parse_userdb_text(ai_userdb_text)
             existing_ai_words = {w for (_py, w) in ai_userdb_entries.keys()}
@@ -469,9 +525,42 @@ class RimeCurator:
             if prune_pair_keys:
                 next_rows = [r for r in next_rows if f"{r[0]}\t{r[1]}" not in prune_pair_keys]
 
+            # 6b. Process cross-device AI typo feedback (>= 3 corrections -> soft-demote in reduce_freq_words.lua)
+            auto_demoted_typos: list[str] = []
+            typo_fb = self._load_typo_feedback(nas, devices_seen)
+            for wrong, rec in typo_fb.items():
+                if rec["count"] < 3:
+                    continue
+                if wrong in drop_set or wrong in reduce_map or self.state.is_rejected("drop_garbage", wrong):
+                    continue
+                w_weight = self.ref.word_weight(wrong)
+                # Safety guard: never auto-demote ultra-common dictionary words (weight >= 30000)
+                if w_weight is not None and w_weight >= 30000:
+                    continue
+                py_raw = ""
+                if wrong in agg_words:
+                    py_raw = agg_words[wrong].best_pinyin()
+                if not py_raw and rec["rights"]:
+                    top_right = max(rec["rights"].items(), key=lambda kv: kv[1])[0]
+                    if top_right in agg_words:
+                        py_raw = agg_words[top_right].best_pinyin()
+                full_py = re.sub(r"[^a-z]", "", py_raw.lower()) if py_raw else ""
+                if full_py:
+                    reduce_map[wrong] = [full_py]
+                    auto_demoted_typos.append(f"{wrong}({full_py})")
+                elif w_weight is None:
+                    drop_list.append(wrong)
+                    drop_set.add(wrong)
+                    auto_dropped_words.append(wrong)
+
             # 7. Snapshot + atomic write back to WebDAV if anything changed
             files_to_write: dict[str, bytes] = {}
             pre_snapshot: dict[str, Optional[bytes]] = {}
+            if auto_demoted_typos:
+                pre_snapshot[PATH_REDUCE_WORDS] = raw_reduce
+                files_to_write[PATH_REDUCE_WORDS] = format_lua_string_map("reduce_freq_words", reduce_map).encode("utf-8")
+                pre_snapshot[PATH_CUSTOM_PHRASE] = raw_custom
+                files_to_write[PATH_CUSTOM_PHRASE] = render_custom_phrase(human_prefix, ai_custom_entries).encode("utf-8")
             if auto_dropped_words:
                 pre_snapshot[PATH_DROP_WORDS] = raw_drop
                 files_to_write[PATH_DROP_WORDS] = format_lua_array("drop_words", drop_list).encode("utf-8")
@@ -497,7 +586,7 @@ class RimeCurator:
                 for fname in inbox_files:
                     nas.move(f"{PATH_INBOX_DIR}/{fname}", f"{PATH_INBOX_DIR}/processed/{ts_tag}_{fname}")
 
-            auto_total = len(auto_dropped_words) + len(auto_promoted_words) + len(auto_pruned_pairs)
+            auto_total = len(auto_dropped_words) + len(auto_promoted_words) + len(auto_pruned_pairs) + len(auto_demoted_typos)
             all_pending = self.state.list_pending()
             summary = {
                 "run_id": run_id,
@@ -510,6 +599,7 @@ class RimeCurator:
                 "auto_dropped": auto_dropped_words,
                 "auto_promoted": [w for w, _p, _f in auto_promoted_words],
                 "auto_pruned_pairs": auto_pruned_pairs,
+                "auto_demoted_typos": auto_demoted_typos,
                 "pending_added": len(pending_added_items),
                 "pending_total": len(all_pending),
                 "snapshot_id": snap_id,
@@ -747,7 +837,8 @@ class RimeCurator:
         auto_dropped = summary.get("auto_dropped") or []
         auto_promoted = summary.get("auto_promoted") or []
         auto_pruned = summary.get("auto_pruned_pairs") or []
-        if auto_dropped or auto_promoted or auto_pruned:
+        auto_demoted = summary.get("auto_demoted_typos") or []
+        if auto_dropped or auto_promoted or auto_pruned or auto_demoted:
             lines.append("【已自动生效】")
             if auto_promoted:
                 lines.append(f"• 收录 {len(auto_promoted)} 条：" + "、".join(auto_promoted))
@@ -755,6 +846,8 @@ class RimeCurator:
                 lines.append(f"• 屏蔽脏词 {len(auto_dropped)} 条：" + "、".join(auto_dropped))
             if auto_pruned:
                 lines.append(f"• 净化联想 {len(auto_pruned)} 条：" + "、".join(auto_pruned))
+            if auto_demoted:
+                lines.append(f"• AI 纠错降权 {len(auto_demoted)} 条：" + "、".join(auto_demoted))
         else:
             lines.append("【自动变更】本轮无新增低风险变更。")
 

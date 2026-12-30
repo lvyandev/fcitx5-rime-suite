@@ -30,7 +30,7 @@ local IDLE_INVALIDATE_KEYS = {
 local SKIP_SEG_TAGS = {
     "prediction", "ai_cmd", "ai_translate", "cmd_palette",
     "quick_calc", "calculator", "emoji_search", "super_symbols",
-    "random_tools", "dev_helper", "radical_lookup", "unicode",
+    "random_tools", "dev_helper", "snippet_expander", "radical_lookup", "unicode",
     "number", "punct",
 }
 

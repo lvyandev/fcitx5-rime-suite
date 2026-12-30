@@ -54,6 +54,7 @@ patch:
     - lua_processor@*cold_word_drop.processor
     - lua_processor@*typing_stats.processor
     - lua_processor@*commit_history.processor
+    - lua_processor@*reselect_last.processor
     - lua_processor@*select_character
     - ascii_composer
     - recognizer
@@ -98,6 +99,7 @@ patch:
     - lua_translator@*dev_helper_translator
     - lua_translator@*typing_stats.translator
     - lua_translator@*commit_history.translator
+    - lua_translator@*snippet_expander
     - lua_translator@*smart_ascii_translator
     - lua_translator@*force_gc
 
@@ -142,6 +144,7 @@ patch:
   recognizer/patterns/super_symbols: "^/sym([./?a-z0-9_-]*)$"
   recognizer/patterns/random_tools: "^/(mima|mimas|uuid7|ulid)$"
   recognizer/patterns/dev_helper: "^(dT|odt)[#0-9a-zA-Z.]*$"
+  recognizer/patterns/snippet_expander: "^os[a-z0-9_]*$"
   recognizer/patterns/unix_path: "^[/~][A-Za-z0-9._/~-]*$"
   recognizer/patterns/cli_flag: "^--[a-z][a-z0-9-]*$"
 

@@ -173,10 +173,17 @@ object NasRimeSyncManager {
                     File(rimeDir, "custom_phrase_double.txt") to "config/rime/custom_phrase_double.txt",
                     File(rimeDir, "pinned_words.dat") to "shared/pinned_words.dat",
                     File(rimeDir, "next_word_user.dat") to "shared/next_word_user.dat",
+                    File(rimeDir, "rime_templates.txt") to "shared/rime_templates.txt",
                     File(rimeDir, "lua/cold_word_drop/drop_words.lua") to "shared/cold_word_drop/drop_words.lua",
                     File(rimeDir, "lua/cold_word_drop/hide_words.lua") to "shared/cold_word_drop/hide_words.lua",
                     File(rimeDir, "lua/cold_word_drop/reduce_freq_words.lua") to "shared/cold_word_drop/reduce_freq_words.lua"
                 )
+                val typoFb = File(rimeDir, "ai_typo_feedback.jsonl")
+                if (typoFb.isFile && typoFb.length() > 0L) {
+                    if (syncBidirectional(cfg.baseUrl, typoFb, "sync/${cfg.deviceId}/ai_typo_feedback.jsonl", authHeader) < 0) {
+                        pushed++
+                    }
+                }
                 var customPhrasePulled = false
                 for ((localFile, relPath) in biPairs) {
                     val r = syncBidirectional(cfg.baseUrl, localFile, relPath, authHeader)

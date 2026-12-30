@@ -275,13 +275,59 @@ object CloudClipboardManager {
         }
     }
 
+    private val SENSITIVE_LABEL_HINTS = listOf(
+        "keepass", "1password", "bitwarden", "enpass", "lastpass", "dashlane",
+        "password", "passcode", "vault", "secret", "totp", "otp", "pin"
+    )
+    private val SENSITIVE_TEXT_REGEX = Regex(
+        "(-----BEGIN [A-Z ]*PRIVATE KEY-----|\\bsk-[A-Za-z0-9_-]{20,}\\b|\\bgh[pous]_[A-Za-z0-9]{20,}\\b|\\bAKIA[0-9A-Z]{16}\\b)"
+    )
+
+    fun isSensitiveClip(clip: ClipData, text: String): Boolean {
+        val desc = clip.description
+        val extras = desc?.extras
+        if (extras != null) {
+            if (extras.getBoolean("android.content.extra.IS_SENSITIVE", false)) return true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                extras.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, false)
+            ) {
+                return true
+            }
+        }
+        val label = desc?.label?.toString()?.lowercase().orEmpty()
+        if (label.isNotEmpty() && SENSITIVE_LABEL_HINTS.any { label.contains(it) }) {
+            return true
+        }
+        return isSensitiveText(text)
+    }
+
+    fun isSensitiveText(text: String): Boolean {
+        if (text.isBlank()) return false
+        return SENSITIVE_TEXT_REGEX.containsMatchIn(text)
+    }
+
+    fun writeRimeClipboardCache(context: Context, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.toByteArray(Charsets.UTF_8).size > 4096) return
+        if (isSensitiveText(trimmed)) return
+        runCatching {
+            val ext = context.getExternalFilesDir(null) ?: return
+            val dir = File(ext, "data/rime")
+            if (dir.isDirectory) {
+                File(dir, "clip_latest.txt").writeText(trimmed, Charsets.UTF_8)
+            }
+        }
+    }
+
     /**
      * Real-time background push triggered immediately from ClipboardManager.onPrimaryClipChanged().
-     * No need to open the keyboard on OPPO — copied text reaches Macs via SSE in <500ms!
+     * No need to open the keyboard — copied text reaches Macs via SSE in <500ms!
      */
     fun pushLocalTextAsync(context: Context, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || text.toByteArray(Charsets.UTF_8).size > 400_000) return
+        if (isSensitiveText(trimmed)) return
+        writeRimeClipboardCache(context, trimmed)
         if (isEchoOfRecentCloudWrite(text)) return
         // Local user copied something new -> clear old echo guard immediately
         recentCloudTextSha = ""
@@ -519,6 +565,7 @@ object CloudClipboardManager {
             ev.copy(imageUri = uri)
         } else if (!ev.text.isNullOrEmpty()) {
             markRecentCloudWrite(ev.text)
+            writeRimeClipboardCache(context, ev.text)
             runCatching {
                 cm?.setPrimaryClip(ClipData.newPlainText("CloudText", ev.text))
             }

@@ -10,6 +10,7 @@
 package org.fcitx.fcitx5.android.data.ai
 
 import android.content.Context
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -24,6 +25,8 @@ object AiAssistManager {
 
     private const val DEFAULT_API_URL = "https://api.openai.com/v1/chat/completions"
     private val DEFAULT_MODELS = listOf("gpt-4o-mini", "deepseek-chat")
+    private val DEFAULT_VISION_MODELS = listOf("gpt-4o-mini")
+    private val CJK_WORD_RE = Regex("^[\\u4e00-\\u9fff]{2,6}$")
     private const val DEFAULT_HOTWORDS =
         "Docker, Docker Compose, Kubernetes, Nginx, Flutter, Dart, Swift, Kotlin, " +
             "GitHub, Fcitx5, Rime, 小鹤双拼, 雾凇拼音, 万象, RustDesk, Tailscale, WebDAV, " +
@@ -33,6 +36,7 @@ object AiAssistManager {
         val apiUrl: String,
         val apiKey: String,
         val models: List<String>,
+        val visionModels: List<String>,
         val hotwords: String
     )
 
@@ -98,8 +102,14 @@ object AiAssistManager {
                 ?.filter { it.isNotEmpty() }
                 ?.takeIf { it.isNotEmpty() }
                 ?: DEFAULT_MODELS
+            val visionModels = props.getProperty("visionModels")
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: DEFAULT_VISION_MODELS
             val hotwords = props.getProperty("hotwords")?.trim().orEmpty().ifEmpty { DEFAULT_HOTWORDS }
-            GatewayConfig(apiUrl, apiKey, models, hotwords)
+            GatewayConfig(apiUrl, apiKey, models, visionModels, hotwords)
         }.getOrNull()
     }
 
@@ -234,7 +244,9 @@ object AiAssistManager {
                         .orEmpty()
                     if (content.isNotEmpty()) {
                         val parsed = if (mode == Mode.Polish) {
-                            parseStructuredResult(content, text)
+                            parseStructuredResult(content, text).also { r ->
+                                if (r.fixes.isNotEmpty()) recordTypoFeedback(context, r.fixes)
+                            }
                         } else if (mode == Mode.Cmd) {
                             var cmd = content.trim()
                             if (cmd.startsWith("```")) {
@@ -267,4 +279,173 @@ object AiAssistManager {
         input: String,
         timeoutMs: Int = 9500
     ): Result<String> = runDetailed(context, mode, input, timeoutMs).map { it.text }
+
+    private fun recordTypoFeedback(context: Context, fixes: List<String>) {
+        runCatching {
+            val ext = context.getExternalFilesDir(null) ?: return
+            val dir = File(ext, "data/rime")
+            if (!dir.isDirectory) return
+            val nowSec = System.currentTimeMillis() / 1000L
+            val lines = mutableListOf<String>()
+            for (raw in fixes) {
+                val parts = raw.trim().split(Regex("\\s*(?:→|->|=>)\\s*"), limit = 2)
+                if (parts.size != 2) continue
+                val wrong = parts[0].trim()
+                val right = parts[1].trim()
+                if (wrong != right && CJK_WORD_RE.matches(wrong) && CJK_WORD_RE.matches(right)) {
+                    val obj = JSONObject()
+                        .put("ts", nowSec)
+                        .put("dev", "android")
+                        .put("wrong", wrong)
+                        .put("right", right)
+                    lines.add(obj.toString())
+                }
+            }
+            if (lines.isNotEmpty()) {
+                val file = File(dir, "ai_typo_feedback.jsonl")
+                file.appendText(lines.joinToString("\n") + "\n", Charsets.UTF_8)
+            }
+        }.onFailure {
+            Timber.w(it, "AiAssistManager: recordTypoFeedback failed")
+        }
+    }
+
+    suspend fun runVoiceRewrite(
+        context: Context,
+        selectedText: String,
+        spokenInstruction: String,
+        timeoutMs: Int = 10000
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cfg = loadConfig(context)
+            ?: return@withContext Result.failure(IllegalStateException("未配置 AI 网关密钥"))
+        val sysPrompt =
+            "你是高效文字编辑助手。用户选中了一段原文，并用语音下达了修改/处理要求。" +
+                "请严格按用户的口头要求处理原文（改语气、精简、翻译、提取要点、改格式等），" +
+                "只输出处理后的最终正文，不要解释、不要加前缀或引号。"
+        val userMsg = "【原文】\n$selectedText\n\n【语音要求】\n$spokenInstruction"
+        var lastErr: Throwable? = null
+        for (model in cfg.models) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(cfg.apiUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 4500
+                    readTimeout = timeoutMs
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("User-Agent", "fcitx5-android-ai/1.2")
+                }
+                val body = JSONObject().apply {
+                    put("model", model)
+                    put("max_tokens", 560)
+                    put("temperature", 0.2)
+                    put(
+                        "messages",
+                        JSONArray().apply {
+                            put(JSONObject().put("role", "system").put("content", sysPrompt))
+                            put(JSONObject().put("role", "user").put("content", userMsg))
+                        }
+                    )
+                }.toString()
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                if (conn.responseCode in 200..299) {
+                    val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val content = JSONObject(raw).optJSONArray("choices")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("message")
+                        ?.optString("content", "")
+                        ?.trim()
+                        .orEmpty()
+                    if (content.isNotEmpty()) {
+                        return@withContext Result.success(stripQuotes(content))
+                    }
+                }
+                lastErr = RuntimeException("HTTP ${conn.responseCode}")
+            } catch (t: Throwable) {
+                lastErr = t
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        Result.failure(lastErr ?: RuntimeException("语音改写超时"))
+    }
+
+    suspend fun runVisionOcr(
+        context: Context,
+        imageBytes: ByteArray,
+        action: String = "ocr",
+        timeoutMs: Int = 18000
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cfg = loadConfig(context)
+            ?: return@withContext Result.failure(IllegalStateException("未配置 AI 网关密钥"))
+        val prompt = when (action) {
+            "translate" ->
+                "请先准确识别图中所有可读文字，再将其翻译为自然流畅的简体中文（若原文为中文则译为地道英文）。" +
+                    "只输出译文与必要换行，不加废话说明。"
+            "explain" ->
+                "请简洁精准地解读这张截图的核心内容（若是报错/日志/命令，直接给出原因与解决命令；若是信息图/对话，提炼要点）。" +
+                    "使用简洁中文纯文本，不加寒暄。"
+            else ->
+                "请准确提取这张图片中的所有文字内容，按原始段落与换行排版输出。严禁遗漏数字/代码/网址，只输出提取的纯文本，不要任何解释。"
+        }
+        val b64 = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
+        val dataUrl = "data:image/png;base64,$b64"
+        var lastErr: Throwable? = null
+
+        for (model in cfg.visionModels) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(cfg.apiUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 5000
+                    readTimeout = timeoutMs
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("User-Agent", "fcitx5-android-ai/1.2")
+                }
+                val contentArr = JSONArray().apply {
+                    put(JSONObject().put("type", "text").put("text", prompt))
+                    put(
+                        JSONObject()
+                            .put("type", "image_url")
+                            .put("image_url", JSONObject().put("url", dataUrl))
+                    )
+                }
+                val body = JSONObject().apply {
+                    put("model", model)
+                    put("max_tokens", 800)
+                    put("temperature", 0.1)
+                    put(
+                        "messages",
+                        JSONArray().apply {
+                            put(JSONObject().put("role", "user").put("content", contentArr))
+                        }
+                    )
+                }.toString()
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val text = JSONObject(raw).optJSONArray("choices")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("message")
+                        ?.optString("content", "")
+                        ?.trim()
+                        .orEmpty()
+                    if (text.isNotEmpty()) {
+                        return@withContext Result.success(text)
+                    }
+                }
+                lastErr = RuntimeException("HTTP $code")
+            } catch (t: Throwable) {
+                lastErr = t
+                Timber.w(t, "AiAssistManager: vision model=$model failed")
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        Result.failure(lastErr ?: RuntimeException("截图识字超时"))
+    }
 }

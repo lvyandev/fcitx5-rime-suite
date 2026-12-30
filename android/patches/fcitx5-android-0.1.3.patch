@@ -196,7 +196,7 @@ index a07d60c..7d542b4 100644
              val hashCode = subtype.hashCode()
              subtypes[i] = subtype
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt b/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt
-index 92bc852..b5df6ca 100644
+index 92bc852..f909056 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipboardManager.kt
 @@ -22,6 +22,7 @@ import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardDatabase
@@ -248,12 +248,14 @@ index 92bc852..b5df6ca 100644
      suspend fun pin(id: Int) = clbDao.updatePinStatus(id, true)
  
      suspend fun unpin(id: Int) = clbDao.updatePinStatus(id, false)
-@@ -171,6 +199,10 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
+@@ -171,6 +199,12 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
              mutex.withLock {
                  val entry = ClipboardEntry.fromClipData(clip, transformer) ?: return@withLock
                  if (entry.text.isBlank()) return@withLock
 +                // Real-time push non-sensitive local phone copies to clip-hub even when keyboard is closed!
-+                if (!entry.sensitive && !CloudClipboardManager.isEchoOfRecentCloudWrite(entry.text)) {
++                // Strictly block Android 13+ EXTRA_IS_SENSITIVE, password managers (KeePass2Android/1Password/Bitwarden), and secret tokens!
++                val isSensitive = entry.sensitive || CloudClipboardManager.isSensitiveClip(clip, entry.text)
++                if (!isSensitive && !CloudClipboardManager.isEchoOfRecentCloudWrite(entry.text)) {
 +                    CloudClipboardManager.pushLocalTextAsync(appContext, entry.text)
 +                }
                  try {
@@ -900,7 +902,7 @@ index a533be6..ac9cd63 100644
  
      protected fun getNavBarBottomInset(windowInsets: WindowInsets): Int {
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-index 277f0c4..d46dd36 100644
+index 277f0c4..41e9618 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 @@ -7,14 +7,22 @@ package org.fcitx.fcitx5.android.input
@@ -1056,7 +1058,7 @@ index 277f0c4..d46dd36 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
              postFcitxJob {
                  SubtypeManager.syncWith(enabledIme())
-@@ -228,9 +314,44 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -228,10 +314,49 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          lastKnownConfig = resources.configuration
      }
  
@@ -1078,6 +1080,7 @@ index 277f0c4..d46dd36 100644
 +        "📊战报" to "dTstat",
 +        "🎨颜色" to "dT#",
 +        "🔢进制" to "dT0x",
++        "⚡模板" to "os",
 +        "🤖打双拼描述需求" to "",
 +        "🌐打双拼写中文" to ""
 +    )
@@ -1099,9 +1102,13 @@ index 277f0c4..d46dd36 100644
 +                    return
 +                }
                  commitText(event.data.text, event.data.cursor)
++                if (!isRemoteDesktopApp) {
++                    inputView?.offerReselectLastCommit(event.data.text)
++                }
              }
              is FcitxEvent.KeyEvent -> event.data.let event@{
-@@ -312,10 +433,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+                 if (it.states.virtual) {
+@@ -312,10 +437,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
              is FcitxEvent.IMChangeEvent -> {
                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                      val im = event.data.uniqueName
@@ -1123,7 +1130,7 @@ index 277f0c4..d46dd36 100644
                  }
                  if (inputDeviceMgr.evaluateOnInputMethodActivate()) {
                      showStatusIcon(StatusIconMapping.fromEntry(event.data))
-@@ -348,8 +476,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -348,8 +480,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          }
      }
  
@@ -1192,7 +1199,7 @@ index 277f0c4..d46dd36 100644
          if (lastSelection.isNotEmpty()) {
              selection.predict(lastSelection.start)
          } else if (lastSelection.start > 0) {
-@@ -419,11 +607,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -419,11 +611,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          currentInputConnection.setSelection(target, target)
      }
  
@@ -1263,7 +1270,7 @@ index 277f0c4..d46dd36 100644
              val target = composing.start + c
              resetComposingState()
              ic.withBatchEdit {
-@@ -439,19 +684,46 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -439,19 +688,89 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          // or simply prepend before cursor
          val start = if (composing.isEmpty()) selection.latest.start else composing.start
          resetComposingState()
@@ -1288,6 +1295,49 @@ index 277f0c4..d46dd36 100644
          }
      }
  
++    /**
++     * Read latest Rime commit metadata written by lua_processor@*reselect_last.processor.
++     * Returns Pair(committedText, rawXiaoheCode) when matching & fresh (<= 10s).
++     */
++    fun readLatestReselectInfo(expectedText: String): Pair<String, String>? {
++        val ext = getExternalFilesDir(null) ?: return null
++        val file = java.io.File(ext, "data/rime/last_commit.tsv")
++        if (!file.isFile) return null
++        val line = runCatching { file.readText(Charsets.UTF_8).trim() }.getOrNull() ?: return null
++        val parts = line.split('\t')
++        if (parts.size < 4) return null
++        val tsSec = parts[0].toLongOrNull() ?: return null
++        val nowSec = System.currentTimeMillis() / 1000L
++        if (kotlin.math.abs(nowSec - tsSec) > 10L) return null
++        val rawCode = parts[2].trim()
++        val committed = parts[3]
++        if (rawCode.length < 2 || rawCode.length > 24 || committed != expectedText) return null
++        return committed to rawCode
++    }
++
++    /**
++     * Atomically delete just-committed misselected Chinese word (only if cursor text matches verbatim!)
++     * and feed the original raw Xiaohe code back into Rime so the user can re-pick immediately.
++     */
++    fun executeReselectLastCommit(expectedText: String, rawCode: String): Boolean {
++        if (isRemoteDesktopApp || expectedText.isEmpty() || rawCode.isEmpty()) return false
++        val ic = currentInputConnection ?: return false
++        val before = ic.getTextBeforeCursor(expectedText.length, 0)?.toString() ?: return false
++        if (before != expectedText) return false
++        resetComposingState()
++        ic.deleteSurroundingText(expectedText.length, 0)
++        postFcitxJob {
++            if (currentIme().uniqueName != "rime" && enabledIme().any { it.uniqueName == "rime" }) {
++                activateIme("rime")
++            }
++            reset()
++            for (ch in rawCode) {
++                sendKey(KeySym(ch.code), KeyStates.Virtual)
++            }
++        }
++        return true
++    }
++
 +    /**
 +     * Direct rich-content image insertion via Android API 25+ InputConnection.commitContent().
 +     * Returns true when the active host app (WeChat / Telegram / QQ / browser) accepts the PNG directly.
@@ -1315,7 +1365,7 @@ index 277f0c4..d46dd36 100644
      private fun sendDownKeyEvent(eventTime: Long, keyEventCode: Int, metaState: Int = 0) {
          currentInputConnection?.sendKeyEvent(
              KeyEvent(
-@@ -491,6 +763,83 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -491,6 +810,83 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          currentInputConnection?.commitText("", 1)
      }
  
@@ -1399,7 +1449,7 @@ index 277f0c4..d46dd36 100644
      fun sendCombinationKeyEvents(
          keyEventCode: Int,
          alt: Boolean = false,
-@@ -674,6 +1023,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -674,6 +1070,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private var firstBindInput = true
@@ -1410,7 +1460,7 @@ index 277f0c4..d46dd36 100644
  
      override fun onBindInput() {
          val uid = currentInputBinding.uid
-@@ -685,18 +1038,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -685,18 +1085,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          }
          if (firstBindInput) {
              firstBindInput = false
@@ -1438,7 +1488,7 @@ index 277f0c4..d46dd36 100644
          }
      }
  
-@@ -720,6 +1072,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -720,6 +1119,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                  skipNextSubtypeChange = null
                  return
              }
@@ -1449,7 +1499,7 @@ index 277f0c4..d46dd36 100644
              postFcitxJob {
                  activateIme(im)
              }
-@@ -733,12 +1089,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -733,12 +1136,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          // right cursor position, try to workaround this would simply introduce more bugs.
          selection.resetTo(attribute.initialSelStart, attribute.initialSelEnd)
          resetComposingState()
@@ -1479,7 +1529,7 @@ index 277f0c4..d46dd36 100644
          // wait until InputContext created/activated
          postFcitxJob {
              if (restarting) {
-@@ -754,14 +1127,38 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -754,14 +1174,38 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
              if (!isNullType) {
                  focus(true)
              }
@@ -1518,7 +1568,7 @@ index 277f0c4..d46dd36 100644
          if (inputDeviceMgr.evaluateOnStartInputView(info, this)) {
              // because onStartInputView will always be called after onStartInput,
              // editorInfo and capFlags should be up-to-date
-@@ -791,6 +1188,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -791,6 +1235,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          cursorUpdateIndex += 1
          Timber.d("onUpdateSelection: old=[$oldSelStart,$oldSelEnd] new=[$newSelStart,$newSelEnd] cand=[$candidatesStart,$candidatesEnd]")
          handleCursorUpdate(
@@ -1527,7 +1577,7 @@ index 277f0c4..d46dd36 100644
              newSelStart,
              newSelEnd,
              candidatesStart,
-@@ -856,6 +1255,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -856,6 +1302,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private fun handleCursorUpdate(
@@ -1536,7 +1586,7 @@ index 277f0c4..d46dd36 100644
          newSelStart: Int,
          newSelEnd: Int,
          newComposingStart: Int,
-@@ -880,6 +1281,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -880,6 +1328,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          if (newSelStart != newSelEnd) return
          // do reset if composing is empty && input panel is not empty
          if (composing.isEmpty()) {
@@ -1550,7 +1600,7 @@ index 277f0c4..d46dd36 100644
              postFcitxJob {
                  if (!isEmpty()) {
                      Timber.d("handleCursorUpdate: reset")
-@@ -1049,7 +1457,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1049,7 +1504,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          return inputView?.handleInlineSuggestions(response) == true
      }
  
@@ -1656,7 +1706,7 @@ index 277f0c4..d46dd36 100644
          Timber.d("onFinishInputView: finishingInput=$finishingInput")
          decorLocationUpdated = false
          inputDeviceMgr.onFinishInputView()
-@@ -1086,6 +1592,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1086,6 +1639,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      override fun onDestroy() {
@@ -1671,7 +1721,7 @@ index 277f0c4..d46dd36 100644
              it.unregisterOnChangeListener(recreateInputViewListener)
          }
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
-index 261d815..c34d297 100644
+index 261d815..fd5d366 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
 @@ -7,25 +7,34 @@ package org.fcitx.fcitx5.android.input
@@ -1879,7 +1929,7 @@ index 261d815..c34d297 100644
      }
  
      override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
-@@ -377,6 +465,10 @@ class InputView(
+@@ -377,6 +465,14 @@ class InputView(
          broadcaster.onSelectionUpdate(start, end)
      }
  
@@ -1887,11 +1937,15 @@ index 261d815..c34d297 100644
 +        kawaiiBar.onCloudClipboardSynced(ev)
 +    }
 +
++    fun offerReselectLastCommit(committedText: String) {
++        kawaiiBar.offerReselectLastCommit(committedText)
++    }
++
      @RequiresApi(Build.VERSION_CODES.R)
      fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
          return kawaiiBar.handleInlineSuggestions(response)
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
-index fe90eda..010a1da 100644
+index fe90eda..48ae44e 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 @@ -4,8 +4,17 @@
@@ -1949,7 +2003,7 @@ index fe90eda..010a1da 100644
  import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
  import org.fcitx.fcitx5.android.input.popup.PopupComponent
  import org.fcitx.fcitx5.android.input.status.StatusAreaWindow
-@@ -104,9 +126,24 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -104,9 +126,27 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private val expandToolbarByDefault by prefs.keyboard.expandToolbarByDefault
      private val toolbarNumRowOnPassword by prefs.keyboard.toolbarNumRowOnPassword
      private val showVoiceInputButton by prefs.keyboard.showVoiceInputButton
@@ -1961,6 +2015,9 @@ index fe90eda..010a1da 100644
 +    private var pendingOtpCode: String? = null
 +    private var pendingCloudText: String? = null
 +    private var pendingCloudImageUri: Uri? = null
++    private var pendingCloudImageBytes: ByteArray? = null
++    private var pendingReselect: Pair<String, String>? = null
++    private var voiceSelectedText: String = ""
 +    private var aiBusy: Boolean = false
 +    private var aiPopupMenu: PopupMenu? = null
 +
@@ -1974,7 +2031,7 @@ index fe90eda..010a1da 100644
  
      private var isClipboardFresh: Boolean = false
      private var isInlineSuggestionPresent: Boolean = false
-@@ -122,14 +159,39 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -122,14 +162,41 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private val onClipboardUpdateListener =
          ClipboardManager.OnClipboardUpdateListener {
              if (!clipboardSuggestion.getValue()) return@OnClipboardUpdateListener
@@ -1984,6 +2041,8 @@ index fe90eda..010a1da 100644
 +            pendingOtpCode = null
 +            pendingCloudText = null
 +            pendingCloudImageUri = null
++            pendingCloudImageBytes = null
++            pendingReselect = null
              service.lifecycleScope.launch {
                  if (it.text.isEmpty()) {
                      isClipboardFresh = false
@@ -2018,15 +2077,50 @@ index fe90eda..010a1da 100644
                      }
                      isClipboardFresh = true
                      launchClipboardTimeoutJob()
-@@ -168,8 +230,44 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -168,8 +235,79 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
          if (timeout < 0L) return
          clipboardTimeoutJob = service.lifecycleScope.launch {
              delay(timeout)
 +            pendingUndoClearText = null
 +            pendingOtpCode = null
++            pendingReselect = null
              isClipboardFresh = false
              clipboardTimeoutJob = null
 +            evalIdleUiState()
++        }
++    }
++
++    fun offerReselectLastCommit(committedText: String) {
++        // Never overwrite active cloud clip, OTP, undo-clear, or voice-recording pills
++        if (OfflineVoiceManager.isRecording ||
++            pendingUndoClearText != null ||
++            pendingOtpCode != null ||
++            pendingCloudText != null ||
++            pendingCloudImageUri != null
++        ) {
++            return
++        }
++        val info = service.readLatestReselectInfo(committedText) ?: return
++        val (text, rawCode) = info
++        val cleanPreview = text.trim().take(10)
++        if (cleanPreview.isEmpty()) return
++        pendingReselect = info
++        val label = "↩ 重选「$cleanPreview」"
++        idleUi.clipboardUi.text.text = SpannableStringBuilder(label).apply {
++            setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++            setSpan(StyleSpan(Typeface.BOLD), 0, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++        }
++        isClipboardFresh = true
++        evalIdleUiState(fromUser = true)
++        clipboardTimeoutJob?.cancel()
++        clipboardTimeoutJob = service.lifecycleScope.launch {
++            delay(4500L)
++            if (pendingReselect === info) {
++                pendingReselect = null
++                isClipboardFresh = false
++                clipboardTimeoutJob = null
++                evalIdleUiState()
++            }
 +        }
 +    }
 +
@@ -2063,7 +2157,7 @@ index fe90eda..010a1da 100644
          }
      }
  
-@@ -209,7 +307,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -209,7 +347,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      // - If vertical is dominant and down, hide keyboard.
      private val swipeHideKeyboardCallback = CustomGestureView.OnGestureListener { v, e ->
          require(v is ToolButton)
@@ -2072,7 +2166,7 @@ index fe90eda..010a1da 100644
          if (numberRowAvailable) {
              val dir = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1 else -1
              // `e.x` and `e.y` are relative to the view's top-left corner
-@@ -257,8 +355,494 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -257,8 +395,653 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
  
      private val switchToVoiceInputCallback = View.OnClickListener {
@@ -2135,6 +2229,78 @@ index fe90eda..010a1da 100644
 +        Toast.makeText(service, "🖼️ 当前输入框不支持直发，图片已写入剪贴板与相册", Toast.LENGTH_LONG).show()
 +    }
 +
++    private fun readImageBytes(uri: android.net.Uri?, cachedBytes: ByteArray?): ByteArray? {
++        if (cachedBytes != null && cachedBytes.isNotEmpty()) return cachedBytes
++        if (uri == null) return null
++        return runCatching {
++            service.contentResolver.openInputStream(uri)?.use { it.readBytes() }
++        }.getOrNull()
++    }
++
++    private fun showCloudImageActionsDialog(uri: android.net.Uri?, cachedBytes: ByteArray?) {
++        val options = arrayOf(
++            "🖼️ 直接发送图片到聊天",
++            "📝 识别图中文字（AI OCR 提字）",
++            "🌐 识别并翻译图中文字",
++            "🤖 AI 解读截图 / 报错分析"
++        )
++        val dlg = AlertDialog.Builder(context)
++            .setTitle("🖼️ 云图片操作")
++            .setItems(options) { _, which ->
++                when (which) {
++                    0 -> if (uri != null) deliverCloudImage(uri) else Toast.makeText(service, "图片已存剪贴板", Toast.LENGTH_SHORT).show()
++                    1 -> runCloudImageVision(uri, cachedBytes, "ocr", "📝 截图 OCR 识别结果")
++                    2 -> runCloudImageVision(uri, cachedBytes, "translate", "🌐 截图 OCR + 译文")
++                    3 -> runCloudImageVision(uri, cachedBytes, "explain", "🤖 AI 截图解读")
++                }
++            }
++            .setNegativeButton(android.R.string.cancel, null)
++            .create()
++        service.showDialog(dlg)
++    }
++
++    private fun runCloudImageVision(uri: android.net.Uri?, cachedBytes: ByteArray?, action: String, title: String) {
++        if (!AiAssistManager.hasKey(service)) {
++            Toast.makeText(service, "AI 网关密钥未就绪", Toast.LENGTH_SHORT).show()
++            return
++        }
++        idleUi.clipboardUi.text.text = "⏳ 正在 AI 识别截图文字…"
++        isClipboardFresh = true
++        evalIdleUiState(fromUser = true)
++        service.lifecycleScope.launch {
++            val bytes = readImageBytes(uri, cachedBytes)
++            if (bytes == null || bytes.isEmpty()) {
++                Toast.makeText(service, "无法读取图片数据", Toast.LENGTH_SHORT).show()
++                isClipboardFresh = false
++                evalIdleUiState()
++                return@launch
++            }
++            val res = AiAssistManager.runVisionOcr(service, bytes, action = action, timeoutMs = 20000)
++            isClipboardFresh = false
++            evalIdleUiState()
++            res.onSuccess { text ->
++                val dlg = AlertDialog.Builder(context)
++                    .setTitle(title)
++                    .setMessage(text)
++                    .setPositiveButton("↵ 上屏") { _, _ ->
++                        service.commitText(text)
++                    }
++                    .setNeutralButton("📋 复制") { _, _ ->
++                        runCatching {
++                            val cm = service.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
++                            cm?.setPrimaryClip(ClipData.newPlainText("ImageOCR", text))
++                        }
++                        Toast.makeText(service, "✅ 已复制到剪贴板", Toast.LENGTH_SHORT).show()
++                    }
++                    .setNegativeButton("关闭", null)
++                    .create()
++                service.showDialog(dlg)
++            }.onFailure { err ->
++                Toast.makeText(service, "识图失败：${err.message?.take(30) ?: "超时"}", Toast.LENGTH_LONG).show()
++            }
++        }
++    }
++
 +    fun showCloudHistoryDialog() {
 +        Toast.makeText(service, "正在拉取跨端剪贴板历史…", Toast.LENGTH_SHORT).show()
 +        service.lifecycleScope.launch {
@@ -2159,8 +2325,8 @@ index fe90eda..010a1da 100644
 +                            onCloudClipboardSynced(ev)
 +                            if (ev.text != null) {
 +                                service.commitText(ev.text)
-+                            } else if (ev.imageUri != null) {
-+                                deliverCloudImage(ev.imageUri)
++                            } else if (ev.imageUri != null || ev.imageBytes != null) {
++                                showCloudImageActionsDialog(ev.imageUri, ev.imageBytes)
 +                            } else {
 +                                Toast.makeText(service, "图片已复制到剪贴板，可直接在聊天中发送", Toast.LENGTH_SHORT).show()
 +                            }
@@ -2258,11 +2424,13 @@ index fe90eda..010a1da 100644
 +    fun onCloudClipboardSynced(ev: CloudClipboardManager.SyncEvent) {
 +        pendingUndoClearText = null
 +        pendingOtpCode = null
++        pendingReselect = null
 +        val dev = ev.item.deviceLabel()
 +        if (ev.item.type == "image") {
 +            pendingCloudText = null
 +            pendingCloudImageUri = ev.imageUri
-+            val label = "🖼️ [$dev] 点此直发图片 · 已存剪贴板"
++            pendingCloudImageBytes = ev.imageBytes
++            val label = "🖼️ [$dev] 点此发图 · 长按 OCR 识字"
 +            idleUi.clipboardUi.text.text = SpannableStringBuilder(label).apply {
 +                setSpan(ForegroundColorSpan(theme.accentKeyBackgroundColor), 0, (dev.length + 11).coerceAtMost(label.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
 +                setSpan(StyleSpan(Typeface.BOLD), 0, (dev.length + 11).coerceAtMost(label.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -2270,6 +2438,7 @@ index fe90eda..010a1da 100644
 +        } else if (!ev.text.isNullOrEmpty()) {
 +            pendingCloudText = ev.text
 +            pendingCloudImageUri = null
++            pendingCloudImageBytes = null
 +            val oneLine = ev.text.replace(Regex("\\s+"), " ").trim()
 +            val short = if (oneLine.length > 26) oneLine.take(26) + "…" else oneLine
 +            idleUi.clipboardUi.text.text = SpannableStringBuilder("☁️ [$dev] $short").apply {
@@ -2306,8 +2475,8 @@ index fe90eda..010a1da 100644
 +                            onCloudClipboardSynced(ev)
 +                            if (ev.text != null) {
 +                                service.commitText(ev.text)
-+                            } else if (ev.imageUri != null) {
-+                                deliverCloudImage(ev.imageUri)
++                            } else if (ev.imageUri != null || ev.imageBytes != null) {
++                                showCloudImageActionsDialog(ev.imageUri, ev.imageBytes)
 +                            } else {
 +                                Toast.makeText(service, "图片已存相册并复制，可直接在聊天中发送", Toast.LENGTH_SHORT).show()
 +                            }
@@ -2340,6 +2509,7 @@ index fe90eda..010a1da 100644
 +            true
 +        }
 +        val quickCmds = listOf(
++            "⚡ 动态快捷模板 (os)" to "os",
 +            "🤖 AI 生成命令 (oai)" to "oai",
 +            "🌐 实时译英 (ofy)" to "ofy",
 +            "😀 搜 Emoji 表情 (/em/)" to "/em/",
@@ -2524,19 +2694,102 @@ index fe90eda..010a1da 100644
 +        }
 +    }
 +
++    private val voiceNoteRe = Regex("^(?:请|帮我|麻烦)?(?:记个待办|记一条待办|记待办|加个待办|记个备忘|提醒我)[:：，,\\s]*(.+)$", RegexOption.DOT_MATCHES_ALL)
++    private val voiceTranslateRe = Regex("^(?:请|帮我|麻烦)?(?:把这句话|把下面)?(?:翻译成英文|译成英文|翻成英文|翻译为英文|用英文怎么说|英文怎么说|翻译成中文|译成中文|翻译一下)[:：，,\\s]*(.+)$", RegexOption.DOT_MATCHES_ALL)
++    private val voiceCmdRe = Regex("^(?:请|帮我|麻烦)?(?:写个命令|生成命令|写一条命令|写个正则|写个sql|写个脚本)[:：，,\\s]*(.+)$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
++    private val voiceAskRe = Regex("^(?:请|帮我|麻烦)?(?:查一下|搜一下|搜索一下|查一查|问一下|帮我查|帮我搜)[:：，,\\s]*(.+)$", RegexOption.DOT_MATCHES_ALL)
++
 +    fun triggerOfflineVoiceInput() {
++        if (!OfflineVoiceManager.isRecording) {
++            voiceSelectedText = service.currentInputConnection?.getSelectedText(0)?.toString()?.trim().orEmpty()
++        }
 +        OfflineVoiceManager.toggleRecording(
 +            context = service,
 +            onStateText = { status ->
 +                pendingUndoClearText = null
 +                pendingOtpCode = null
-+                idleUi.clipboardUi.text.text = status
++                pendingReselect = null
++                val display = if (voiceSelectedText.isNotEmpty() && OfflineVoiceManager.isRecording) {
++                    "🎙️ 语音指令改写选区（请说要求…）"
++                } else status
++                idleUi.clipboardUi.text.text = display
 +                isClipboardFresh = true
 +                evalIdleUiState(fromUser = true)
 +            },
 +            onFinished = { text ->
++                val sel = voiceSelectedText
++                voiceSelectedText = ""
 +                if (!text.isNullOrBlank()) {
-+                    if (voiceAiPolish.getValue() && AiAssistManager.hasKey(service)) {
++                    val hasAi = AiAssistManager.hasKey(service)
++                    // 1. Selected text + spoken instruction -> AI voice rewrite!
++                    if (sel.isNotEmpty() && hasAi) {
++                        idleUi.clipboardUi.text.text = "✨ AI 按语音指令改写选区…"
++                        isClipboardFresh = true
++                        evalIdleUiState(fromUser = true)
++                        service.lifecycleScope.launch {
++                            val out = AiAssistManager.runVoiceRewrite(service, sel, text).getOrDefault(sel)
++                            service.replaceCurrentEditableText(out, wasSelection = true)
++                            showUndoClear(sel)
++                        }
++                        return@toggleRecording
++                    }
++                    // 2. Spoken AI intent commands (only when AI key ready)
++                    if (hasAi) {
++                        val cleanSpeech = text.trim().trimEnd('。', '？', '！', '.', '?', '!')
++                        voiceNoteRe.matchEntire(cleanSpeech)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { noteBody ->
++                            idleUi.clipboardUi.text.text = "📌 正在记入个人待办…"
++                            isClipboardFresh = true
++                            evalIdleUiState(fromUser = true)
++                            service.lifecycleScope.launch {
++                                val res = org.fcitx.fcitx5.android.data.ai.QuickAskEngine.ask(
++                                    service,
++                                    noteBody,
++                                    org.fcitx.fcitx5.android.data.ai.QuickAskEngine.AskMode.Note,
++                                    org.fcitx.fcitx5.android.data.ai.QuickAskEngine.AskDomain.Personal
++                                )
++                                val msg = res.fold(
++                                    onSuccess = { "📌 已记待办：${noteBody.take(16)}" },
++                                    onFailure = { "⚠️ 记待办失败：${it.message?.take(16)}" }
++                                )
++                                Toast.makeText(service, msg, Toast.LENGTH_LONG).show()
++                                isClipboardFresh = false
++                                evalIdleUiState()
++                            }
++                            return@toggleRecording
++                        }
++                        voiceTranslateRe.matchEntire(cleanSpeech)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { body ->
++                            idleUi.clipboardUi.text.text = "🌐 语音直译中…"
++                            isClipboardFresh = true
++                            evalIdleUiState(fromUser = true)
++                            service.lifecycleScope.launch {
++                                val tr = AiAssistManager.run(service, AiAssistManager.Mode.Translate, body).getOrDefault(body)
++                                service.commitText(tr)
++                                isClipboardFresh = false
++                                evalIdleUiState()
++                            }
++                            return@toggleRecording
++                        }
++                        voiceCmdRe.matchEntire(cleanSpeech)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { body ->
++                            idleUi.clipboardUi.text.text = "🤖 语音生成命令中…"
++                            isClipboardFresh = true
++                            evalIdleUiState(fromUser = true)
++                            service.lifecycleScope.launch {
++                                val cmd = AiAssistManager.run(service, AiAssistManager.Mode.Cmd, body).getOrDefault(body)
++                                service.commitText(cmd)
++                                isClipboardFresh = false
++                                evalIdleUiState()
++                            }
++                            return@toggleRecording
++                        }
++                        voiceAskRe.matchEntire(cleanSpeech)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { query ->
++                            isClipboardFresh = false
++                            evalIdleUiState()
++                            AppUtil.launchQuickAsk(service, initialQuery = query, autoRun = true)
++                            return@toggleRecording
++                        }
++                    }
++                    // 3. Normal dictation
++                    if (voiceAiPolish.getValue() && hasAi) {
 +                        idleUi.clipboardUi.text.text = "✨ AI 标点与热词纠错中…"
 +                        isClipboardFresh = true
 +                        evalIdleUiState(fromUser = true)
@@ -2569,7 +2822,7 @@ index fe90eda..010a1da 100644
      }
  
      private val idleUi: IdleUi by lazy {
-@@ -291,26 +875,71 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -291,26 +1074,77 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  onGestureListener = swipeHideKeyboardCallback
              }
              buttonsUi.apply {
@@ -2627,6 +2880,8 @@ index fe90eda..010a1da 100644
 +                    val otp = pendingOtpCode
 +                    val cText = pendingCloudText
 +                    val cImg = pendingCloudImageUri
++                    val cImgBytes = pendingCloudImageBytes
++                    val reselect = pendingReselect
 +                    if (undo != null) {
 +                        pendingUndoClearText = null
 +                        val cur = service.getCurrentEditableText()
@@ -2643,7 +2898,11 @@ index fe90eda..010a1da 100644
 +                        service.commitText(cText)
 +                    } else if (cImg != null) {
 +                        pendingCloudImageUri = null
++                        pendingCloudImageBytes = null
 +                        deliverCloudImage(cImg)
++                    } else if (reselect != null) {
++                        pendingReselect = null
++                        service.executeReselectLastCommit(reselect.first, reselect.second)
 +                    } else {
 +                        ClipboardManager.lastEntry?.let {
 +                            service.commitText(it.text)
@@ -2651,15 +2910,27 @@ index fe90eda..010a1da 100644
                      }
                      clipboardTimeoutJob?.cancel()
                      clipboardTimeoutJob = null
-@@ -318,6 +947,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -318,6 +1152,29 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                      evalIdleUiState()
                  }
                  setOnLongClickListener {
-+                    if (pendingUndoClearText != null || pendingCloudText != null || pendingCloudImageUri != null || pendingOtpCode != null) {
++                    if (pendingCloudImageUri != null || pendingCloudImageBytes != null) {
++                        val u = pendingCloudImageUri
++                        val b = pendingCloudImageBytes
++                        pendingCloudImageUri = null
++                        pendingCloudImageBytes = null
++                        clipboardTimeoutJob?.cancel()
++                        clipboardTimeoutJob = null
++                        isClipboardFresh = false
++                        evalIdleUiState()
++                        showCloudImageActionsDialog(u, b)
++                        return@setOnLongClickListener true
++                    }
++                    if (pendingUndoClearText != null || pendingCloudText != null || pendingOtpCode != null || pendingReselect != null) {
 +                        pendingUndoClearText = null
 +                        pendingCloudText = null
-+                        pendingCloudImageUri = null
 +                        pendingOtpCode = null
++                        pendingReselect = null
 +                        clipboardTimeoutJob?.cancel()
 +                        clipboardTimeoutJob = null
 +                        isClipboardFresh = false
@@ -2669,7 +2940,7 @@ index fe90eda..010a1da 100644
                      ClipboardManager.lastEntry?.let {
                          AppUtil.launchClipboardEdit(context, it.id, true)
                      }
-@@ -340,6 +980,118 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -340,6 +1197,118 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  swipeThresholdY = dp(HEIGHT.toFloat())
                  onGestureListener = swipeDownExpandCallback
              }
@@ -2788,7 +3059,7 @@ index fe90eda..010a1da 100644
          }
      }
  
-@@ -432,6 +1184,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -432,6 +1401,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
@@ -2802,7 +3073,7 @@ index fe90eda..010a1da 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
              idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
          }
-@@ -442,21 +1201,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -442,21 +1418,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
              idleUi.inlineSuggestionsBar.clear()
          }
          voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
@@ -2852,7 +3123,7 @@ index fe90eda..010a1da 100644
      }
  
      override fun onWindowAttached(window: InputWindow) {
-@@ -537,7 +1318,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -537,7 +1535,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      companion object {
@@ -3624,7 +3895,7 @@ index 84a2144..e6df842 100644
          // do nothing by default
      }
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
-index 3847b97..9d58d99 100644
+index 3847b97..7ae1c90 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 @@ -9,21 +9,30 @@ import androidx.core.content.ContextCompat
@@ -3791,7 +4062,7 @@ index 3847b97..9d58d99 100644
 +                is ToggleOneHandedModeAction -> {
 +                    val cur = kbdPrefs.oneHandedMode.getValue()
 +                    kbdPrefs.oneHandedMode.setValue(
-+                        if (cur == OneHandedMode.Off) OneHandedMode.Right else OneHandedMode.Off
++                        if (cur == OneHandedMode.Off) OneHandedMode.Left else OneHandedMode.Off
 +                    )
 +                }
 +                is ClearInputAction -> {
@@ -5283,7 +5554,7 @@ index 2c0bd71..3d165ac 100644
                  centerHorizontally()
              })
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt
-index 5e0c372..249a2ed 100644
+index 5e0c372..c8adce4 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/status/StatusAreaWindow.kt
 @@ -18,6 +18,7 @@ import org.fcitx.fcitx5.android.core.SubtypeManager
@@ -5365,15 +5636,15 @@ index 5e0c372..249a2ed 100644
 +                        OneHanded -> {
 +                            val pref = AppPrefs.getInstance().keyboard.oneHandedMode
 +                            val next = when (pref.getValue()) {
-+                                OneHandedMode.Off -> OneHandedMode.Right
-+                                OneHandedMode.Right -> OneHandedMode.Left
-+                                OneHandedMode.Left -> OneHandedMode.Off
++                                OneHandedMode.Off -> OneHandedMode.Left
++                                OneHandedMode.Left -> OneHandedMode.Right
++                                OneHandedMode.Right -> OneHandedMode.Off
 +                            }
 +                            pref.setValue(next)
 +                            val tip = when (next) {
 +                                OneHandedMode.Off -> "单手模式：已关闭"
-+                                OneHandedMode.Right -> "单手模式：右手"
 +                                OneHandedMode.Left -> "单手模式：左手"
++                                OneHandedMode.Right -> "单手模式：右手"
 +                            }
 +                            Toast.makeText(service, tip, Toast.LENGTH_SHORT).show()
 +                        }
