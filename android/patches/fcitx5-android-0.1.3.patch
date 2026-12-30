@@ -3613,7 +3613,7 @@ index 7bb9476..8b01f46 100644
 +    }
 +}
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
-index 9bfc478..c02587f 100644
+index 9bfc478..0b95422 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
 @@ -25,6 +25,7 @@ import androidx.annotation.FloatRange
@@ -3711,18 +3711,18 @@ index 9bfc478..c02587f 100644
 -        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.666667f)
 -        setTypeface(typeface, Typeface.BOLD)
 +        val sz = if (def.isDualSwipe) {
-+            ThemeManager.prefs.altKeyTextSize.getValue().toFloat().coerceIn(8f, 10.5f)
++            ThemeManager.prefs.altKeyTextSize.getValue().toFloat().coerceIn(8f, 9.5f)
 +        } else {
 +            ThemeManager.prefs.altKeyTextSize.getValue().toFloat()
 +        }
 +        setTextSize(TypedValue.COMPLEX_UNIT_DIP, sz)
 +        includeFontPadding = false
 +        typeface = FontManager.altKeyTypeface(ctx)
-+        alpha = if (def.isDualSwipe) 0.72f else 0.76f
++        alpha = if (def.isDualSwipe) 0.66f else 0.76f
          text = def.altText
          textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
          setTextColor(
-@@ -297,13 +330,115 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -297,13 +330,117 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
          )
      }
  
@@ -3746,7 +3746,7 @@ index 9bfc478..c02587f 100644
 +    val downIcon = imageView {
 +        isClickable = false
 +        isFocusable = false
-+        alpha = 0.56f
++        alpha = 0.48f
 +        scaleType = ImageView.ScaleType.FIT_CENTER
 +        imageTintList = ColorStateList.valueOf(
 +            when (def.variant) {
@@ -3762,7 +3762,8 @@ index 9bfc478..c02587f 100644
              add(altText, lParams(wrapContent, wrapContent))
 +            if (def.isDualSwipe) {
 +                add(downText, lParams(wrapContent, wrapContent))
-+                add(downIcon, lParams(dp(11), dp(11)))
++                val iconPx = dp(8.5f).roundToInt()
++                add(downIcon, lParams(iconPx, iconPx))
 +            }
          }
          applyLayout(resources.configuration.orientation)
@@ -3811,34 +3812,35 @@ index 9bfc478..c02587f 100644
 +            bottomToBottom = parentId
 +            leftToLeft = parentId
 +            rightToRight = parentId
++            verticalBias = 0.46f
 +        }
 +        // Top-Right: swipe-up symbol/digit
 +        altText.updateLayoutParams<ConstraintLayout.LayoutParams> {
 +            bottomToBottom = unset; bottomMargin = 0
 +            leftToLeft = unset; leftMargin = 0
-+            topToTop = parentId; topMargin = vMargin + dp(2)
-+            rightToRight = parentId; rightMargin = hMargin + dp(4)
++            topToTop = parentId; topMargin = vMargin + dp(1.5f).roundToInt()
++            rightToRight = parentId; rightMargin = hMargin + dp(3)
 +        }
 +        // Bottom-Left: swipe-down micro-text (optional mode)
 +        downText.updateLayoutParams<ConstraintLayout.LayoutParams> {
 +            topToTop = unset; topMargin = 0
 +            rightToRight = unset; rightMargin = 0
-+            bottomToBottom = parentId; bottomMargin = vMargin + dp(2)
-+            leftToLeft = parentId; leftMargin = hMargin + dp(3)
++            bottomToBottom = parentId; bottomMargin = vMargin + dp(1.5f).roundToInt()
++            leftToLeft = parentId; leftMargin = hMargin + dp(2.5f).roundToInt()
 +        }
-+        // Bottom-Left: swipe-down semantic vector icon (default mode)
++        // Bottom-Left: swipe-down semantic vector icon (8.5dp, crisp and clear of descenders)
 +        downIcon.updateLayoutParams<ConstraintLayout.LayoutParams> {
 +            topToTop = unset; topMargin = 0
 +            rightToRight = unset; rightMargin = 0
-+            bottomToBottom = parentId; bottomMargin = vMargin + dp(2)
-+            leftToLeft = parentId; leftMargin = hMargin + dp(3)
++            bottomToBottom = parentId; bottomMargin = vMargin + dp(1.5f).roundToInt()
++            leftToLeft = parentId; leftMargin = hMargin + dp(2.5f).roundToInt()
 +        }
 +    }
 +
      private fun applyTopRightAltTextPosition() {
          mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
              // reset
-@@ -318,7 +453,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -318,7 +455,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
              // reset
              bottomToBottom = unset; bottomMargin = 0
              // set
@@ -3847,7 +3849,7 @@ index 9bfc478..c02587f 100644
              leftToLeft = unset
              rightToRight = parentId; rightMargin = hMargin + dp(4)
          }
-@@ -357,6 +492,10 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -357,6 +494,10 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
      }
  
      private fun applyLayout(orientation: Int) {
@@ -3858,7 +3860,7 @@ index 9bfc478..c02587f 100644
          when (ThemeManager.prefs.punctuationPosition.getValue()) {
              PunctuationPosition.Bottom -> when (orientation) {
                  Configuration.ORIENTATION_LANDSCAPE -> applyTopRightAltTextPosition()
-@@ -368,6 +507,10 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -368,6 +509,10 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
      }
  
      override fun onConfigurationChanged(newConfig: Configuration) {
@@ -3869,7 +3871,7 @@ index 9bfc478..c02587f 100644
          if (ThemeManager.prefs.punctuationPosition.getValue() == PunctuationPosition.TopRight) {
              return
          }
-@@ -379,12 +522,36 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
+@@ -379,12 +524,36 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
  class ImageKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Image) :
      KeyView(ctx, theme, def) {
      val img = imageView { configure(theme, def.src, def.variant) }
@@ -3906,7 +3908,7 @@ index 9bfc478..c02587f 100644
          }
      }
  }
-@@ -392,6 +559,8 @@ class ImageKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Image) :
+@@ -392,6 +561,8 @@ class ImageKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Image) :
  private fun ImageView.configure(theme: Theme, @DrawableRes src: Int, variant: Variant) = apply {
      isClickable = false
      isFocusable = false
@@ -3915,7 +3917,7 @@ index 9bfc478..c02587f 100644
      imageTintList = ColorStateList.valueOf(
          when (variant) {
              Variant.Normal -> theme.keyTextColor
-@@ -407,16 +576,17 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
+@@ -407,16 +578,17 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
      TextKeyView(ctx, theme, def) {
      val img = imageView {
          configure(theme, def.src, def.variant)
@@ -3935,7 +3937,7 @@ index 9bfc478..c02587f 100644
              topToTop = unset
          }
          img.updateLayoutParams<ConstraintLayout.LayoutParams> {
-@@ -430,18 +600,18 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
+@@ -430,18 +602,18 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
          when (orientation) {
              Configuration.ORIENTATION_LANDSCAPE -> {
                  mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {

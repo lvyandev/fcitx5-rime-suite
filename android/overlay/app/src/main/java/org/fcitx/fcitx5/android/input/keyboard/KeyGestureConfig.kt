@@ -28,12 +28,12 @@ object KeyGestureConfig {
         val description: String
     ) {
         // 文本编辑
-        EDIT_SELECT_ALL("edit_select_all", "全选", "全选", "文本编辑", R.drawable.ic_baseline_select_all_24, "选中当前输入框全部内容"),
+        EDIT_SELECT_ALL("edit_select_all", "全选", "全选", "文本编辑", R.drawable.ic_gesture_select_all_24, "选中当前输入框全部内容"),
         EDIT_UNDO("edit_undo", "撤销", "撤销", "文本编辑", R.drawable.ic_baseline_undo_24, "撤销上一步输入或删除"),
         EDIT_REDO("edit_redo", "重做", "重做", "文本编辑", R.drawable.ic_baseline_redo_24, "恢复刚才撤销的操作"),
         EDIT_CUT("edit_cut", "剪切", "剪切", "文本编辑", R.drawable.ic_baseline_content_cut_24, "剪切选中文本"),
         EDIT_COPY("edit_copy", "复制", "复制", "文本编辑", R.drawable.ic_baseline_content_copy_24, "复制选中文本"),
-        EDIT_PASTE("edit_paste", "粘贴", "粘贴", "文本编辑", R.drawable.ic_baseline_content_paste_24, "粘贴系统剪贴板文本"),
+        EDIT_PASTE("edit_paste", "粘贴", "粘贴", "文本编辑", R.drawable.ic_gesture_paste_24, "粘贴系统剪贴板文本"),
         CLEAR_INPUT("clear_input", "清空", "清空输入框", "文本编辑", R.drawable.ic_baseline_delete_sweep_24, "一键清空输入框（带撤销）"),
 
         // 光标与键盘控制
@@ -60,7 +60,7 @@ object KeyGestureConfig {
 
         // Rime 超级工具与符号
         RIME_EMOJI("rime_emoji", "表情", "搜 Emoji (/em/)", "Rime 快捷工具", R.drawable.ic_baseline_tag_faces_24, "触发 /em/ 用拼音快搜 Emoji"),
-        RIME_SYM("rime_sym", "符号", "搜超级符号 (/sym/)", "Rime 快捷工具", R.drawable.ic_baseline_emoji_symbols_24, "触发 /sym/ 搜索箭头/数学/单位等符号"),
+        RIME_SYM("rime_sym", "符号", "搜超级符号 (/sym/)", "Rime 快捷工具", R.drawable.ic_gesture_symbols_24, "触发 /sym/ 搜索箭头/数学/单位等符号"),
         RIME_CALC("rime_calc", "计算", "即时计算器 (/=)", "Rime 快捷工具", R.drawable.ic_gesture_calc_24, "触发 /= 输入算式实时出结果"),
         RIME_DT("rime_dt", "日期", "日期/时间戳 (dT)", "Rime 快捷工具", R.drawable.ic_gesture_calendar_24, "触发 dT 开发者日期/时间戳/UUID"),
         RIME_CMDS("rime_cmds", "命令", "快捷命令面板 (/)", "Rime 快捷工具", R.drawable.ic_baseline_lightbulb_24, "输入 / 弹出全部快捷命令提示"),
