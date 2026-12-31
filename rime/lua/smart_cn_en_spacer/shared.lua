@@ -10,7 +10,9 @@ local M = {}
 
 local PROP_DIRTY = "smart_spacer_dirty"
 local PROP_TS = "smart_spacer_ts"
-local HISTORY_MAX_AGE_SEC = 8
+local PROP_LAST = "smart_spacer_last"
+local PROP_SEEN_RESET = "smart_spacer_seen_reset"
+local HISTORY_MAX_AGE_SEC = 6
 
 local function get_user_dir()
     if rime_api and rime_api.get_user_data_dir then
@@ -19,14 +21,14 @@ local function get_user_dir()
     return ""
 end
 
-local function read_reset_ts()
+local function read_reset_token()
     local udir = get_user_dir()
-    if #udir == 0 then return 0 end
+    if #udir == 0 then return "" end
     local f = io.open(udir .. "/spacer_reset.ts", "r")
-    if not f then return 0 end
+    if not f then return "" end
     local raw = f:read("*a") or ""
     f:close()
-    return tonumber(raw:match("%d+")) or 0
+    return (raw:gsub("%s+", ""))
 end
 
 function M.set_dirty(ctx)
@@ -34,15 +36,27 @@ function M.set_dirty(ctx)
     pcall(function()
         ctx:set_property(PROP_DIRTY, "1")
         ctx:set_property(PROP_TS, "0")
+        ctx:set_property(PROP_LAST, "")
+    end)
+end
+
+function M.record_commit(ctx, text)
+    if not ctx then return end
+    pcall(function()
+        local s = text or ""
+        if #s == 0 then
+            local ok, lt = pcall(function() return ctx.commit_history:latest_text() end)
+            if ok and lt then s = lt end
+        end
+        ctx:set_property(PROP_DIRTY, "")
+        ctx:set_property(PROP_TS, tostring(os.time()))
+        ctx:set_property(PROP_LAST, s)
+        ctx:set_property(PROP_SEEN_RESET, read_reset_token())
     end)
 end
 
 function M.clear_dirty(ctx)
-    if not ctx then return end
-    pcall(function()
-        ctx:set_property(PROP_DIRTY, "")
-        ctx:set_property(PROP_TS, tostring(os.time()))
-    end)
+    M.record_commit(ctx, "")
 end
 
 function M.is_dirty(ctx)
@@ -58,6 +72,18 @@ function M.get_commit_ts(ctx)
         return tonumber(val) or 0
     end
     return 0
+end
+
+function M.get_seen_reset(ctx)
+    if not ctx then return "" end
+    local ok, val = pcall(function() return ctx:get_property(PROP_SEEN_RESET) end)
+    return (ok and val) or ""
+end
+
+function M.get_last_text(ctx)
+    if not ctx then return "" end
+    local ok, val = pcall(function() return ctx:get_property(PROP_LAST) end)
+    return (ok and val) or ""
 end
 
 function M.is_cn_date_phrase(s)
@@ -148,17 +174,23 @@ function M.get_history_prev(ctx)
         return ""
     end
     local ts = M.get_commit_ts(ctx)
-    local now = os.time()
-    -- 超时衰减：超过 8 秒未连续输入（如切换聊天/发送后开始新句），视为文首不补前导空格
-    if ts > 0 and (now - ts) > HISTORY_MAX_AGE_SEC then
+    -- 未记录过有效上屏时间戳时绝不回读旧历史，杜绝首次输入/部署后文首误加空格
+    if ts <= 0 then
         return ""
     end
-    -- 跨应用/切换输入法重置信号（macOS Fcitx5Helper 在切 App 或 ABC->中文时写入）
-    if ts > 0 then
-        local rts = read_reset_ts()
-        if rts > 0 and rts >= ts then
-            return ""
-        end
+    local now = os.time()
+    -- 超时衰减：超过 6 秒未连续输入（如切换聊天/发送后开始新句），视为文首不补前导空格
+    if (now - ts) > HISTORY_MAX_AGE_SEC then
+        return ""
+    end
+    -- 跨应用 / 切换输入法 / 鼠标点击 / ⌘ 快捷键一次性令牌比对（彻底消除同秒 rts>=ts 竞态）
+    local cur_reset = read_reset_token()
+    if #cur_reset > 0 and cur_reset ~= M.get_seen_reset(ctx) then
+        return ""
+    end
+    local last = M.get_last_text(ctx)
+    if #last > 0 then
+        return last
     end
     local ok, latest = pcall(function()
         return ctx.commit_history:latest_text()

@@ -1,8 +1,14 @@
 -- 数字标点智能 + 算式/工具前缀数字保护处理器（修复版）：
--- 1) 紧跟数字 0-9（含刚上屏的数字结尾词）后按 . 或 : 自动输出半角英文标点（3.14 / 10:30 / 192.168.1.10:5005）
+-- 1) 紧跟数字 0-9（含刚上屏的数字结尾词）后按 . 或 : 自动输出半角英文标点（3.14 / 10:30 / 192.168.1.10:8080）
 -- 2) 紧跟 http/https/ssh/ftp/ws/wss/file 后按 : 自动输出半角 :
 -- 3) 处于计算器 (/= 或 cC)、人民币大写 (R)、开发者箱 (dT) 输入态时，拦截 0-9 与运算符号直接追加进算式，彻底禁止被 selector 误选候选词！
 local processor = {}
+local spacer_ok, spacer_shared = pcall(require, "smart_cn_en_spacer.shared")
+local function record_spacer_text(ctx, s)
+    if spacer_ok and spacer_shared and spacer_shared.record_commit then
+        spacer_shared.record_commit(ctx, s)
+    end
+end
 
 local DIGITS = {
     ["0"] = "0", ["1"] = "1", ["2"] = "2", ["3"] = "3", ["4"] = "4",
@@ -110,6 +116,7 @@ function processor.func(key, env)
         local clean = latest:gsub("^%s+", ""):lower()
         if URL_SCHEMES[clean] then
             env.engine:commit_text(":")
+            record_spacer_text(ctx, ":")
             env.last_digit_ts = 0
             return 1
         end
@@ -122,10 +129,12 @@ function processor.func(key, env)
     if after_digit then
         if is_period then
             env.engine:commit_text(".")
+            record_spacer_text(ctx, ".")
             env.last_digit_ts = now
             return 1
         elseif is_colon then
             env.engine:commit_text(":")
+            record_spacer_text(ctx, ":")
             env.last_digit_ts = now
             return 1
         end

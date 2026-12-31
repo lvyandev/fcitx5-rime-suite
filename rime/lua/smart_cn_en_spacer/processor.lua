@@ -71,7 +71,8 @@ end
 
 function processor.init(env)
     env._spacer_commit_conn = env.engine.context.commit_notifier:connect(function(ctx)
-        shared.clear_dirty(ctx)
+        local ok, text = pcall(function() return ctx:get_commit_text() end)
+        shared.record_commit(ctx, (ok and text) or "")
     end)
 end
 
@@ -100,12 +101,13 @@ function processor.func(key, env)
 
     -- 1. 空闲态处理
     if not ctx:is_composing() then
-        -- 1a. 空闲态数字 0-9（无候选菜单时）：前文为汉字则自动补前导空格，且记录进 commit_history 使后续汉字也对称补空格
+        -- 1a. 空闲态数字 0-9（无候选菜单时）：前文为汉字则自动补前导空格，并同步记录到 spacer 状态使后续汉字对称补空格
         local digit = IDLE_DIGITS[repr]
         if digit and not ctx:has_menu() then
             local prev = shared.get_history_prev(ctx)
             local out = shared.ends_with_cn(prev) and (" " .. digit) or digit
             env.engine:commit_text(out)
+            shared.record_commit(ctx, out)
             return 1
         end
         -- 1b. 空格/回车/Shift+Enter/Esc/退格/方向键使旧前文失效，防止文首误插空格
@@ -133,8 +135,10 @@ function processor.func(key, env)
     if is_enter_key(repr) then
         local spaced_tail = shared.need_space(prev, raw_tail) and (" " .. raw_tail) or raw_tail
         if #confirmed > 0 or spaced_tail ~= raw_tail then
-            env.engine:commit_text(confirmed .. spaced_tail)
+            local final_text = confirmed .. spaced_tail
+            env.engine:commit_text(final_text)
             ctx:clear()
+            shared.record_commit(ctx, final_text)
             return 1
         end
         return 2
@@ -144,8 +148,10 @@ function processor.func(key, env)
     if repr == "space" and not ctx:has_menu() then
         local spaced_tail = shared.need_space(prev, raw_tail) and (" " .. raw_tail) or raw_tail
         if #confirmed > 0 or spaced_tail ~= raw_tail then
-            env.engine:commit_text(confirmed .. spaced_tail)
+            local final_text = confirmed .. spaced_tail
+            env.engine:commit_text(final_text)
             ctx:clear()
+            shared.record_commit(ctx, final_text)
             return 1
         end
         return 2
@@ -155,8 +161,10 @@ function processor.func(key, env)
     if PUNCT_COMMIT_KEYS[repr] and not ctx:has_menu() then
         local spaced_tail = shared.need_space(prev, raw_tail) and (" " .. raw_tail) or raw_tail
         if #confirmed > 0 or spaced_tail ~= raw_tail then
-            env.engine:commit_text(confirmed .. spaced_tail)
+            local final_text = confirmed .. spaced_tail
+            env.engine:commit_text(final_text)
             ctx:clear()
+            shared.record_commit(ctx, final_text)
             return 2 -- kNoop：让紧随其后的 punctuator 继续输出全角标点
         end
     end

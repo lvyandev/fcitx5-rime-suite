@@ -1373,6 +1373,8 @@ final class Fcitx5Helper: NSObject {
     private var optGlobalKeyMon: Any?
     private var optLocalFlagsMon: Any?
     private var optLocalKeyMon: Any?
+    private var spacerResetMouseMon: Any?
+    private var spacerResetSeq: UInt64 = 0
     private var optTapState = DoubleTapState()
     private var ctrlTapState = DoubleTapState()
 
@@ -1556,8 +1558,14 @@ final class Fcitx5Helper: NSObject {
         optGlobalFlagsMon = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] ev in
             self?.handleModifierFlagsChanged(ev)
         }
-        optGlobalKeyMon = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] _ in
+        optGlobalKeyMon = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] ev in
             self?.resetDoubleTapStates()
+            if ev.modifierFlags.contains(.command) {
+                self?.writeSpacerResetMarker()
+            }
+        }
+        spacerResetMouseMon = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
+            self?.writeSpacerResetMarker()
         }
         optLocalFlagsMon = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] ev in
             self?.handleModifierFlagsChanged(ev)
@@ -3074,19 +3082,22 @@ final class Fcitx5Helper: NSObject {
     }
 
     private func writeSpacerResetMarker() {
+        spacerResetSeq &+= 1
+        let seq = spacerResetSeq
+        let ms = Int64(Date().timeIntervalSince1970 * 1000.0)
         let path = NSString(string: "~/.local/share/fcitx5/rime/spacer_reset.ts").expandingTildeInPath
-        let ts = "\(Int(Date().timeIntervalSince1970))\n"
-        try? ts.write(toFile: path, atomically: true, encoding: .utf8)
+        let token = "\(ms)-\(seq)\n"
+        try? token.write(toFile: path, atomically: true, encoding: .utf8)
     }
 
     @objc private func inputSourceChanged(_ note: Notification) {
         lastInputSourceChangeTime = Date()
         resetDoubleTapStates()
-        writeSpacerResetMarker()
         guard let cur = currentInputSourceID() else { return }
         cachedIsChinese = cur.hasPrefix("org.fcitx.inputmethod.Fcitx5")
         if cur == lastNotifiedInputSource { return }
         lastNotifiedInputSource = cur
+        writeSpacerResetMarker()
         if cachedIsChinese {
             hud.show(isChinese: true)
             if let front = NSWorkspace.shared.frontmostApplication,
