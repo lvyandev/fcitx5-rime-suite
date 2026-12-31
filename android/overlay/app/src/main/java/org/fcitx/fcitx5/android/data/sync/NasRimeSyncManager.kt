@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.core.Action
+import org.fcitx.fcitx5.android.core.FcitxDiagLog
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.xmlpull.v1.XmlPullParser
@@ -73,7 +74,7 @@ object NasRimeSyncManager {
             val url = props.getProperty("url")?.trim()?.trimEnd('/') ?: return null
             val user = props.getProperty("username")?.trim() ?: return null
             val pass = props.getProperty("password") ?: return null
-            val dev = props.getProperty("deviceId")?.trim().orEmpty().ifEmpty { "android" }
+            val dev = props.getProperty("deviceId")?.trim().orEmpty().ifEmpty { "oppo" }
             if (url.isEmpty() || user.isEmpty() || pass.isEmpty()) null
             else Config(url, user, pass, dev)
         } catch (e: Exception) {
@@ -82,16 +83,76 @@ object NasRimeSyncManager {
         }
     }
 
+    /**
+     * Workaround for upstream librime + Android FUSE bug (librime#810/#1258):
+     * UserDictManager::Restore() creates `.temp.userdb` and leveldb::DestroyDB() leaves
+     * non-empty LOCK/LOG behind on FUSE, causing every subsequent Rime sync to fail with
+     * `Error opening db '.temp' read-only` -> `failed synchronizing 1/2 user dicts`.
+     */
+    fun cleanStaleTempUserDb(context: Context, minAgeMs: Long = 0L): Boolean {
+        val ext = context.getExternalFilesDir(null) ?: return false
+        val tempDb = File(ext, "data/rime/.temp.userdb")
+        if (!tempDb.exists()) return false
+        if (minAgeMs > 0L) {
+            val now = System.currentTimeMillis()
+            val newestMtime = maxOf(
+                tempDb.lastModified(),
+                tempDb.listFiles()?.maxOfOrNull { it.lastModified() } ?: 0L
+            )
+            if (now - newestMtime < minAgeMs) return false
+        }
+        val deleted = runCatching { tempDb.deleteRecursively() }.getOrDefault(false)
+        if (deleted || !tempDb.exists()) {
+            Timber.i("NasRimeSync: cleaned stale Rime .temp.userdb")
+            FcitxDiagLog.append(context, "rime-cleanup", "cleaned stale .temp.userdb (minAgeMs=$minAgeMs)")
+            return true
+        }
+        Timber.w("NasRimeSync: failed to delete .temp.userdb")
+        FcitxDiagLog.append(context, "rime-cleanup", "FAILED to delete .temp.userdb")
+        return false
+    }
+
+    private suspend fun waitForRimeSyncSettle(
+        rimeDir: File,
+        userDbTxt: File,
+        beforeMtime: Long,
+        minWaitMs: Long = 1800L,
+        maxWaitMs: Long = 5000L
+    ) {
+        val start = System.currentTimeMillis()
+        val tempDb = File(rimeDir, ".temp.userdb")
+        while (true) {
+            delay(250L)
+            val now = System.currentTimeMillis()
+            val elapsed = now - start
+            if (elapsed >= maxWaitMs) break
+            if (elapsed < minWaitMs) continue
+            val exported = userDbTxt.isFile && userDbTxt.lastModified() > beforeMtime
+            val tempQuiet = if (!tempDb.exists()) {
+                true
+            } else {
+                val newestTemp = maxOf(
+                    tempDb.lastModified(),
+                    tempDb.listFiles()?.maxOfOrNull { it.lastModified() } ?: 0L
+                )
+                (now - newestTemp) >= 750L
+            }
+            if (exported && tempQuiet) break
+        }
+    }
+
     suspend fun syncIfDue(context: Context, fcitx: FcitxConnection) {
+        // Opportunistically sweep any `.temp.userdb` left by native 30-min RimeEngine::save()
+        cleanStaleTempUserDb(context, minAgeMs = 8000L)
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val last = prefs.getLong(KEY_LAST_SYNC_MS, 0L)
         val now = System.currentTimeMillis()
         if (now - last < AUTO_SYNC_INTERVAL_MS) return
-        val res = syncNow(context, fcitx)
+        val res = syncNow(context, fcitx, silent = true)
         Timber.i("NasRimeSync(auto): ${res.message}")
     }
 
-    suspend fun syncNow(context: Context, fcitx: FcitxConnection): SyncResult {
+    suspend fun syncNow(context: Context, fcitx: FcitxConnection, silent: Boolean = false): SyncResult {
         if (!running.compareAndSet(false, true)) {
             return SyncResult(ok = false, skipped = true, message = "同步正在进行中")
         }
@@ -103,10 +164,11 @@ object NasRimeSyncManager {
                 ?: return SyncResult(ok = false, message = "无法访问应用数据目录")
             val rimeDir = File(ext, "data/rime")
             val syncDir = File(rimeDir, "sync")
+            val myUserDbTxt = File(File(syncDir, cfg.deviceId), "rime_ice.userdb.txt")
 
             withContext(Dispatchers.IO) {
                 val uri = URI(cfg.baseUrl)
-                val host = uri.host ?: "rime.your-domain.example"
+                val host = uri.host ?: "webdav.example.com"
                 val port = when {
                     uri.port > 0 -> uri.port
                     uri.scheme.equals("https", ignoreCase = true) -> 443
@@ -120,10 +182,16 @@ object NasRimeSyncManager {
                     )
                 }
 
-                // 1. Trigger local Rime native sync first to export fresh oppo/*.userdb.txt
+                // 1. Clean any leftover .temp.userdb, then trigger local Rime native sync to export fresh oppo/*.userdb.txt
+                cleanStaleTempUserDb(context, minAgeMs = 0L)
+                if (silent) {
+                    FcitxDiagLog.suppressRoutineRimeTips(15_000L)
+                }
+                val beforeFirstExport = if (myUserDbTxt.isFile) myUserDbTxt.lastModified() else 0L
                 val triggeredFirst = triggerLocalRimeSync(fcitx)
                 if (triggeredFirst) {
-                    delay(1500)
+                    waitForRimeSyncSettle(rimeDir, myUserDbTxt, beforeFirstExport)
+                    cleanStaleTempUserDb(context, minAgeMs = 0L)
                 }
 
                 val authHeader = "Basic " + Base64.encodeToString(
@@ -205,10 +273,21 @@ object NasRimeSyncManager {
 
                 // 5. If other devices' snapshots were pulled, run Rime sync once more to merge into userdb
                 if (pulledOtherDevice) {
-                    triggerLocalRimeSync(fcitx)
+                    cleanStaleTempUserDb(context, minAgeMs = 0L)
+                    if (silent) {
+                        FcitxDiagLog.suppressRoutineRimeTips(15_000L)
+                    }
+                    val beforeSecondExport = if (myUserDbTxt.isFile) myUserDbTxt.lastModified() else 0L
+                    if (triggerLocalRimeSync(fcitx)) {
+                        waitForRimeSyncSettle(rimeDir, myUserDbTxt, beforeSecondExport)
+                        cleanStaleTempUserDb(context, minAgeMs = 0L)
+                    }
                 }
                 // 6. If custom_phrase_double.txt was updated from cloud, trigger Rime redeploy so new entries take effect immediately
                 if (customPhrasePulled) {
+                    if (silent) {
+                        FcitxDiagLog.suppressRoutineRimeTips(12_000L)
+                    }
                     triggerLocalRimeDeploy(fcitx)
                 }
 
@@ -218,13 +297,18 @@ object NasRimeSyncManager {
                     .apply()
 
                 val msg = "三端同步完成：拉取 $pulled 项，上传 $pushed 项"
-                Timber.i("NasRimeSync: $msg (localRimeSync=$triggeredFirst)")
+                Timber.i("NasRimeSync: $msg (localRimeSync=$triggeredFirst, silent=$silent)")
+                if (pulled > 0 || pushed > 0) {
+                    FcitxDiagLog.append(context, "nas-sync", "$msg (silent=$silent)")
+                }
                 SyncResult(ok = true, pulled = pulled, pushed = pushed, message = msg)
             }
         } catch (e: Exception) {
             Timber.e(e, "NasRimeSync: failed")
+            FcitxDiagLog.append(context, "nas-sync", "同步失败：${e.javaClass.simpleName}: ${e.message}")
             SyncResult(ok = false, message = "同步失败：${e.message ?: e.javaClass.simpleName}")
         } finally {
+            cleanStaleTempUserDb(context, minAgeMs = 3000L)
             running.set(false)
         }
     }

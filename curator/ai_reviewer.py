@@ -31,15 +31,23 @@ def _extract_json(text: str) -> Any:
     m = re.search(r"```(?:json)?\s*([\s\S]*?)```", s)
     if m:
         s = m.group(1).strip()
-    return json.loads(s)
+    try:
+        return json.loads(s)
+    except json.JSONDecodeError:
+        m2 = re.search(r"\{[\s\S]*\}", s)
+        if m2:
+            return json.loads(m2.group(0))
+        raise
 
 
-def _chat_json(system_prompt: str, user_payload: Any, *, timeout: int = 60) -> Any:
+def _chat_json(system_prompt: str, user_payload: Any, *, timeout: int = 75) -> Any:
+    import sys
     api_key = _load_api_key()
     endpoint = _env("AI_API_URL", "https://api.openai.com/v1/chat/completions")
     primary = _env("CURATOR_PRIMARY_MODEL", "gpt-4o-mini")
     fallback = _env("CURATOR_FALLBACK_MODEL", "deepseek-chat")
-    models = [m for m in (primary, fallback) if m]
+    tertiary = _env("CURATOR_TERTIARY_MODEL", "")
+    models = [m for m in (primary, fallback, tertiary) if m]
 
     last_err: Exception | None = None
     for model in models:
@@ -47,7 +55,6 @@ def _chat_json(system_prompt: str, user_payload: Any, *, timeout: int = 60) -> A
             {
                 "model": model,
                 "temperature": 0.1,
-                "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
@@ -71,6 +78,7 @@ def _chat_json(system_prompt: str, user_payload: Any, *, timeout: int = 60) -> A
             content = raw["choices"][0]["message"]["content"]
             return _extract_json(content)
         except Exception as err:
+            print(f"[rime-curator] ai_reviewer model={model} failed: {type(err).__name__}: {err}", file=sys.stderr, flush=True)
             last_err = err
             continue
     raise RuntimeError(f"AI review failed across models: {type(last_err).__name__}: {last_err}")
@@ -98,7 +106,7 @@ def review_userdb_batch(candidates: list[dict[str, Any]]) -> list[dict[str, Any]
         return []
     allowed = {c["word"] for c in candidates}
     results: list[dict[str, Any]] = []
-    chunk_size = 45
+    chunk_size = 20
     for i in range(0, len(candidates), chunk_size):
         batch = candidates[i : i + chunk_size]
         res = _chat_json(_USERDB_SYSTEM, {"candidates": batch})
@@ -141,7 +149,7 @@ def review_next_word_batch(pairs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return []
     allowed = {p["key"] for p in pairs}
     results: list[dict[str, Any]] = []
-    chunk_size = 60
+    chunk_size = 30
     for i in range(0, len(pairs), chunk_size):
         batch = pairs[i : i + chunk_size]
         res = _chat_json(_NEXT_WORD_SYSTEM, {"pairs": batch})

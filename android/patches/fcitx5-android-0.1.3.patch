@@ -181,6 +181,73 @@ index 098f34c..037b387 100644
              info.imeOptions.let {
                  if (it.hasFlag(EditorInfo.IME_FLAG_FORCE_ASCII)) {
                      flags += CapabilityFlag.Alpha
+diff --git a/app/src/main/java/org/fcitx/fcitx5/android/core/Fcitx.kt b/app/src/main/java/org/fcitx/fcitx5/android/core/Fcitx.kt
+index 3a2aa0b..fcbba3f 100644
+--- a/app/src/main/java/org/fcitx/fcitx5/android/core/Fcitx.kt
++++ b/app/src/main/java/org/fcitx/fcitx5/android/core/Fcitx.kt
+@@ -18,6 +18,7 @@ import org.fcitx.fcitx5.android.R
+ import org.fcitx.fcitx5.android.core.data.DataManager
+ import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
+ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
++import org.fcitx.fcitx5.android.data.sync.NasRimeSyncManager
+ import org.fcitx.fcitx5.android.utils.ImmutableGraph
+ import org.fcitx.fcitx5.android.utils.Locales
+ import org.fcitx.fcitx5.android.utils.appContext
+@@ -75,7 +76,11 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
+ 
+     override fun translate(str: String, domain: String) = getFcitxTranslation(domain, str)
+ 
+-    override suspend fun save() = withFcitxContext { saveFcitxState() }
++    override suspend fun save() {
++        NasRimeSyncManager.cleanStaleTempUserDb(context, minAgeMs = 3000L)
++        withFcitxContext { saveFcitxState() }
++        NasRimeSyncManager.cleanStaleTempUserDb(context, minAgeMs = 0L)
++    }
+     override suspend fun reloadConfig() = withFcitxContext { reloadFcitxConfig() }
+ 
+     override suspend fun sendKey(
+@@ -213,6 +218,19 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
+         @Suppress("unused")
+         @JvmStatic
+         fun showToast(s: String) {
++            FcitxDiagLog.append(appContext, "native-toast", s)
++            if (s.contains("出现了一个错误") || s.contains("encountered an error", ignoreCase = true)) {
++                Thread {
++                    runCatching {
++                        Thread.sleep(1500L)
++                        NasRimeSyncManager.cleanStaleTempUserDb(appContext, minAgeMs = 1000L)
++                    }
++                }.start()
++            }
++            if (FcitxDiagLog.shouldSuppressRoutineTip(s)) {
++                Timber.d("Fcitx.showToast suppressed routine tip: $s")
++                return
++            }
+             ContextCompat.getMainExecutor(appContext).execute {
+                 appContext.toast(s)
+             }
+@@ -544,6 +562,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
+             FcitxPluginServices.connectAll()
+         }
+         setupLogStream(AppPrefs.getInstance().internal.verboseLog.getValue())
++        NasRimeSyncManager.cleanStaleTempUserDb(context, minAgeMs = 0L)
+         dispatcher.start()
+     }
+ 
+@@ -556,10 +575,13 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
+         Timber.i("Fcitx stop()")
+         ClipboardManager.removeOnUpdateListener(onClipboardUpdate)
+         FcitxPluginServices.disconnectAll()
++        // Sweep any leftover `.temp.userdb` before native exit triggers RimeEngine::save()
++        NasRimeSyncManager.cleanStaleTempUserDb(context, minAgeMs = 2000L)
+         dispatcher.stop().let {
+             if (it.isNotEmpty())
+                 Timber.w("${it.size} job(s) didn't get a chance to run!")
+         }
++        NasRimeSyncManager.cleanStaleTempUserDb(context, minAgeMs = 0L)
+         lifecycleRegistry.postEvent(FcitxLifecycle.Event.ON_STOPPED)
+         unregisterFcitxEventHandler(::handleFcitxEvent)
+         // clear addon graph
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/core/SubtypeManager.kt b/app/src/main/java/org/fcitx/fcitx5/android/core/SubtypeManager.kt
 index a07d60c..7d542b4 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/core/SubtypeManager.kt
@@ -902,7 +969,7 @@ index a533be6..ac9cd63 100644
  
      protected fun getNavBarBottomInset(windowInsets: WindowInsets): Int {
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-index 277f0c4..9409460 100644
+index 277f0c4..32cd18a 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 @@ -7,14 +7,22 @@ package org.fcitx.fcitx5.android.input
@@ -1679,7 +1746,7 @@ index 277f0c4..9409460 100644
              postFcitxJob {
                  if (!isEmpty()) {
                      Timber.d("handleCursorUpdate: reset")
-@@ -1049,7 +1584,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1049,7 +1584,108 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          return inputView?.handleInlineSuggestions(response) == true
      }
  
@@ -1775,6 +1842,9 @@ index 277f0c4..9409460 100644
 +
 +    override fun onWindowHidden() {
 +        scheduleStopLiveCloudClipboard()
++        lifecycleScope.launch(Dispatchers.IO) {
++            NasRimeSyncManager.cleanStaleTempUserDb(this@FcitxInputMethodService, minAgeMs = 5000L)
++        }
 +        super.onWindowHidden()
 +    }
 +
@@ -1785,7 +1855,7 @@ index 277f0c4..9409460 100644
          Timber.d("onFinishInputView: finishingInput=$finishingInput")
          decorLocationUpdated = false
          inputDeviceMgr.onFinishInputView()
-@@ -1086,6 +1719,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1086,6 +1722,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      override fun onDestroy() {
@@ -2028,7 +2098,7 @@ index 261d815..1c833f0 100644
      fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
          return kawaiiBar.handleInlineSuggestions(response)
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
-index fe90eda..7ed8505 100644
+index fe90eda..fc0a586 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 @@ -4,8 +4,17 @@
@@ -2058,10 +2128,11 @@ index fe90eda..7ed8505 100644
  import android.widget.ViewAnimator
  import android.widget.inline.InlineContentView
  import androidx.annotation.Keep
-@@ -29,9 +40,17 @@ import kotlinx.coroutines.suspendCancellableCoroutine
+@@ -29,9 +40,18 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  import org.fcitx.fcitx5.android.R
  import org.fcitx.fcitx5.android.core.CapabilityFlag
  import org.fcitx.fcitx5.android.core.CapabilityFlags
++import org.fcitx.fcitx5.android.core.FcitxDiagLog
 +import org.fcitx.fcitx5.android.core.FcitxEvent
  import org.fcitx.fcitx5.android.core.FcitxEvent.CandidateListEvent
 +import org.fcitx.fcitx5.android.core.InputMethodEntry
@@ -2076,7 +2147,7 @@ index fe90eda..7ed8505 100644
  import org.fcitx.fcitx5.android.data.prefs.AppPrefs
  import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
  import org.fcitx.fcitx5.android.data.theme.ThemeManager
-@@ -61,6 +80,9 @@ import org.fcitx.fcitx5.android.input.dependency.theme
+@@ -61,6 +81,9 @@ import org.fcitx.fcitx5.android.input.dependency.theme
  import org.fcitx.fcitx5.android.input.editing.TextEditingWindow
  import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
  import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
@@ -2086,7 +2157,7 @@ index fe90eda..7ed8505 100644
  import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
  import org.fcitx.fcitx5.android.input.popup.PopupComponent
  import org.fcitx.fcitx5.android.input.status.StatusAreaWindow
-@@ -104,9 +126,27 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -104,9 +127,27 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private val expandToolbarByDefault by prefs.keyboard.expandToolbarByDefault
      private val toolbarNumRowOnPassword by prefs.keyboard.toolbarNumRowOnPassword
      private val showVoiceInputButton by prefs.keyboard.showVoiceInputButton
@@ -2114,7 +2185,7 @@ index fe90eda..7ed8505 100644
  
      private var isClipboardFresh: Boolean = false
      private var isInlineSuggestionPresent: Boolean = false
-@@ -122,14 +162,41 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -122,14 +163,41 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private val onClipboardUpdateListener =
          ClipboardManager.OnClipboardUpdateListener {
              if (!clipboardSuggestion.getValue()) return@OnClipboardUpdateListener
@@ -2160,7 +2231,7 @@ index fe90eda..7ed8505 100644
                      }
                      isClipboardFresh = true
                      launchClipboardTimeoutJob()
-@@ -168,8 +235,91 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -168,8 +236,91 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
          if (timeout < 0L) return
          clipboardTimeoutJob = service.lifecycleScope.launch {
              delay(timeout)
@@ -2252,7 +2323,7 @@ index fe90eda..7ed8505 100644
          }
      }
  
-@@ -209,7 +359,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -209,7 +360,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      // - If vertical is dominant and down, hide keyboard.
      private val swipeHideKeyboardCallback = CustomGestureView.OnGestureListener { v, e ->
          require(v is ToolButton)
@@ -2261,7 +2332,7 @@ index fe90eda..7ed8505 100644
          if (numberRowAvailable) {
              val dir = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1 else -1
              // `e.x` and `e.y` are relative to the view's top-left corner
-@@ -257,8 +407,653 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -257,8 +408,661 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
  
      private val switchToVoiceInputCallback = View.OnClickListener {
@@ -2295,6 +2366,7 @@ index fe90eda..7ed8505 100644
 +            r.onSuccess { msg ->
 +                Toast.makeText(service, "📤 $msg（秒级同步到 Mac）", Toast.LENGTH_LONG).show()
 +            }.onFailure { err ->
++                FcitxDiagLog.append(service, "cloud-upload", "上传失败：${err.message}")
 +                Toast.makeText(service, "上传失败：${err.message}", Toast.LENGTH_LONG).show()
 +            }
 +        }
@@ -2391,6 +2463,7 @@ index fe90eda..7ed8505 100644
 +                    .create()
 +                service.showDialog(dlg)
 +            }.onFailure { err ->
++                FcitxDiagLog.append(service, "vision-ocr", "识图失败($action)：${err.message}")
 +                Toast.makeText(service, "识图失败：${err.message?.take(30) ?: "超时"}", Toast.LENGTH_LONG).show()
 +            }
 +        }
@@ -2426,6 +2499,7 @@ index fe90eda..7ed8505 100644
 +                                Toast.makeText(service, "图片已复制到剪贴板，可直接在聊天中发送", Toast.LENGTH_SHORT).show()
 +                            }
 +                        } else {
++                            FcitxDiagLog.append(service, "cloud-clip", "历史项下载失败")
 +                            Toast.makeText(service, "下载失败", Toast.LENGTH_SHORT).show()
 +                        }
 +                    }
@@ -2576,6 +2650,7 @@ index fe90eda..7ed8505 100644
 +                                Toast.makeText(service, "图片已存相册并复制，可直接在聊天中发送", Toast.LENGTH_SHORT).show()
 +                            }
 +                        } else {
++                            FcitxDiagLog.append(service, "cloud-clip", "历史项下载失败")
 +                            Toast.makeText(service, "下载失败", Toast.LENGTH_SHORT).show()
 +                        }
 +                    }
@@ -2778,6 +2853,7 @@ index fe90eda..7ed8505 100644
 +                    }
 +                }
 +            }.onFailure { err ->
++                FcitxDiagLog.append(service, "ai-editor", "${mode.name} 失败：${err.message}")
 +                idleUi.clipboardUi.text.text = "AI 失败：${err.message?.take(20) ?: "网络不可用"}"
 +                clipboardTimeoutJob?.cancel()
 +                clipboardTimeoutJob = service.lifecycleScope.launch {
@@ -2844,7 +2920,10 @@ index fe90eda..7ed8505 100644
 +                                )
 +                                val msg = res.fold(
 +                                    onSuccess = { "📌 已记待办：${noteBody.take(16)}" },
-+                                    onFailure = { "⚠️ 记待办失败：${it.message?.take(16)}" }
++                                    onFailure = {
++                                        FcitxDiagLog.append(service, "voice-note", "记待办失败：${it.message}")
++                                        "⚠️ 记待办失败：${it.message?.take(16)}"
++                                    }
 +                                )
 +                                Toast.makeText(service, msg, Toast.LENGTH_LONG).show()
 +                                isClipboardFresh = false
@@ -2917,7 +2996,7 @@ index fe90eda..7ed8505 100644
      }
  
      private val idleUi: IdleUi by lazy {
-@@ -291,26 +1086,77 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -291,26 +1095,77 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  onGestureListener = swipeHideKeyboardCallback
              }
              buttonsUi.apply {
@@ -3005,7 +3084,7 @@ index fe90eda..7ed8505 100644
                      }
                      clipboardTimeoutJob?.cancel()
                      clipboardTimeoutJob = null
-@@ -318,6 +1164,29 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -318,6 +1173,29 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                      evalIdleUiState()
                  }
                  setOnLongClickListener {
@@ -3035,7 +3114,7 @@ index fe90eda..7ed8505 100644
                      ClipboardManager.lastEntry?.let {
                          AppUtil.launchClipboardEdit(context, it.id, true)
                      }
-@@ -340,6 +1209,118 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -340,6 +1218,119 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                  swipeThresholdY = dp(HEIGHT.toFloat())
                  onGestureListener = swipeDownExpandCallback
              }
@@ -3128,6 +3207,7 @@ index fe90eda..7ed8505 100644
 +                liveAiCache[cacheKey] = out
 +                showLiveAiBanner("$icon $out · 点此上屏", out)
 +            }.onFailure { err ->
++                FcitxDiagLog.append(service, "live-ai", "${mode.name} 失败：${err.message}")
 +                showLiveAiBanner("⚠️ AI 生成失败：${err.message?.take(18) ?: "网络异常"}", null)
 +            }
 +        }
@@ -3154,7 +3234,7 @@ index fe90eda..7ed8505 100644
          }
      }
  
-@@ -432,6 +1413,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -432,6 +1423,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
@@ -3168,7 +3248,7 @@ index fe90eda..7ed8505 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
              idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
          }
-@@ -442,21 +1430,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -442,21 +1440,43 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
              idleUi.inlineSuggestionsBar.clear()
          }
          voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
@@ -3218,7 +3298,7 @@ index fe90eda..7ed8505 100644
      }
  
      override fun onWindowAttached(window: InputWindow) {
-@@ -537,7 +1547,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
+@@ -537,7 +1557,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      }
  
      companion object {
