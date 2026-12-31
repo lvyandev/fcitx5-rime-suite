@@ -1,23 +1,48 @@
--- 智能中英混输空格共享逻辑（filter + processor 共用）
+-- 智能中英/中数混输空格共享逻辑（filter + processor 共用）
 -- 覆盖全部真实混输场景：
--- 1) 候选词内部：汉字 ⇄ ASCII 英文/字母数字自动补空格（用Docker -> 用 Docker、5G网络 -> 5G 网络）
--- 2) 跨次上屏 中文 -> 英文/纯ASCII数字词：含选词上屏、Enter 原始英文上屏、词库外无候选 Space/标点上屏、单字母英文（B/C/A）与日期（2026-12-30）
+-- 1) 候选词内部：汉字 ⇄ ASCII 英文/数字自动补空格（用Docker -> 用 Docker、5G网络 -> 5G 网络、第1名 -> 第 1 名；保护中文日期 2026年12月31日）
+-- 2) 跨次上屏 中文 -> 英文/数字：含选词上屏、Enter 原始英文、无候选 Space/标点、空闲态数字 0-9（测试 123 测试 / 测试 3.14 测试 / 测试 v19 版本）
 -- 3) 跨次上屏 英文/数字 -> 中文：自动补前导空格
 -- 4) 跨次上屏 英文 -> 英文：连续英文词自动补空格（严格区分字母与数字结尾，绝不拆断 3D / 5G / 2FA / 100ms）
--- 5) 同一次组词内分段混输（如 woysdocker 先选「我用」再选 Docker）：读取 ctx.composition 已确认段作为前文，前后端均对称补空格
--- 6) 空闲态数字/换行/空格/退格/方向键/修饰键快捷键自动失效旧前文，绝不误插空格或拆断 3D
+-- 5) 同一次组词内分段混输（如 woysdocker 先选「我用」再选 Docker）：读取 ctx.composition 已确认段作为前文
+-- 6) 文首防误加空格：支持 8 秒超时衰减 + Mac 切 App/切输入法重置标记 spacer_reset.ts + 空闲态回车/Shift+Enter/Esc/退格/方向键自动失效
 local M = {}
 
 local PROP_DIRTY = "smart_spacer_dirty"
+local PROP_TS = "smart_spacer_ts"
+local HISTORY_MAX_AGE_SEC = 8
+
+local function get_user_dir()
+    if rime_api and rime_api.get_user_data_dir then
+        return rime_api.get_user_data_dir() or ""
+    end
+    return ""
+end
+
+local function read_reset_ts()
+    local udir = get_user_dir()
+    if #udir == 0 then return 0 end
+    local f = io.open(udir .. "/spacer_reset.ts", "r")
+    if not f then return 0 end
+    local raw = f:read("*a") or ""
+    f:close()
+    return tonumber(raw:match("%d+")) or 0
+end
 
 function M.set_dirty(ctx)
     if not ctx then return end
-    pcall(function() ctx:set_property(PROP_DIRTY, "1") end)
+    pcall(function()
+        ctx:set_property(PROP_DIRTY, "1")
+        ctx:set_property(PROP_TS, "0")
+    end)
 end
 
 function M.clear_dirty(ctx)
     if not ctx then return end
-    pcall(function() ctx:set_property(PROP_DIRTY, "") end)
+    pcall(function()
+        ctx:set_property(PROP_DIRTY, "")
+        ctx:set_property(PROP_TS, tostring(os.time()))
+    end)
 end
 
 function M.is_dirty(ctx)
@@ -26,7 +51,28 @@ function M.is_dirty(ctx)
     return ok and val == "1"
 end
 
+function M.get_commit_ts(ctx)
+    if not ctx then return 0 end
+    local ok, val = pcall(function() return ctx:get_property(PROP_TS) end)
+    if ok and val then
+        return tonumber(val) or 0
+    end
+    return 0
+end
+
+function M.is_cn_date_phrase(s)
+    if not s or #s == 0 then return false end
+    -- 保护标准中文日期/时刻写法不被拆散（如 2026年12月31日 / 12月31日 / 2026年）
+    if s:match("^%d+年$") or s:match("^%d+年%d+月$") or s:match("^%d+年%d+月%d+[日号]$") or s:match("^%d+月%d+[日号]$") then
+        return true
+    end
+    return false
+end
+
 function M.add_intra_spaces(s)
+    if M.is_cn_date_phrase(s) then
+        return s
+    end
     s = s:gsub("([\228-\233][\128-\191][\128-\191])([A-Za-z0-9])", "%1 %2")
     s = s:gsub("([A-Za-z0-9])([\228-\233][\128-\191][\128-\191])", "%1 %2")
     return s
@@ -63,11 +109,9 @@ function M.starts_with_ascii_word(s)
     if c1:find("[A-Za-z]") ~= nil then
         return true
     end
-    -- 数字开头：仅限纯 ASCII（如 2026-12-30 / 12:30 / 3D / 5G / 2FA）或数字+英文字母混排（如 5G 网络 / 3D 打印）
+    -- 任意数字开头（如 123 / 2026-12-30 / 12:30 / 3D / 5G / 2FA / 5G 网络 / 第 1 名）
     if c1:find("[0-9]") ~= nil then
-        if not M.has_cn(s) or s:find("^[0-9]+[A-Za-z]") ~= nil then
-            return true
-        end
+        return true
     end
     return false
 end
@@ -102,6 +146,19 @@ end
 function M.get_history_prev(ctx)
     if not ctx or M.is_dirty(ctx) then
         return ""
+    end
+    local ts = M.get_commit_ts(ctx)
+    local now = os.time()
+    -- 超时衰减：超过 8 秒未连续输入（如切换聊天/发送后开始新句），视为文首不补前导空格
+    if ts > 0 and (now - ts) > HISTORY_MAX_AGE_SEC then
+        return ""
+    end
+    -- 跨应用/切换输入法重置信号（macOS Fcitx5Helper 在切 App 或 ABC->中文时写入）
+    if ts > 0 then
+        local rts = read_reset_ts()
+        if rts > 0 and rts >= ts then
+            return ""
+        end
     end
     local ok, latest = pcall(function()
         return ctx.commit_history:latest_text()

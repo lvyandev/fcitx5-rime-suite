@@ -3073,9 +3073,16 @@ final class Fcitx5Helper: NSObject {
         hud.showMessage("⚠️ 安全输入锁死(\(owner)) · 按 ⌃⌘Q 锁屏秒解", dotColor: .systemRed, duration: 3.2)
     }
 
+    private func writeSpacerResetMarker() {
+        let path = NSString(string: "~/.local/share/fcitx5/rime/spacer_reset.ts").expandingTildeInPath
+        let ts = "\(Int(Date().timeIntervalSince1970))\n"
+        try? ts.write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
     @objc private func inputSourceChanged(_ note: Notification) {
         lastInputSourceChangeTime = Date()
         resetDoubleTapStates()
+        writeSpacerResetMarker()
         guard let cur = currentInputSourceID() else { return }
         cachedIsChinese = cur.hasPrefix("org.fcitx.inputmethod.Fcitx5")
         if cur == lastNotifiedInputSource { return }
@@ -3105,6 +3112,7 @@ final class Fcitx5Helper: NSObject {
     @objc private func appActivated(_ note: Notification) {
         reloadRulesIfNeeded()
         reloadHotkeysIfNeeded(force: false, notify: true)
+        writeSpacerResetMarker()
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
               let bid = app.bundleIdentifier else { return }
         let appPID = app.processIdentifier

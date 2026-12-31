@@ -1,8 +1,9 @@
--- 智能中英混输原始上屏空格处理器：
+-- 智能中英/中数混输原始上屏空格处理器：
 -- 1) 补齐中文后按 Enter / Shift+Enter 上屏原始英文（如 mac / docker / agy / AI / fcitx）的前导空格
 -- 2) 补齐中文后词库外无候选英文（如 agy）按 Space 或常用标点（, . ? ! ; :）上屏时的前导空格
--- 3) 支持单次组词已确认中文段 + 尾部原始英文（如 woysmac 选「我用」后按 Enter -> 我用 mac）
--- 4) 空闲态数字/空格/回车/退格/方向键/修饰键快捷键自动失效旧前文，避免误插空格或拆断 3D/5G
+-- 3) 补齐空闲态数字 0-9 的前后对称空格（测试 123 测试 / 测试 3.14 测试 / 测试 3D / 测试 v19 版本）
+-- 4) 支持单次组词已确认中文段 + 尾部原始英文（如 woysmac 选「我用」后按 Enter -> 我用 mac）
+-- 5) 空闲态空格/回车/Shift+Enter/Esc/退格/方向键/修饰键快捷键自动失效旧前文，彻底杜绝文首误插空格
 local shared = require("smart_cn_en_spacer.shared")
 
 local processor = {}
@@ -16,13 +17,20 @@ local MODIFIER_KEYS = {
     ["Caps_Lock"] = true,
 }
 
+local IDLE_DIGITS = {
+    ["0"] = "0", ["1"] = "1", ["2"] = "2", ["3"] = "3", ["4"] = "4",
+    ["5"] = "5", ["6"] = "6", ["7"] = "7", ["8"] = "8", ["9"] = "9",
+    ["KP_0"] = "0", ["KP_1"] = "1", ["KP_2"] = "2", ["KP_3"] = "3", ["KP_4"] = "4",
+    ["KP_5"] = "5", ["KP_6"] = "6", ["KP_7"] = "7", ["KP_8"] = "8", ["KP_9"] = "9",
+}
+
 local IDLE_INVALIDATE_KEYS = {
-    ["0"] = true, ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true,
-    ["5"] = true, ["6"] = true, ["7"] = true, ["8"] = true, ["9"] = true,
-    ["KP_0"] = true, ["KP_1"] = true, ["KP_2"] = true, ["KP_3"] = true, ["KP_4"] = true,
-    ["KP_5"] = true, ["KP_6"] = true, ["KP_7"] = true, ["KP_8"] = true, ["KP_9"] = true,
-    ["space"] = true, ["Return"] = true, ["KP_Enter"] = true,
-    ["BackSpace"] = true, ["Delete"] = true, ["Tab"] = true, ["ISO_Left_Tab"] = true,
+    ["space"] = true,
+    ["Return"] = true, ["KP_Enter"] = true,
+    ["Shift+Return"] = true, ["Shift+KP_Enter"] = true,
+    ["Escape"] = true,
+    ["BackSpace"] = true, ["Delete"] = true,
+    ["Tab"] = true, ["ISO_Left_Tab"] = true,
     ["Left"] = true, ["Right"] = true, ["Up"] = true, ["Down"] = true,
     ["Home"] = true, ["End"] = true, ["Page_Up"] = true, ["Page_Down"] = true,
 }
@@ -90,8 +98,17 @@ function processor.func(key, env)
         return 2
     end
 
-    -- 1. 空闲态：数字/光标移动/空格/回车/退格使旧前文失效，防止错位插空格或拆断 3D
+    -- 1. 空闲态处理
     if not ctx:is_composing() then
+        -- 1a. 空闲态数字 0-9（无候选菜单时）：前文为汉字则自动补前导空格，且记录进 commit_history 使后续汉字也对称补空格
+        local digit = IDLE_DIGITS[repr]
+        if digit and not ctx:has_menu() then
+            local prev = shared.get_history_prev(ctx)
+            local out = shared.ends_with_cn(prev) and (" " .. digit) or digit
+            env.engine:commit_text(out)
+            return 1
+        end
+        -- 1b. 空格/回车/Shift+Enter/Esc/退格/方向键使旧前文失效，防止文首误插空格
         if IDLE_INVALIDATE_KEYS[repr] then
             shared.set_dirty(ctx)
         end
@@ -112,7 +129,7 @@ function processor.func(key, env)
 
     local prev = (#confirmed > 0) and confirmed or shared.get_history_prev(ctx)
 
-    -- 2a. Enter / Shift+Enter 原始上屏（最常见：中文后敲 mac/docker/agy/AI 按回车）
+    -- 2a. Enter / Shift+Enter 原始上屏（中文后敲 mac/docker/agy/AI 按回车）
     if is_enter_key(repr) then
         local spaced_tail = shared.need_space(prev, raw_tail) and (" " .. raw_tail) or raw_tail
         if #confirmed > 0 or spaced_tail ~= raw_tail then

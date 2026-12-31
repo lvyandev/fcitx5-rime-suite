@@ -1,4 +1,4 @@
--- 智能中英混输自动空格滤镜（覆盖候选词内部、跨次上屏与单次组词分段混输）
+-- 智能中英/中数混输自动空格滤镜（覆盖候选词内部、跨次上屏与单次组词分段混输）
 local shared = require("smart_cn_en_spacer.shared")
 
 local SKIP_TYPES = {
@@ -21,7 +21,7 @@ local function filter(input, env)
         local ctype = cand.type or ""
         if text and #text > 0 and not SKIP_TYPES[ctype] then
             local out = text
-            if shared.has_cn(out) and out:find("[A-Za-z]") then
+            if shared.has_cn(out) and out:find("[A-Za-z0-9]") then
                 out = shared.add_intra_spaces(out)
             end
             local start_pos = cand._start or 0

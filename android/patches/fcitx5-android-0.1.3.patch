@@ -902,7 +902,7 @@ index a533be6..ac9cd63 100644
  
      protected fun getNavBarBottomInset(windowInsets: WindowInsets): Int {
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
-index 277f0c4..866813f 100644
+index 277f0c4..9409460 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
 @@ -7,14 +7,22 @@ package org.fcitx.fcitx5.android.input
@@ -1196,7 +1196,7 @@ index 277f0c4..866813f 100644
          if (lastSelection.isNotEmpty()) {
              selection.predict(lastSelection.start)
          } else if (lastSelection.start > 0) {
-@@ -419,11 +609,68 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -419,11 +609,146 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          currentInputConnection.setSelection(target, target)
      }
  
@@ -1215,6 +1215,78 @@ index 277f0c4..866813f 100644
 +    )
 +    private val autoPairSymbols = setOf("（）", "「」", "『』", "【】", "《》", "“”", "‘’", "()", "[]", "{}", "\"\"", "``")
 +    private val autoPairCloseSet = setOf("）", "】", "」", "』", "》", "”", ")", "]", "}", "\"", "`")
++
++    private fun isCjkHanzi(ch: Char): Boolean = ch.code in 0x4E00..0x9FFF
++    private fun isAsciiLetter(ch: Char): Boolean = ch in 'A'..'Z' || ch in 'a'..'z'
++    private fun isAsciiDigit(ch: Char): Boolean = ch in '0'..'9'
++    private fun isAsciiAlnum(ch: Char): Boolean = isAsciiLetter(ch) || isAsciiDigit(ch)
++
++    private fun isAutoSpacingAllowedForEditor(): Boolean {
++        if (isRemoteDesktopApp) return false
++        val flags = capabilityFlags
++        if (flags.has(CapabilityFlag.Password) || flags.has(CapabilityFlag.Disable)) return false
++        val ei = currentInputEditorInfo ?: return true
++        val cls = ei.inputType and InputType.TYPE_MASK_CLASS
++        if (cls == InputType.TYPE_CLASS_NUMBER ||
++            cls == InputType.TYPE_CLASS_PHONE ||
++            cls == InputType.TYPE_CLASS_DATETIME
++        ) {
++            return false
++        }
++        if (cls == InputType.TYPE_CLASS_TEXT) {
++            val v = ei.inputType and InputType.TYPE_MASK_VARIATION
++            if (v == InputType.TYPE_TEXT_VARIATION_URI ||
++                v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
++                v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
++                v == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
++                v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
++                v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
++            ) {
++                return false
++            }
++        }
++        return true
++    }
++
++    /**
++     * Authoritative real-cursor CJK <-> English/Digit spacing arbiter using InputConnection.getTextBeforeCursor():
++     * 1) Never allows bogus leading spaces at start of box/line or after whitespace/punctuation (fixes 文首空格).
++     * 2) Guarantees symmetric leading & trailing spaces for English AND digits in the middle of Chinese across
++     *    all input paths (Rime, EN keyboard, Q..P swipe-up digits, 123 pad, next-word predictions).
++     */
++    private fun applyRealCursorAutoSpacing(ic: InputConnection, rawText: String): String {
++        if (rawText.isEmpty() || rawText == " " || !isAutoSpacingAllowedForEditor()) return rawText
++        val compLen = if (composing.isEmpty()) 0 else composingText.length
++        val rawBefore = ic.getTextBeforeCursor(compLen + 2, 0)?.toString().orEmpty()
++        val before = if (compLen > 0) {
++            if (rawBefore.length >= compLen) rawBefore.dropLast(compLen) else ""
++        } else {
++            rawBefore
++        }
++        val prevChar = before.lastOrNull()
++
++        if (rawText.length > 1 && rawText[0] == ' ') {
++            val core = rawText.substring(1)
++            val first = core.firstOrNull() ?: return rawText
++            if (prevChar == null || prevChar.isWhitespace()) {
++                return core
++            }
++            val keepSpace = (isCjkHanzi(prevChar) && isAsciiAlnum(first)) ||
++                (isAsciiAlnum(prevChar) && isCjkHanzi(first)) ||
++                (isAsciiLetter(prevChar) && isAsciiLetter(first) &&
++                    !core.contains("://") && !core.contains("@") && !core.contains("/"))
++            return if (keepSpace) rawText else core
++        }
++
++        val first = rawText[0]
++        if (prevChar != null &&
++            ((isCjkHanzi(prevChar) && isAsciiAlnum(first)) ||
++                (isAsciiAlnum(prevChar) && isCjkHanzi(first)))
++        ) {
++            return " $rawText"
++        }
++        return rawText
++    }
 +
      fun commitText(text: String, cursor: Int = -1) {
          val ic = currentInputConnection ?: return
@@ -1257,8 +1329,14 @@ index 277f0c4..866813f 100644
 +        }
 +        // Single-key auto-pair expansion: typing （ / 【 / 「 / 《 / ( / [ / { auto-completes closing pair
 +        val expanded = if (cursor == -1) autoPairOpenMap[text] else null
-+        val outText = expanded ?: text
-+        val effectiveCursor = if (expanded != null || (cursor == -1 && outText in autoPairSymbols)) 1 else cursor
++        val baseText = expanded ?: text
++        val outText = if (expanded == null) applyRealCursorAutoSpacing(ic, baseText) else baseText
++        val rawEffectiveCursor = if (expanded != null || (cursor == -1 && baseText in autoPairSymbols)) 1 else cursor
++        val effectiveCursor = if (rawEffectiveCursor >= 0 && outText.length != baseText.length) {
++            (rawEffectiveCursor + (outText.length - baseText.length)).coerceIn(0, outText.length)
++        } else {
++            rawEffectiveCursor
++        }
          // when composing text equals commit content, finish composing text as-is
 -        if (composing.isNotEmpty() && composingText.toString() == text) {
 -            val c = if (cursor == -1) text.length else cursor
@@ -1267,7 +1345,7 @@ index 277f0c4..866813f 100644
              val target = composing.start + c
              resetComposingState()
              ic.withBatchEdit {
-@@ -439,19 +686,89 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -439,19 +764,89 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          // or simply prepend before cursor
          val start = if (composing.isEmpty()) selection.latest.start else composing.start
          resetComposingState()
@@ -1362,7 +1440,7 @@ index 277f0c4..866813f 100644
      private fun sendDownKeyEvent(eventTime: Long, keyEventCode: Int, metaState: Int = 0) {
          currentInputConnection?.sendKeyEvent(
              KeyEvent(
-@@ -491,6 +808,83 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -491,6 +886,87 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          currentInputConnection?.commitText("", 1)
      }
  
@@ -1372,9 +1450,13 @@ index 277f0c4..866813f 100644
 +     */
 +    fun clearCurrentInput(): String? {
 +        val ic = currentInputConnection ?: return null
++        val hadComposing = composing.isNotEmpty()
 +        resetComposingState()
 +        if (isRemoteDesktopApp) {
 +            return null
++        }
++        if (hadComposing) {
++            ic.setComposingText("", 1)
 +        }
 +        val before = ic.getTextBeforeCursor(10000, 0)?.toString().orEmpty()
 +        val selected = ic.getSelectedText(0)?.toString().orEmpty()
@@ -1446,7 +1528,7 @@ index 277f0c4..866813f 100644
      fun sendCombinationKeyEvents(
          keyEventCode: Int,
          alt: Boolean = false,
-@@ -674,6 +1068,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -674,6 +1150,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private var firstBindInput = true
@@ -1457,7 +1539,7 @@ index 277f0c4..866813f 100644
  
      override fun onBindInput() {
          val uid = currentInputBinding.uid
-@@ -685,18 +1083,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -685,18 +1165,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          }
          if (firstBindInput) {
              firstBindInput = false
@@ -1485,7 +1567,7 @@ index 277f0c4..866813f 100644
          }
      }
  
-@@ -720,6 +1117,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -720,6 +1199,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                  skipNextSubtypeChange = null
                  return
              }
@@ -1496,7 +1578,7 @@ index 277f0c4..866813f 100644
              postFcitxJob {
                  activateIme(im)
              }
-@@ -733,12 +1134,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -733,12 +1216,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          // right cursor position, try to workaround this would simply introduce more bugs.
          selection.resetTo(attribute.initialSelStart, attribute.initialSelEnd)
          resetComposingState()
@@ -1526,7 +1608,7 @@ index 277f0c4..866813f 100644
          // wait until InputContext created/activated
          postFcitxJob {
              if (restarting) {
-@@ -754,14 +1172,38 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -754,14 +1254,38 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
              if (!isNullType) {
                  focus(true)
              }
@@ -1565,7 +1647,7 @@ index 277f0c4..866813f 100644
          if (inputDeviceMgr.evaluateOnStartInputView(info, this)) {
              // because onStartInputView will always be called after onStartInput,
              // editorInfo and capFlags should be up-to-date
-@@ -791,6 +1233,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -791,6 +1315,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          cursorUpdateIndex += 1
          Timber.d("onUpdateSelection: old=[$oldSelStart,$oldSelEnd] new=[$newSelStart,$newSelEnd] cand=[$candidatesStart,$candidatesEnd]")
          handleCursorUpdate(
@@ -1574,7 +1656,7 @@ index 277f0c4..866813f 100644
              newSelStart,
              newSelEnd,
              candidatesStart,
-@@ -856,6 +1300,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -856,6 +1382,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      private fun handleCursorUpdate(
@@ -1583,7 +1665,7 @@ index 277f0c4..866813f 100644
          newSelStart: Int,
          newSelEnd: Int,
          newComposingStart: Int,
-@@ -880,6 +1326,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -880,6 +1408,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          if (newSelStart != newSelEnd) return
          // do reset if composing is empty && input panel is not empty
          if (composing.isEmpty()) {
@@ -1597,7 +1679,7 @@ index 277f0c4..866813f 100644
              postFcitxJob {
                  if (!isEmpty()) {
                      Timber.d("handleCursorUpdate: reset")
-@@ -1049,7 +1502,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1049,7 +1584,105 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          return inputView?.handleInlineSuggestions(response) == true
      }
  
@@ -1703,7 +1785,7 @@ index 277f0c4..866813f 100644
          Timber.d("onFinishInputView: finishingInput=$finishingInput")
          decorLocationUpdated = false
          inputDeviceMgr.onFinishInputView()
-@@ -1086,6 +1637,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
+@@ -1086,6 +1719,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      }
  
      override fun onDestroy() {
@@ -3908,11 +3990,14 @@ index 84a2144..e6df842 100644
          // do nothing by default
      }
 diff --git a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
-index 3847b97..9378dd1 100644
+index 3847b97..d31945b 100644
 --- a/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 +++ b/app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
-@@ -9,21 +9,30 @@ import androidx.core.content.ContextCompat
+@@ -7,23 +7,33 @@ package org.fcitx.fcitx5.android.input.keyboard
+ 
+ import androidx.core.content.ContextCompat
  import androidx.lifecycle.lifecycleScope
++import kotlinx.coroutines.delay
  import kotlinx.coroutines.launch
  import org.fcitx.fcitx5.android.core.FcitxAPI
 +import org.fcitx.fcitx5.android.core.FcitxKeyMapping
@@ -3942,7 +4027,7 @@ index 3847b97..9378dd1 100644
  import org.fcitx.fcitx5.android.input.keyboard.KeyAction.LangSwitchAction
  import org.fcitx.fcitx5.android.input.keyboard.KeyAction.MoveSelectionAction
  import org.fcitx.fcitx5.android.input.keyboard.KeyAction.PickerSwitchAction
-@@ -31,7 +40,10 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.QuickPhraseAction
+@@ -31,7 +41,10 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.QuickPhraseAction
  import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ShowInputMethodPickerAction
  import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SpaceLongPressAction
  import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SymAction
@@ -3953,7 +4038,7 @@ index 3847b97..9378dd1 100644
  import org.fcitx.fcitx5.android.input.picker.PickerWindow
  import org.fcitx.fcitx5.android.input.wm.InputWindowManager
  import org.fcitx.fcitx5.android.utils.switchToNextIME
-@@ -54,6 +66,7 @@ class CommonKeyActionListener :
+@@ -54,6 +67,7 @@ class CommonKeyActionListener :
      private val preeditState: PreeditEmptyStateComponent by manager.must()
      private val horizontalCandidate: HorizontalCandidateComponent by manager.must()
      private val windowManager: InputWindowManager by manager.must()
@@ -3961,7 +4046,7 @@ index 3847b97..9378dd1 100644
  
      private var lastPickerType by AppPrefs.getInstance().internal.lastPickerType
  
-@@ -87,18 +100,95 @@ class CommonKeyActionListener :
+@@ -87,18 +101,99 @@ class CommonKeyActionListener :
          }
      }
  
@@ -3980,13 +4065,17 @@ index 3847b97..9378dd1 100644
 +        if (isToolPrefix) {
 +            sendToEngine()
 +        } else {
-+            if (rawPreedit.isNotEmpty()) {
++            val hadPreedit = rawPreedit.isNotEmpty()
++            if (hadPreedit) {
 +                commitAndReset()
 +            } else {
 +                reset()
 +            }
 +            val digitStr = digitChar.toString()
-+            service.lifecycleScope.launch { service.commitText(digitStr) }
++            service.lifecycleScope.launch {
++                if (hadPreedit) delay(16L)
++                service.commitText(digitStr)
++            }
 +        }
 +    }
 +
@@ -4065,7 +4154,7 @@ index 3847b97..9378dd1 100644
                  }
                  is QuickPhraseAction -> service.postFcitxJob {
                      commitAndReset()
-@@ -182,6 +272,112 @@ class CommonKeyActionListener :
+@@ -182,6 +277,111 @@ class CommonKeyActionListener :
                          SpaceLongPressBehavior.ShowPicker -> showInputMethodPicker()
                      }
                  }
@@ -4081,9 +4170,8 @@ index 3847b97..9378dd1 100644
 +                is ClearInputAction -> {
 +                    if (!preeditState.isEmpty || horizontalCandidate.adapter.total > 0) {
 +                        service.postFcitxJob { reset() }
-+                    } else {
-+                        service.clearCurrentInput()
 +                    }
++                    service.clearCurrentInput()
 +                    kawaiiBar.dismissTransientPrompt()
 +                }
 +                is VoiceInputAction -> {
